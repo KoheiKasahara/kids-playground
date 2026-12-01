@@ -9,15 +9,14 @@ import sunny from './assets/sunny.webp'
 import sky from './assets/sky.webp'
 import lily from './assets/lily.webp'
 import PondIcon from './PondIcon'
-import { playFrog, playPondTap, type FrogVoice } from './sounds'
+import { playFrog, playPondTap } from './sounds'
+import { scale, songs, type FrogVoice } from './music'
 import styles from './FrogChorusGame.module.css'
 
-const frogs = {
-  meadow: { name: 'みどり', note: 'ド', image: meadow },
-  sunny: { name: 'きいろ', note: 'ミ', image: sunny },
-  sky: { name: 'そらいろ', note: 'ソ', image: sky },
-} as const
-const voices: FrogVoice[] = ['meadow', 'sunny', 'sky']
+const images: Record<FrogVoice, string> = {
+  meadow, reed: meadow, sunny, lily: sunny, sky, dusk: sky, peach: sunny, dawn: meadow,
+}
+const noteNames = Object.fromEntries(scale.map(({ id, note }) => [id, note]))
 const tempos = [
   { label: 'ゆっくり', ms: 780 },
   { label: 'ふつう', ms: 560 },
@@ -40,17 +39,25 @@ export default function FrogChorusGame() {
   const [tempo, setTempo] = useState(1)
   const [beat, setBeat] = useState<number | null>(null)
   const playing = beat !== null
+  const [songTitle, setSongTitle] = useState('')
+  const song = songs.find(item => item.title === songTitle)
+  const offset = song ? Math.floor((beat ?? 0) / seats.length) * seats.length : 0
+  const visible = song ? song.notes.slice(offset, offset + seats.length).map(note => note.voice) : pattern
+  const active = beat === null ? null : beat - offset
+  const interval = tempos[tempo].ms * (song?.notes[beat ?? 0]?.beats ?? 1)
   const count = pattern.filter(Boolean).length
 
   function sing(index: number) {
     setBeat(index)
-    const singer = pattern[index]
+    const singer = song ? song.notes[index].voice : pattern[index]
     if (singer) playFrog(singer)
   }
 
   useGameInterval(() => {
-    if (beat !== null) sing((beat + 1) % pattern.length)
-  }, playing ? tempos[tempo].ms : null)
+    if (beat === null) return
+    if (song && beat + 1 === song.notes.length) setBeat(null)
+    else sing(song ? beat + 1 : (beat + 1) % pattern.length)
+  }, playing ? interval : null)
 
   function togglePlayback() {
     if (playing) {
@@ -97,58 +104,64 @@ export default function FrogChorusGame() {
           <section className={styles.board} aria-label="かえるの いけ">
             <div className={styles.water}>
               <div className={styles.boardBar}>
-                <span className={styles.count}><PondIcon name="music" />{count}{counters[count]}</span>
-                <button className={styles.undo} type="button" onClick={undoEdit} disabled={!history.length} aria-label="ひとつ もどす" title="ひとつ もどす">
+                <span className={styles.count}><PondIcon name="music" />{song ? `${offset + 1}〜${offset + visible.length} / ${song.notes.length}おん` : `${count}${counters[count]}`}</span>
+                {!song && <button className={styles.undo} type="button" onClick={undoEdit} disabled={!history.length} aria-label="ひとつ もどす" title="ひとつ もどす">
                   <PondIcon name="undo" />
-                </button>
+                </button>}
               </div>
               <div className={styles.stage}>
                 <div className={styles.orbit} aria-hidden="true" />
-                {pattern.map((frog, index) => (
+                {visible.map((frog, index) => (
                   <button key={index} type="button" className={styles.leaf} style={seats[index]}
-                    aria-label={`${index + 1}ばんの はっぱ、${frog ? frogs[frog].name + 'の かえる' : 'あいている'}`}
-                    aria-current={index === beat ? 'step' : undefined} onClick={() => editLeaf(index)}>
+                    aria-label={`${offset + index + 1}ばんの はっぱ、${frog ? noteNames[frog] + 'の かえる' : 'あいている'}`}
+                    aria-current={index === active ? 'step' : undefined} onClick={() => song && frog ? playFrog(frog) : editLeaf(index)}>
                     <span className={styles.ripple} aria-hidden="true" />
                     <img className={styles.lily} src={lily} alt="" draggable={false} />
                     {frog
-                      ? <img className={styles.singer} src={frogs[frog].image} alt="" draggable={false} />
+                      ? <img className={styles.singer} data-voice={frog} src={images[frog]} alt="" draggable={false} />
                       : <span aria-hidden="true" className={styles.plus}>+</span>}
-                    <span className={styles.number} aria-hidden="true">{index + 1}</span>
+                    <span className={styles.number} aria-hidden="true">{offset + index + 1}</span>
                   </button>
                 ))}
                 <div className={styles.firefly} data-playing={playing} aria-hidden="true"
-                  style={{ ...(beat === null ? { left: '50%', top: '44%' } : seats[beat]), '--flight': `${tempos[tempo].ms * 0.52}ms` } as CSSProperties}>
+                  style={{ ...(active === null ? { left: '50%', top: '44%' } : seats[active]), '--flight': `${tempos[tempo].ms * 0.52}ms` } as CSSProperties}>
                   <span className={styles.bug}><i /><b /></span>
                 </div>
-                {!playing && <p className={styles.hint}>はっぱを タップ！</p>}
+                {!playing && <p className={styles.hint}>{song ? 'えんそうして みよう！' : 'はっぱを タップ！'}</p>}
               </div>
             </div>
             <div className={styles.score} aria-label="いけの リズム">
               <strong><PondIcon name="music" />リズム</strong>
               <div className={styles.beats}>
-                {pattern.map((frog, i) => (
-                  <span key={i} data-voice={frog ?? 'rest'} aria-current={i === beat ? 'step' : undefined}
-                    aria-label={`${i + 1}はくめ、${frog ? frogs[frog].note : 'おやすみ'}`}>{frog ? frogs[frog].note : '–'}</span>
+                {visible.map((frog, i) => (
+                  <span key={i} data-voice={frog ?? 'rest'} aria-current={i === active ? 'step' : undefined}
+                    aria-label={`${offset + i + 1}ばんめ、${frog ? noteNames[frog] : 'おやすみ'}`}>{frog === 'dawn' ? 'ド↑' : frog ? noteNames[frog] : '–'}</span>
                 ))}
               </div>
             </div>
           </section>
 
           <section className={styles.controls} aria-label="がっしょうの せってい">
-            <div className={styles.picker}>
-              <h2>かえるを えらぶ</h2>
+            <label className={styles.song}>
+              きょくを えらぶ
+              <select value={songTitle} onChange={event => { setBeat(null); setSongTitle(event.target.value) }}>
+                <option value="">じぶんの リズム</option>
+                {songs.map(item => <option key={item.title}>{item.title}</option>)}
+              </select>
+            </label>
+            {!song && <div className={styles.picker}>
+              <h2>おとを えらぶ</h2>
               <div className={styles.voices}>
-                {voices.map(id => (
+                {scale.map(({ id, note }) => (
                   <button key={id} type="button" className={styles.voice} data-voice={id} aria-pressed={id === voice}
-                    aria-label={`${frogs[id].name}の かえる`} onClick={() => { setVoice(id); playFrog(id) }}>
-                    <img src={frogs[id].image} alt="" draggable={false} />
-                    <span className={styles.voiceName}>{frogs[id].name}</span>
-                    <span className={styles.voiceNote}>{frogs[id].note}</span>
+                    aria-label={`${note}の かえる`} onClick={() => { setVoice(id); playFrog(id) }}>
+                    <img src={images[id]} alt="" draggable={false} />
+                    <span className={styles.voiceNote}>{note}</span>
                     {id === voice && <span className={styles.selected}><PondIcon name="check" /></span>}
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
             <div className={styles.transport}>
               <div className={styles.speed}>
                 <h2><PondIcon name="tempo" />はやさ</h2>
