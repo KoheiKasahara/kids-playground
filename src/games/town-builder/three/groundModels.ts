@@ -197,12 +197,13 @@ function lamp(f: Frame, pool: THREE.Material): void {
   f.kit.place(f.kit.cyl(20), pool, f.base.clone().multiply(matrixOf([-0.31, 0.034, -0.41], [0, 0, 0], [0.34, 0.002, 0.34])), false)
 }
 
-function tufts(f: Frame, index: number): void {
+function addTufts(matrices: THREE.Matrix4[], center: Point, index: number): void {
   const count = Math.floor(tileNoise(index, 7) * 3)
   for (let n = 0; n < count; n += 1) {
     const x = (tileNoise(index, 10 + n) - 0.5) * 0.7
     const z = (tileNoise(index, 20 + n) - 0.5) * 0.7
-    f.ball('#6fbf4a', 0.05 + tileNoise(index, 30 + n) * 0.03, [x, 0, z], 0, 0.6)
+    const radius = 0.05 + tileNoise(index, 30 + n) * 0.03
+    matrices.push(matrixOf([center.x + x, 0, center.z + z], undefined, [radius, radius * 0.6, radius]))
   }
 }
 
@@ -212,6 +213,9 @@ export type GroundResult = { crossings: Crossing[]; pool: THREE.MeshBasicMateria
 export function buildGround(kit: TownKit, town: Town, root: THREE.Group): GroundResult {
   const pool = createPoolMaterial(kit)
   const crossings: Crossing[] = []
+  // 草は区画ごとに同じ形を使い回し、描画とタップ判定の範囲を絞る。
+  const patchSize = 16
+  const patches = new Map<number, THREE.Matrix4[]>()
   const surface = kit.own(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2))
   const waterMaterial = kit.mat(WATER, { rough: 0.18, metal: 0.05 })
   // ちずの したの つち。
@@ -231,7 +235,8 @@ export function buildGround(kit: TownKit, town: Town, root: THREE.Group): Ground
     if (edge || (!water && waterMask(town, index) !== 0)) {
       flat.box(material, [1, water ? 0.06 : 0.1, 1], [0, -0.1, 0])
     } else {
-      flat.put(surface, material, [0, water ? -0.04 : 0, 0], [1, 1, 1])
+      if (water) flat.put(surface, material, [0, -0.04, 0], [1, 1, 1])
+      else kit.place(surface, material, base, false)
     }
     const part = tile.part
     if (part === 'road' || part === 'crossing') road(flat, roadMask(town, index), water)
@@ -239,7 +244,23 @@ export function buildGround(kit: TownKit, town: Town, root: THREE.Group): Ground
     if (part === 'crossing') crossings.push(crossingSignals(kit, index, root))
     const standing = new Frame(kit, base)
     if (part === 'road' && !water && (col + row) % 2 === 0) lamp(standing, pool)
-    if (!part && ground === 'grass') tufts(flat, index)
+    if (!part && ground === 'grass') {
+      const key = Math.floor(row / patchSize) * Math.ceil(COLS / patchSize) + Math.floor(col / patchSize)
+      let matrices = patches.get(key)
+      if (!matrices) {
+        matrices = []
+        patches.set(key, matrices)
+      }
+      addTufts(matrices, center, index)
+    }
   })
+  for (const matrices of patches.values()) {
+    if (!matrices.length) continue
+    const grass = kit.instanced(kit.ball(0), '#6fbf4a', matrices.length, false)
+    matrices.forEach((matrix, index) => grass.setMatrixAt(index, matrix))
+    grass.computeBoundingSphere()
+    grass.frustumCulled = true
+    root.add(grass)
+  }
   return { crossings, pool }
 }

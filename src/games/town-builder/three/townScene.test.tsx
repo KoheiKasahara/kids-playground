@@ -303,5 +303,5 @@ it('limits how finely it draws on phones and very large screens', () => {
   expect(1280 * 720 * wide * wide).toBeLessThanOrEqual(2_500_001)
   expect(pixelRatioFor(1280, 720, 1)).toBe(1)
   expect(pixelRatioFor(2560, 1440, 2)).toBeLessThan(1.3)
-  expect(pixelRatioFor(5000, 5000, 1)).toBe(1)
+  expect(pixelRatioFor(3840, 2160, 1)).toBeCloseTo(Math.sqrt(2_500_000 / (3840 * 2160)))
 })
