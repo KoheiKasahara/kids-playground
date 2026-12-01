@@ -21,10 +21,9 @@ afterEach(async () => {
   directory = undefined
 })
 
-test('limits adversarial pattern preprocessing (CVE-2026-118764)', () => {
+test('rejects pattern preprocessing beyond the limit (CVE-2026-118764)', () => {
   const pattern = ['root', ...Array(12).fill('**/../segment'), '*.js'].join('/')
-  const matcher = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 8 })
-  expect(matcher.globParts.length).toBeLessThanOrEqual(8)
+  expect(() => new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 8 })).toThrow(RangeError)
 })
 
 test('aborting a walk prevents further directory reads (CVE-2026-118773)', async () => {

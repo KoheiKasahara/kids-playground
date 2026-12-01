@@ -33,9 +33,13 @@ PWAビルドの `@rollup/plugin-node-resolve` が使う `deepmerge` は、
 `scripts/project-health/deepmerge-security.test.mjs` は実際にresolverが解決する実装に対し、
 汚染の回帰防止と設定マージの互換性を確認します。
 
-同じく `overrides` で `minimatch@11.0.3` と、Workboxが使う `glob@14.0.3` を固定しています。
+同じく `overrides` で `minimatch@11.0.8` と、Workboxが使う `glob@14.0.6` を固定しています。
 [minimatchのパターン増幅](https://github.com/advisories/GHSA-g3hv-75wg-m249)と
-[globの中断後の探索継続](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)を修正した公式版です。
+[globの中断後の探索継続](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)に加え、
+minimatchの[CPU使用量増大](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)、
+[パターンの誤照合](https://github.com/advisories/GHSA-c859-jr93-m5j4)、
+[メモリ枯渇](https://github.com/advisories/GHSA-hqmv-qgp3-jx75)と、
+[globの除外パターン処理でのCPU使用量増大](https://github.com/advisories/GHSA-qxr8-q827-836c)を修正した公式版です。
 これらは上流の依存指定を越えるメジャー更新のため、撤去・更新時には全検証に加えて
 `scripts/project-health/glob-security.test.mjs` で探索の中断、パターン増幅の制限、
 古いFileListが利用する `minimatch.match` APIの互換性も確認してください。
