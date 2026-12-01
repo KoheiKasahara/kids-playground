@@ -73,9 +73,9 @@
     "@rollup/plugin-node-resolve": {
       "deepmerge": "npm:@stackline/deepmerge@1.1.0"
     },
-    "minimatch": "11.0.3",
+    "minimatch": "11.0.8",
     "workbox-build": {
-      "glob": "14.0.3"
+      "glob": "14.0.6"
     }
   }
 }
