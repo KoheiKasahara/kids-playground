@@ -17,6 +17,8 @@ import { playParadeSound } from '../../games/kazoete-parade/sounds'
 import { playGardenSound } from '../../games/pixel-garden/sounds'
 import { playJellySound } from '../../games/jelly-merge/sounds'
 import { playFishingSound } from '../../games/fishing-pond/sounds'
+import { scale } from '../../games/frog-chorus/music'
+import { playFrog, playPondTap } from '../../games/frog-chorus/sounds'
 import * as gochiso from '../../games/gochiso-race/sounds'
 import { playDerbySound } from '../../games/homerun-derby/sounds'
 import * as house from '../../games/house-builder/sounds'
@@ -108,6 +110,10 @@ function pianoNotes(count: number): SoundSample['play'] {
 }
 
 export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSample[]>> = {
+  'frog-chorus': [
+    ...scale.map(({ id, note }) => sample(note + 'の かえる', () => playFrog(id))),
+    sample('タップ', playPondTap),
+  ],
   'bee-garden': [sample('とぶ', () => playBeeSound()), sample('クリア', () => playBeeSound(true))],
   'block-craft': [
     sample('おく', () => playCraftSound('place')), sample('こわす', () => playCraftSound('remove')), sample('えらぶ', () => playCraftSound('select')),
@@ -464,6 +470,10 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('ピッピッ', () => playZooSound('peep')),
     sample('ぶーぶー', () => playZooSound('oink')),
     sample('おねがい たっせい', () => playZooSound('medal')),
+    sample('レースの よーい', () => playZooSound('countdown')),
+    sample('レースの どん', () => playZooSound('go')),
+    sample('おきゃくさんの かんせい', () => playZooSound('cheer')),
+    sample('レースの ゴール', () => playZooSound('goal')),
   ],
   'stripe-rally': [
     sample('スタート', () => raceChime('start')),
@@ -601,6 +611,19 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('おちた', kabukuwa.playFall),
     sample('かった', kabukuwa.playWin),
     background('BGM', 3, kabukuwa.startBgm),
+    background('BGM わざを ためて きまる', 3, ({ advance }) => {
+      const stop = kabukuwa.startBgm()
+      advance(800)
+      kabukuwa.bgmWindup(.5)
+      advance(500)
+      kabukuwa.bgmHit(true)
+      return stop
+    }),
+    background('BGM カットインの あと', 4, () => {
+      const stop = kabukuwa.startBgm()
+      kabukuwa.bgmCutIn(1.8)
+      return stop
+    }),
   ],
   'onaji-pon': [sample('つなぐ', () => onaji.playConnectSound(1)), sample('ひく', onaji.playDrawSound), sample('だめ', onaji.playNopeSound), sample('クリア', onaji.playClearSound)],
 }
