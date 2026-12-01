@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   boostThinRingForOverview,
   createOverviewLabelTexture,
   createOverviewSurfaceTexture,
 } from './overviewVisual'
 import { celestialBodyById } from '../data/celestialBodies'
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('boostThinRingForOverview', () => {
   it('土星のような太い輪(セグメント幅の合計が大きい)はそのまま返す', () => {
@@ -45,7 +47,8 @@ describe('boostThinRingForOverview', () => {
 })
 
 describe('createOverviewSurfaceTexture', () => {
-  it('jsdom(2Dコンテキストが無い環境)では例外を投げずnullを返す(rocky/gas両方)', () => {
+  it('2Dコンテキストが無い環境では例外を投げずnullを返す(rocky/gas両方)', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     const earth = celestialBodyById('earth')
     const jupiter = celestialBodyById('jupiter')
     expect(() => createOverviewSurfaceTexture(earth.surface)).not.toThrow()
@@ -56,7 +59,8 @@ describe('createOverviewSurfaceTexture', () => {
 })
 
 describe('createOverviewLabelTexture', () => {
-  it('jsdomでは例外を投げずnullを返す', () => {
+  it('2Dコンテキストが無い環境ではnullを返す', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(() => createOverviewLabelTexture('たいよう')).not.toThrow()
     expect(createOverviewLabelTexture('たいよう')).toBeNull()
   })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createCloudTexture,
   createSurfaceMaps,
@@ -9,6 +9,8 @@ import {
   withAlpha,
 } from './planetSurface'
 import type { GasSurfaceSpec, LandmassSpec, LatitudeStop, RockySurfaceSpec, ScatteredCraters } from '../types'
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('withAlpha', () => {
   it('16進カラーとアルファから rgba() 文字列を作る', () => {
@@ -153,19 +155,22 @@ describe('createSurfaceMaps', () => {
     ],
   }
 
-  it('jsdom(2Dコンテキストが無い環境)では例外を投げずnullを返す(rocky)', () => {
+  it('2Dコンテキストが無い環境では例外を投げずnullを返す(rocky)', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(() => createSurfaceMaps(rockySurface)).not.toThrow()
     expect(createSurfaceMaps(rockySurface)).toEqual({ map: null, bumpMap: null })
   })
 
-  it('jsdom(2Dコンテキストが無い環境)では例外を投げずnullを返す(gas)', () => {
+  it('2Dコンテキストが無い環境では例外を投げずnullを返す(gas)', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(() => createSurfaceMaps(gasSurface)).not.toThrow()
     expect(createSurfaceMaps(gasSurface)).toEqual({ map: null, bumpMap: null })
   })
 })
 
 describe('createCloudTexture', () => {
-  it('jsdom(2Dコンテキストが無い環境)でも例外を投げない', () => {
+  it('2Dコンテキストが無い環境でも例外を投げない', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(() => createCloudTexture([])).not.toThrow()
     expect(createCloudTexture([])).toBeNull()
   })
@@ -208,7 +213,7 @@ describe('polarCapEdgeLatDeg', () => {
 })
 
 describe('drawNaturalEarthLandmasses', () => {
-  // jsdomのCanvasは2Dコンテキストを返さないため(createSurfaceMapsテスト参照)、
+  // ブラウザや任意のCanvas実装に依存せず、
   // world-atlasのGeoJSON変換だけを対象に、パス生成メソッドを持つ最小限のスタブで検証する。
   function createStubContext(): CanvasRenderingContext2D {
     return {

@@ -1,22 +1,26 @@
-import { expect, test } from '@playwright/test'
-import { decodeGame, encodeGame, newGame, SAVE_KEY } from '../src/games/block-craft/save'
+import { expect, test, type Page } from '@playwright/test'
+import { decodeGame, encodeGame, newGame, SAVE_KEY, type Game } from '../src/games/block-craft/save'
 import { editWorld } from '../src/games/block-craft/world'
 import { capturePageErrors } from './support/runtimeErrors'
 import { expectLiveApp } from './support/liveApp'
 
-test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } })
+// この仕様はWebGL操作とlocalStorageが対象。各画面サイズで全ゲームの事前キャッシュを並走させない。
+test.use({ serviceWorkers: 'block', launchOptions: { args: ['--enable-unsafe-swiftshader'] } })
 
-test('ひろいブロッククラフトで建築・歩行・保存し、入り直せる', async ({ page }) => {
-  const pageErrors = capturePageErrors(page)
-  const game = { ...newGame('meadow', { size: 64, height: 12 }), wheat: 7 }
-  editWorld(game.world, { x: 60, y: 3, z: 60 }, 'glass', 'place')
+async function openSavedWorld(page: Page, game: Game) {
   await page.addInitScript(({ key, raw }) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key, raw)
   }, { key: SAVE_KEY, raw: encodeGame(game) })
   await page.goto('/games/block-craft')
   await expectLiveApp(page)
-  const resume = page.getByRole('button', { name: /つづきから あそぶ/ })
-  await resume.click()
+  await page.getByRole('button', { name: /つづきから あそぶ/ }).click()
+}
+
+test('ひろいブロッククラフトで建築・歩行・保存し、入り直せる', async ({ page }) => {
+  const pageErrors = capturePageErrors(page)
+  const game = { ...newGame('meadow', { size: 64, height: 12 }), wheat: 7 }
+  editWorld(game.world, { x: 60, y: 3, z: 60 }, 'glass', 'place')
+  await openSavedWorld(page, game)
   const scene = page.getByRole('application')
   await expect(scene.locator('canvas')).toBeVisible()
   await expect(page.getByRole('button', { name: 'あるく' })).toBeVisible()
@@ -43,41 +47,73 @@ test('ひろいブロッククラフトで建築・歩行・保存し、入り�
   expect(saved.herd).toEqual(game.herd)
   await page.getByRole('button', { name: 'タイトルへ もどる' }).click()
   await expect(scene.locator('canvas')).toHaveCount(0)
-  await resume.click()
+  await page.getByRole('button', { name: /つづきから あそぶ/ }).click()
   await expect(scene.locator('canvas')).toBeVisible()
   await expect(page.getByLabel('もっている こむぎ 7こ')).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 
-// スマホの縦・横どちらでも、スクロールなしで ひろい せかいを つくって たんけん できる。
+// 大きな新規ワールドの実操作を1回通し、各画面サイズの検査は軽い保存ワールドで行う。
+test('だいぼうけんの新規ワールドをタッチで編集し、地図で移動して歩き、保存できる', async ({ page }) => {
+  const pageErrors = capturePageErrors(page)
+  await page.goto('/games/block-craft')
+  await expectLiveApp(page)
+  const lands = page.getByRole('group', { name: 'あたらしい せかいを えらぶ' }).getByRole('button')
+  await expect(lands).toHaveCount(10)
+  const adventure = page.getByRole('button', { name: 'だいぼうけん', exact: true })
+  // タップ先が作物やどうぶつで変わると配置テストにならない。
+  // せかいを作るときの1回だけ固定し、通常の「だいぼうけん」操作は維持する。
+  const seed = 123456
+  await adventure.evaluate((button, seed) => {
+    button.addEventListener('click', () => {
+      const random = Math.random
+      Math.random = () => {
+        Math.random = random
+        return (seed + 0.5) / 1_000_000
+      }
+      setTimeout(() => { Math.random = random }, 0)
+    }, { capture: true, once: true })
+  }, seed)
+  await adventure.click()
+  const scene = page.getByRole('application')
+  const canvas = scene.locator('canvas')
+  await expect(canvas).toBeVisible()
+  const button = (name: string | RegExp) => page.getByRole('button', { name })
+  const honey = button('はちみつ')
+  await honey.scrollIntoViewIfNeeded()
+  await honey.tap()
+  await expect(honey).toHaveAttribute('aria-pressed', 'true')
+  await canvas.tap()
+  await expect(button(/もどす/)).toBeEnabled()
+  await button('ちず').tap()
+  const map = button('ちずの ばしょへ いく')
+  const bounds = (await map.boundingBox())!
+  await page.touchscreen.tap(bounds.x + bounds.width * 0.25, bounds.y + bounds.height * 0.75)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button('あるく').tap()
+  await button('みぎを むく').tap()
+  await button('まえへ すすむ').tap()
+  await button('あるく').tap()
+  await expect(button('まえへ すすむ')).toHaveCount(0)
+  await button(/ほぞん/).tap()
+  const saved = decodeGame(await page.evaluate(key => localStorage.getItem(key), SAVE_KEY))!
+  expect(saved.world.size).toBe(96)
+  expect(saved.biome).toBe('adventure')
+  expect(saved.seed).toBe(seed)
+  expect([...saved.world.blocks()].some(block => block.material === 'honey')).toBe(true)
+  expect(pageErrors).toEqual([])
+})
+
+// スマホの縦・横4サイズで、建築・地図・歩行・クラフトのUIを実際に使う。
 for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 667, height: 375 }]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport })
 
-    test('あたらしい ひろい せかいを タッチ・ちず・あるくで あそび、ほぞん できる', async ({ page }) => {
+    test('建築・地図・歩行・クラフトの操作が画面内に収まる', async ({ page }) => {
       const pageErrors = capturePageErrors(page)
-      await page.goto('/games/block-craft')
-      await expectLiveApp(page)
-      const lands = page.getByRole('group', { name: 'あたらしい せかいを えらぶ' }).getByRole('button')
-      await expect(lands).toHaveCount(10)
-      const adventure = page.getByRole('button', { name: 'だいぼうけん', exact: true })
-      // タップ先が作物やどうぶつで変わると配置テストにならない。
-      // せかいを作るときの1回だけ固定し、通常の「だいぼうけん」操作は維持する。
-      const seed = 123456
-      await adventure.evaluate((button, seed) => {
-        button.addEventListener('click', () => {
-          const random = Math.random
-          Math.random = () => {
-            Math.random = random
-            return (seed + 0.5) / 1_000_000
-          }
-          setTimeout(() => { Math.random = random }, 0)
-        }, { capture: true, once: true })
-      }, seed)
-      await adventure.click()
+      await openSavedWorld(page, newGame('meadow', { size: 16, height: 12 }, 123456))
       const scene = page.getByRole('application')
       const canvas = scene.locator('canvas')
-      await expect(canvas).toBeVisible()
 
       // おもな そうさが ぜんぶ がめんの なかに あり、ページは スクロールしない
       const name = (text: string | RegExp) => page.getByRole('button', { name: text })
@@ -94,12 +130,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
       await expect(name('はちみつ')).toHaveAttribute('aria-pressed', 'true')
       await expect(canvas).toBeInViewport({ ratio: 1 })
 
-      // せかいを タッチして ブロックを おく
-      const undo = name(/もどす/)
-      await canvas.tap()
-      await expect(undo).toBeEnabled()
-
-      // ちずを ひらき、タッチした ばしょへ とぶ
+      // ちずと閉じる操作が画面に収まる
       await name('ちず').tap()
       const map = name('ちずの ばしょへ いく')
       await expect(map).toBeInViewport({ ratio: 1 })
@@ -107,7 +138,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
       const mapBox = (await map.boundingBox())!
       expect(Math.abs(mapBox.width - mapBox.height)).toBeLessThan(2)
       expect(mapBox.width).toBeGreaterThanOrEqual(140)
-      await page.touchscreen.tap(mapBox.x + mapBox.width * 0.25, mapBox.y + mapBox.height * 0.75)
+      await name('とじる').tap()
       await expect(page.getByRole('dialog')).toHaveCount(0)
 
       // あるく：ボタンは がめんの なかで、ちず・あるく ボタンと かさならない
@@ -123,8 +154,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
           expect(b.x + b.width <= other.x || other.x + other.width <= b.x || b.y + b.height <= other.y || other.y + other.height <= b.y).toBe(true)
         }
       }
-      await name('みぎを むく').tap()
-      await name('まえへ すすむ').tap()
       await name('あるく').tap()
       await expect(name('まえへ すすむ')).toHaveCount(0)
 
@@ -148,12 +177,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
       await expect(craft).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'ドア', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
-      await name(/ほぞん/).tap()
-      const saved = decodeGame(await page.evaluate(key => localStorage.getItem(key), SAVE_KEY))!
-      expect(saved.world.size).toBe(96)
-      expect(saved.biome).toBe('adventure')
-      expect(saved.seed).toBe(seed)
-      expect([...saved.world.blocks()].some(b => b.material === 'honey')).toBe(true)
       expect(pageErrors).toEqual([])
     })
   })

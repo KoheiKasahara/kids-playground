@@ -332,7 +332,9 @@ export default function RhythmSession({ song, mode, engine, sound, onToggleSound
       if (lane === undefined) return
       const target = event.target instanceof Element ? event.target : null
       // もどる・おと・結果画面のボタンでは、ふつうのボタン操作を優先する。
-      if (target?.closest('button, a, input, select') && !target.closest('[data-rhythm-pad]')) return
+      if (target?.closest('button, a, input, select')) {
+        if (!target.closest('[data-rhythm-pad]') || event.key === 'Enter' || event.key === ' ') return
+      }
       if (timing.current.finished || timing.current.pausedAt !== null) return
       event.preventDefault()
       tap(chart.laneCount === 1 ? 0 : Math.min(chart.laneCount - 1, lane))
@@ -379,7 +381,8 @@ export default function RhythmSession({ song, mode, engine, sound, onToggleSound
           event.stopPropagation()
           if (event.button !== 0 && event.pointerType === 'mouse') return
           tap(lane)
-        }}>
+        }}
+        onClick={(event) => { if (event.detail === 0) tap(lane) }}>
         <span className={styles.padFace} aria-hidden="true">{chart.laneCount === 1 ? 'ぽん！' : '♪'}</span>
       </button>)}
     </div>

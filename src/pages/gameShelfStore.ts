@@ -26,49 +26,76 @@ function sanitizeGameIds(value: unknown, maxLength: number): readonly string[] {
 }
 
 function createGameIdListStore(storageKey: string, maxLength: number) {
-  let cached: readonly string[] | undefined
+  let cached = EMPTY
+  let lastRaw: string | null | undefined
   const listeners = new Set<() => void>()
+  // 保存が拒否された操作だけを保持する。同じゲームの操作は最後の指定で置き換える。
+  type Action = 'append' | 'prepend' | 'remove'
+  const pending = new Map<string, Action>()
 
-  function read(): readonly string[] {
-    try {
-      const raw = window.localStorage.getItem(storageKey)
-      return raw === null ? EMPTY : sanitizeGameIds(JSON.parse(raw), maxLength)
-    } catch {
-      return EMPTY
-    }
+  function apply(ids: readonly string[], id: string, action: Action): readonly string[] {
+    const others = ids.filter(item => item !== id)
+    if (action === 'remove') return others
+    return action === 'prepend' ? [id, ...others].slice(0, maxLength) : [...others, id]
   }
 
   function get(): readonly string[] {
-    if (cached === undefined) cached = read()
+    try {
+      const raw = window.localStorage.getItem(storageKey)
+      if (raw !== lastRaw) {
+        let ids = EMPTY
+        if (raw !== null) {
+          try { ids = sanitizeGameIds(JSON.parse(raw), maxLength) } catch { /* 初期値で復旧 */ }
+        }
+        for (const [id, action] of pending) ids = apply(ids, id, action)
+        cached = ids
+        lastRaw = raw
+      }
+    } catch { /* 保存不可でも同じタブの記録を返す。 */ }
     return cached
   }
 
-  function set(next: readonly string[]): void {
-    const previous = get()
-    if (next.length === previous.length && next.every((id, index) => id === previous[index])) {
-      return
+  function update(id: string, mode: 'favorite' | 'recent') {
+    const commit = () => {
+      const current = get()
+      if (mode === 'recent' && current[0] === id && !pending.size) return
+      const action = mode === 'recent' ? 'prepend' : current.includes(id) ? 'remove' : 'append'
+      pending.delete(id)
+      pending.set(id, action)
+      cached = apply(current, id, action)
+      const raw = JSON.stringify(cached)
+      try {
+        window.localStorage.setItem(storageKey, raw)
+        lastRaw = raw
+        pending.clear()
+      } catch { /* 次の操作で保存を再試行する。 */ }
+      listeners.forEach(listener => listener())
     }
-    cached = next
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(next))
-    } catch {
-      // 保存できなくても、メモリ上のキャッシュで今のホーム表示だけは切り替える。
-    }
-    listeners.forEach((listener) => listener())
+    // 同時に開いたホームが同じ古い配列を読んで互いの変更を消さないようにする。
+    if (navigator.locks) void navigator.locks.request(storageKey, commit).catch(commit)
+    else commit()
+  }
+
+  function storageChanged(event: StorageEvent) {
+    if (event.key === storageKey || event.key === null) listeners.forEach(listener => listener())
   }
 
   function subscribe(listener: () => void): () => void {
+    if (!listeners.size) window.addEventListener('storage', storageChanged)
     listeners.add(listener)
     return () => {
       listeners.delete(listener)
+      if (!listeners.size) window.removeEventListener('storage', storageChanged)
     }
   }
 
-  function reset(): void {
-    cached = undefined
+  function reset() {
+    lastRaw = undefined
+    cached = EMPTY
+    pending.clear()
   }
 
-  return { get, set, subscribe, reset }
+  return { get, update, subscribe, reset }
 }
 
 const favoriteGames = createGameIdListStore(FAVORITE_GAMES_STORAGE_KEY, KNOWN_GAME_IDS.size)
@@ -87,10 +114,7 @@ export function useRecentGameIds(): readonly string[] {
 /** 後から入れたものを末尾へ足し、すでに並んでいるゲームの位置は動かさない。 */
 export function toggleFavoriteGame(gameId: string): void {
   if (!KNOWN_GAME_IDS.has(gameId)) return
-  const current = favoriteGames.get()
-  favoriteGames.set(
-    current.includes(gameId) ? current.filter((id) => id !== gameId) : [...current, gameId],
-  )
+  favoriteGames.update(gameId, 'favorite')
 }
 
 /** ゲーム内の画面（/games/<slug>/play など）も、そのゲームを開いたものとして扱う。 */
@@ -105,9 +129,7 @@ export function findGameIdByPathname(pathname: string): string | undefined {
 export function recordRecentGameVisit(pathname: string): void {
   const gameId = findGameIdByPathname(pathname)
   if (gameId === undefined) return
-  recentGames.set(
-    [gameId, ...recentGames.get().filter((id) => id !== gameId)].slice(0, MAX_RECENT_GAMES),
-  )
+  recentGames.update(gameId, 'recent')
 }
 
 /** テストで localStorage を差し替えたあと、次の読み取りで保存値を読み直すための関数。 */

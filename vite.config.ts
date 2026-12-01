@@ -58,7 +58,10 @@ const plugins = [
         },
       ],
     },
-    workbox: {
+    strategies: 'injectManifest',
+    srcDir: 'src/pwa',
+    filename: 'sw.js',
+    injectManifest: {
       // Rapier 0.21はbase64込みだと4.33MBになるため、同じWASMを独立素材へ出す。
       // 実バイナリは約2.94MiB。WASMも他の素材も既存の3MiB上限を維持する。
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
@@ -71,21 +74,12 @@ const plugins = [
       // projectHealthDashboardOutput（dist/src/project-health/ → dist/project-health/
       // への移動）より先に実行されるため、移動前後どちらのパスも除外する。
       globIgnores: ['project-health/**', 'src/project-health/**'],
-      navigateFallback: `${base}index.html`,
-      // Project Health Dashboardは本体PWAとは独立した静的HTMLとして配信するため、
-      // precache除外だけでなくnavigation fallbackの対象からも明示的に外す。
-      // これがないと、既存Service Worker登録済みのブラウザで `/project-health/`
-      // への遷移が本体 `index.html` へフォールバックしてしまう（Issue #555）。
-      // `/project-health` と `/project-health/` の両方、および配下パスを対象にする。
-      navigateFallbackDenylist: [/^\/project-health(?:\/|$)/],
       // 実際のprecache対象を既存ビルドから集計する。JSONはprecache対象外。
       manifestTransforms: [(entries) => {
         mkdirSync('dist/.vite', { recursive: true })
         writeFileSync('dist/.vite/precache.json', JSON.stringify(entries))
         return { manifest: entries, warnings: [] }
       }],
-      cleanupOutdatedCaches: true,
-      clientsClaim: true,
     },
   }),
   // VitePWAのcloseBundleより後に実行し、ここで生成する複製ページがprecache対象に

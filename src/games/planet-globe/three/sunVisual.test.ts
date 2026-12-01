@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSunGlow, createSunSurfaceMaterial, updateSunSurfaceMaterial } from './sunVisual'
+
+afterEach(() => vi.restoreAllMocks())
 
 function createMaterial(): THREE.ShaderMaterial {
   const map = new THREE.CanvasTexture(document.createElement('canvas'))
@@ -45,7 +47,18 @@ describe('updateSunSurfaceMaterial', () => {
 })
 
 describe('createSunGlow', () => {
+  it('Canvas 2Dが使えるとき、描いた光のテクスチャを使う', () => {
+    const fillRect = vi.fn()
+    const context = { createRadialGradient: () => ({ addColorStop: vi.fn() }), fillRect }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    const glow = createSunGlow(72)
+    expect(fillRect).toHaveBeenCalledWith(0, 0, 128, 128)
+    expect(glow?.material.map).toBeInstanceOf(THREE.CanvasTexture)
+    glow?.material.dispose()
+  })
+
   it('Canvas 2Dが使えない環境では例外にせずnullを返す', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(createSunGlow(72)).toBeNull()
   })
 })

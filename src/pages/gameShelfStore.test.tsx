@@ -78,6 +78,18 @@ describe('おきにいり', () => {
     expect(JSON.parse(localStorage.getItem(FAVORITE_GAMES_STORAGE_KEY)!)).toEqual(['flag-quiz'])
   })
 
+  test('別タブの変更を通知し、通知前に操作した場合にも最新の一覧へ追加する', () => {
+    const favorites = renderHook(() => useFavoriteGameIds())
+    act(() => {
+      localStorage.setItem(FAVORITE_GAMES_STORAGE_KEY, '["math-quiz"]')
+      window.dispatchEvent(new StorageEvent('storage', { key: FAVORITE_GAMES_STORAGE_KEY }))
+    })
+    expect(favorites.result.current).toEqual(['math-quiz'])
+    localStorage.setItem(FAVORITE_GAMES_STORAGE_KEY, '["piano-play"]')
+    act(() => toggleFavoriteGame('flag-quiz'))
+    expect(favorites.result.current).toEqual(['piano-play', 'flag-quiz'])
+  })
+
   test('カタログに無いidは入れない', () => {
     toggleFavoriteGame('unknown-game')
     expect(localStorage.getItem(FAVORITE_GAMES_STORAGE_KEY)).toBeNull()

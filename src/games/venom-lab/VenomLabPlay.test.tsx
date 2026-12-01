@@ -9,6 +9,7 @@ import { EXTRA_MOVES } from './extra'
 import { HABITS, SIGNATURE_MOVES } from './motion'
 
 beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.open = true } })
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.open = false } })
   localStorage.clear(); vi.spyOn(window, 'scrollTo').mockImplementation(() => {}) })

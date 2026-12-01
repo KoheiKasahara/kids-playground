@@ -15,7 +15,7 @@ export function context2d(canvas: HTMLCanvasElement | null) {
 export function drawFrame(ctx: CanvasRenderingContext2D, frame: Frame) {
   let image = images.get(ctx)
   if (!image || image.width !== frame.w || image.height !== frame.h) {
-    image = new ImageData(frame.w, frame.h)
+    image = ctx.createImageData(frame.w, frame.h)
     images.set(ctx, image)
   }
   rgbaOf(frame, image.data)

@@ -24,3 +24,18 @@ test('保存不可でも狭い縦画面で結果と記録を確認して再挑�
   await expect(page.getByText('のこり 30びょう', { exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
+
+test('同時に開いたホームのおきにいりを両方のタブで保持する', async ({ page, context }) => {
+  const other = await context.newPage()
+  try {
+    await Promise.all([page.goto('/'), other.goto('/')])
+    const quiz = (tab: typeof page) => tab.getByRole('button', { name: 'こっきクイズを おきにいりに する', exact: true })
+    const pinball = (tab: typeof page) => tab.getByRole('button', { name: 'こっきピンボールを おきにいりに する', exact: true })
+    await Promise.all([quiz(page).click(), pinball(other).click()])
+    await expect(quiz(other)).toHaveAttribute('aria-pressed', 'true')
+    await expect(pinball(page)).toHaveAttribute('aria-pressed', 'true')
+    await page.reload()
+    await expect(quiz(page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(pinball(page)).toHaveAttribute('aria-pressed', 'true')
+  } finally { await other.close() }
+})

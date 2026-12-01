@@ -44,3 +44,12 @@ test('initial content survives delayed JavaScript and is replaced by the live ro
   await expect(app.getByRole('heading', { name: 'このゲームについて' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'ほかのゲームを みる' })).toHaveCount(1)
 })
+
+test('explicit game HTML aliases keep the game, query and fragment after JavaScript starts', async ({ page }) => {
+  for (const alias of ['flag-quiz.html', 'flag-quiz/index.html']) {
+    await page.goto(`/games/${alias}?from=bookmark#intro`)
+    const live = await expectLiveApp(page)
+    await expect(page).toHaveURL(/\/games\/flag-quiz\?from=bookmark#intro$/)
+    await expect(live.getByRole('heading', { name: 'こっきクイズ', exact: true })).toBeVisible()
+  }
+})
