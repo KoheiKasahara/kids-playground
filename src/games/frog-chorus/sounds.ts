@@ -1,19 +1,15 @@
 import { getSharedAudioContext, getSoundOutput, isSoundEnabled, playTone } from '../../audio/sound'
 
-export type FrogVoice = 'meadow' | 'sunny' | 'sky'
-
-// ド・ミ・ソ。声が低い子ほど、のどを長くふくらませて歌う。
-const VOICES = {
-  meadow: { pitch: 261.63, duration: 0.32, volume: 0.23 },
-  sunny: { pitch: 329.63, duration: 0.25, volume: 0.21 },
-  sky: { pitch: 392, duration: 0.21, volume: 0.2 },
-} as const
+import { scale, type FrogVoice } from './music'
 
 export function playFrog(voice: FrogVoice): void {
   const ctx = isSoundEnabled() ? getSharedAudioContext() : undefined
   if (!ctx) return
 
-  const { pitch, duration, volume } = VOICES[voice]
+  const index = scale.findIndex(note => note.id === voice)
+  const { pitch } = scale[index]
+  const duration = 0.32 - index * 0.018
+  const volume = 0.23 - index * 0.006
   const start = ctx.currentTime
   const end = start + duration
   const throat = ctx.createOscillator()
