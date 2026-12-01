@@ -145,11 +145,12 @@ export function counter(id: SpeciesId) {
 
 // ---------------- おく・けす ----------------
 
-export function checkAnimal(world: World, id: SpeciesId, tx: number, tz: number): Check {
+export function checkAnimal(world: World, id: SpeciesId, tx: number, tz: number, mode: 'place' | 'restore' = 'place'): Check {
   const def = speciesDef(id)
   if (countSpecies(world, id) >= def.limit) return { ok: false, reason: `${def.name}は ${def.limit}${counter(id)} までだよ` }
   if (world.animals.length >= MAX_ANIMALS) return { ok: false, reason: `どうぶつは ぜんぶで ${MAX_ANIMALS}とう までだよ` }
-  if (def.needsPond && countKind(world, 'pond') === 0) return { ok: false, reason: `${def.name}には いけが ひつようだよ。さきに いけを つくってね` }
+  // 池は新しく迎えるときに必要。最後の池を片付けた後も、すでにいる動物は園に残る。
+  if (mode === 'place' && def.needsPond && countKind(world, 'pond') === 0) return { ok: false, reason: `${def.name}には いけが ひつようだよ。さきに いけを つくってね` }
   if (!inside(tx, tz)) return { ok: false, reason: 'かこいの なかに おいてね' }
   if (def.flies && freePerch(world, tx, tz)) return { ok: true }
   if (!walkable(world, tx, tz, !!def.swims)) {

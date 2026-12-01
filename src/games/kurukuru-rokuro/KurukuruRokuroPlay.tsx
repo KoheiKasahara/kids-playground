@@ -209,10 +209,10 @@ function Workshop({ state, dispatch }: { state: RokuroState; dispatch: Dispatch<
   const save = () => {
     primeAudio()
     const thumbnail = sceneRef.current?.capture() ?? undefined
-    addToShelf({ kind, base: state.paint.base, profile: state.profile, thumbnail })
-    playShelfSound()
-    vibrate('tap')
-    dispatch({ type: 'saved' })
+    const persisted = addToShelf({ kind, base: state.paint.base, profile: state.profile, thumbnail })
+    dispatch({ type: 'saveResult', persisted })
+    if (persisted) playShelfSound()
+    vibrate(persisted ? 'tap' : 'error')
   }
 
   const label = state.screen === 'shape'
@@ -231,7 +231,8 @@ function Workshop({ state, dispatch }: { state: RokuroState; dispatch: Dispatch<
     ? 'ゆびで おして かたちを つくろう'
     : state.screen === 'paint'
       ? state.paintFull ? 'もう いっぱい かいたよ。かまで やこう！' : state.tool === 'all' ? 'うつわ ぜんたいの いろを えらぼう' : 'ふでの いろを えらんで かこう'
-      : state.screen === 'bake' ? 'かまで やいているよ… ごうごう🔥' : ''
+      : state.screen === 'bake' ? 'かまで やいているよ… ごうごう🔥'
+        : state.shelfStatus === 'failed' ? 'たなに かざれなかったよ。もういちど ためしてね' : ''
 
   const back = () => {
     primeAudio()
@@ -347,8 +348,8 @@ function Workshop({ state, dispatch }: { state: RokuroState; dispatch: Dispatch<
 
           {state.screen === 'done' && (
             <div className={styles.toolRow}>
-              <button type="button" disabled={!ready || state.saved} onClick={save}>
-                <span aria-hidden="true">{state.saved ? '✅' : '🏺'}</span>{state.saved ? 'かざったよ' : 'たなに かざる'}
+              <button type="button" disabled={!ready || state.shelfStatus === 'saved'} onClick={save}>
+                <span aria-hidden="true">{state.shelfStatus === 'saved' ? '✅' : '🏺'}</span>{state.shelfStatus === 'saved' ? 'かざったよ' : 'たなに かざる'}
               </button>
               <button type="button" className={styles.primary} onClick={act({ type: 'restart' }, () => playSelectSound(7))}>🔁 もう1こ つくる</button>
             </div>

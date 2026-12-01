@@ -45,6 +45,7 @@ type PuzzleBoardProps = {
   registerPartMotionElement: (partId: string, el: HTMLElement | null) => void
   onPointerDown?: (event: PointerEvent<HTMLDivElement>) => void
   onPointerMove?: (event: PointerEvent<HTMLDivElement>) => void
+  onPointerCancel?: (event: PointerEvent<HTMLDivElement>) => void
   onPointerUp?: (event: PointerEvent<HTMLDivElement>) => void
 }
 
@@ -95,6 +96,7 @@ export default function PuzzleBoard({
   onPointerDown,
   onPointerMove,
   onPointerUp,
+  onPointerCancel,
 }: PuzzleBoardProps) {
   const selectedPart = parts.find((part) => part.id === selectedPartId) ?? null
   const reachedGoal = balls.some((ball) => ball.status === 'goal')
@@ -108,6 +110,8 @@ export default function PuzzleBoard({
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+          onLostPointerCapture={onPointerCancel}
           data-testid="puzzle-board"
         >
           <div className={styles.startZone} aria-hidden="true" />

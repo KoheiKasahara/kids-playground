@@ -1,8 +1,8 @@
 // すいそうを ブラウザに ほぞんする。ほぞん できなくても あそべる。
 // ばしょは すいそうの はばに たいする わりあいで のこす（がめんの おおきさが かわっても くずれない）。
 
-import { isDecor, isSpecies } from './data'
-import { SURFACE, addCreature, addDecor, checkCreature, checkDecor, createWorld, floorY, sandTop, type World } from './sim'
+import { isDecor, isSpecies, speciesDef } from './data'
+import { SURFACE, addCreature, addDecor, checkCreature, checkCreatureCapacity, checkDecor, checkDecorCapacity, createWorld, floorY, sandTop, type World } from './sim'
 
 const KEY = 'dot-aquarium-v1'
 const MUSIC_KEY = 'dot-aquarium-music-v1'
@@ -44,7 +44,8 @@ export function restore(data: unknown, W = 400, H = 225, seed = 1): World {
       const { k, x, z, seed: s } = o as Record<string, unknown>
       if (!isDecor(k) || !num(x, 0, 1) || !num(z, 0, 1)) continue
       const px = x * W, py = tapY(z)
-      if (!checkDecor(world, k, px, py).ok) continue
+      // 画面幅が変わると正しく置いたもの同士も近づく。復元では種類別・全体の上限だけを使う。
+      if (!checkDecorCapacity(world, k).ok) continue
       addDecor(world, k, px, py, Number.isInteger(s) ? (s as number) : undefined)
     }
   }
@@ -54,9 +55,10 @@ export function restore(data: unknown, W = 400, H = 225, seed = 1): World {
       if (!o || typeof o !== 'object') continue
       const { s, x, y, z, h } = o as Record<string, unknown>
       if (!isSpecies(s) || !num(x, 0, 1) || !num(y, -.2, 1.5) || !num(z, 0, 1)) continue
-      const floorish = s === 'eel' || s === 'crab'
+      const zone = speciesDef(s).zone
+      const floorish = zone === 'sand' || zone === 'floor'
       const px = x * W, py = floorish ? tapY(z) : SURFACE + y * waterH
-      if (!checkCreature(world, s, px, py).ok) continue
+      if (!checkCreatureCapacity(world, s).ok) continue
       addCreature(world, s, px, py, { hunger: num(h, 0, 1) ? h : .4, ...(floorish ? {} : { z, tz: z }) })
     }
   }

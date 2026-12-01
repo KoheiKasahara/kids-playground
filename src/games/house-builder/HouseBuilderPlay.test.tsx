@@ -587,6 +587,22 @@ describe('house-builder play', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  test('別タブが追加した家を、古い画面からの新規保存・削除でも残す', () => {
+    const other = { id: 1, savedAt: 5, design: { ...SAVED_HOUSE, rooms: [] } }
+    openDone(SAVED_HOUSE)
+    window.localStorage.setItem(ALBUM_KEY, JSON.stringify([other]))
+    click(/おうちを ほぞんする/)
+    expect(album()).toEqual([other, { id: 2, savedAt: expect.any(Number), design: SAVED_HOUSE }])
+
+    cleanup()
+    renderGame()
+    click('1ばんめの おうちを けす')
+    const third = { ...other, id: 3 }
+    window.localStorage.setItem(ALBUM_KEY, JSON.stringify([...album(), third]))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'けす' }))
+    expect(album()).toEqual([{ id: 2, savedAt: expect.any(Number), design: SAVED_HOUSE }, third])
+  })
+
   test('ほぞんが いっぱいの ときは どれと いれかえるか えらぶ', () => {
     const full = Array.from({ length: ALBUM_LIMIT }, (_, i) => ({ id: i + 1, savedAt: i, design: { ...SAVED_HOUSE, rooms: [] } }))
     window.localStorage.setItem(ALBUM_KEY, JSON.stringify(full))

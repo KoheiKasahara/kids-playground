@@ -48,15 +48,15 @@ function write(items: ShelfItem[]): boolean {
 }
 
 /** あたらしい うつわを たなの さいしょに おく。いっぱいなら いちばん ふるいものを おろす。 */
-export function addToShelf(item: Omit<ShelfItem, 'id'>, now = Date.now()): ShelfItem[] {
+export function addToShelf(item: Omit<ShelfItem, 'id'>, now = Date.now()): boolean {
   const entry: ShelfItem = { ...item, id: now, profile: roundProfile(item.profile) }
   const items = [entry, ...readShelf().filter(existing => existing.id !== now)].slice(0, SHELF_SIZE)
-  if (write(items)) return items
+  if (write(items)) return true
   // 容量が たりないときは、ふるい しゃしんから へらして もう一度。
   for (let keep = items.length - 1; keep >= 1; keep--) {
     const lighter = items.slice(0, keep)
-    if (write(lighter)) return lighter
+    if (write(lighter)) return true
   }
   const withoutPhoto = { ...entry, thumbnail: undefined }
-  return write([withoutPhoto]) ? [withoutPhoto] : readShelf()
+  return write([withoutPhoto])
 }

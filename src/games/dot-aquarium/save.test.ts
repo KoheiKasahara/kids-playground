@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { restore, serialize, starterTank } from './save'
-import { addCreature, addDecor, createWorld, floorY } from './sim'
+import { addCreature, addDecor, checkCreature, checkDecor, createWorld, floorY } from './sim'
 
 describe('save', () => {
   test('新しい生き物も既存の保存形式で復元できる', () => {
@@ -22,6 +22,23 @@ describe('save', () => {
     expect(back.creatures.map(c => c.species)).toEqual(['shark', 'eel'])
     expect(back.creatures[1].homeX).toBeCloseTo(600, 0)
     expect(back.pearls).toBe(3)
+  })
+
+  test('ひろい すいそうで おいた いわ・チンアナゴは せまい はばで つづけても きえない', () => {
+    const world = createWorld(1, 600, 250)
+    const y = floorY(world, .55)
+    for (const x of [150, 176]) {
+      expect(checkDecor(world, 'rock', x, y).ok).toBe(true)
+      addDecor(world, 'rock', x, y)
+    }
+    for (const x of [240, 250]) {
+      expect(checkCreature(world, 'eel', x, y).ok).toBe(true)
+      addCreature(world, 'eel', x, y)
+    }
+    const resumed = restore(serialize(world))
+    const savedAgain = restore(serialize(resumed))
+    expect(savedAgain.decor.map(d => d.kind)).toEqual(['rock', 'rock'])
+    expect(savedAgain.creatures.map(c => c.species)).toEqual(['eel', 'eel'])
   })
 
   test('こわれた データや ルールいはんは すてる', () => {

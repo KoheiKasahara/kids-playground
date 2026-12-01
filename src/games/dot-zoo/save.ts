@@ -51,7 +51,7 @@ export function restore(data: unknown, seed = 1): World {
       if (!(x >= 0 && x < GRID && z >= 0 && z < GRID)) continue
       const id = s as SpeciesId
       const tx = Math.floor(x), tz = Math.floor(z)
-      if (!checkAnimal(world, id, tx, tz).ok) continue
+      if (!checkAnimal(world, id, tx, tz, 'restore').ok) continue
       addAnimal(world, id, tx, tz, { x, z, hunger: typeof h === 'number' && h >= 0 && h <= 1 ? h : .4, bubble: null, bubbleTime: 0, hop: 0 })
     }
   }

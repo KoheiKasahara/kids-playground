@@ -130,7 +130,11 @@ export function useRaceEngine(options: RaceEngineOptions) {
   }, [])
   const start = useCallback((narration: RaceEvent[]) => commands.current?.start(narration), [])
   const showPodium = useCallback(() => commands.current?.showPodium(), [])
-  const setCheer = useCallback((index: number | null) => commands.current?.setCheer(index), [])
+  const selectedCheer = useRef<number | null>(null)
+  const setCheer = useCallback((index: number | null) => {
+    selectedCheer.current = index
+    commands.current?.setCheer(index)
+  }, [])
 
   useEffect(() => {
     if (!container) return
@@ -172,7 +176,7 @@ export function useRaceEngine(options: RaceEngineOptions) {
     let nextEvent = 0
     let finished = false
     let rankTick = 0
-    let cheer: number | null = null
+    let cheer = selectedCheer.current
     let shot: 'chase' | 'front' | 'finish' = 'chase'
     let excitement = 0
     let splashAt = -1

@@ -15,7 +15,7 @@ import {
   type Cell, type HouseDesign, type PlacedRoom, type RoomPick,
 } from './plan'
 import { randomDesign } from './random'
-import { ALBUM_LIMIT, putHouse, readAlbum, readDraft, removeHouse, sameDesign, writeAlbum, writeDraft, type SavedHouse } from './save'
+import { ALBUM_LIMIT, changeAlbum, readAlbum, readDraft, sameDesign, writeDraft, type AlbumChange, type SavedHouse } from './save'
 import { ROOM_VOICE, playHouseSound, startBgm, type HouseSound } from './sounds'
 import PlanBoard, { type Ghost } from './PlanBoard'
 import { RoomSwatch } from './RoomArt'
@@ -63,6 +63,7 @@ export default function HouseBuilderPlay() {
   const [album, setAlbum] = useState<SavedHouse[]>(readAlbum)
   const [pendingType, setPendingType] = useState<HouseTypeId>(() => design?.houseType ?? 'nikai')
   const [begun, setBegun] = useState(false)
+  const [savingAlbum, setSavingAlbum] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [saveNote, setSaveNote] = useState<string | null>(null)
   const [sound, toggleSound] = useSoundToggle()
@@ -146,30 +147,39 @@ export default function HouseBuilderPlay() {
     go('done')
   }
 
-  /** いちらんを かきかえる。ほぞん できなかったら そのまま に して おしえる。 */
-  function commitAlbum(next: SavedHouse[]): boolean {
-    if (!writeAlbum(next)) {
-      sfx('blocked', 'error')
-      setSaveNote(SAVE_FAILED)
-      return false
-    }
-    setAlbum(next)
-    return true
+  function commitAlbum(change: AlbumChange) {
+    if (savingAlbum) return
+    setSavingAlbum(true)
+    changeAlbum(change, result => {
+      setSavingAlbum(false)
+      setAsk(null)
+      if (result.status === 'error') {
+        sfx('blocked', 'error')
+        setSaveNote(SAVE_FAILED)
+        return
+      }
+      setAlbum(result.album)
+      if (result.status === 'full') {
+        sfx('tap')
+        setAsk({ kind: 'full' })
+      } else if (result.status === 'changed') {
+        if (change.kind === 'save') setSavedId(null)
+        sfx('blocked', 'error')
+        setSaveNote('ほかの がめんで おうちが かわったよ。もういちど えらんでね')
+      } else if (result.status === 'saved') {
+        setSavedId(result.id)
+        sfx('place', 'success')
+        setSaveNote('ほぞんしたよ！ さいしょの がめんから また ひらけるよ')
+      } else {
+        if (savedId === change.previous?.id) setSavedId(null)
+        sfx('remove', 'tap')
+        setSaveNote('ほぞんした おうちを けしたよ')
+      }
+    })
   }
 
   function saveAs(id: number | null) {
-    if (!design) return
-    const result = putHouse(album, design, id, Date.now())
-    if (!result) {
-      sfx('tap')
-      setAsk({ kind: 'full' })
-      return
-    }
-    setAsk(null)
-    if (!commitAlbum(result.album)) return
-    setSavedId(result.id)
-    sfx('place', 'success')
-    setSaveNote('ほぞんしたよ！ さいしょの がめんから また ひらけるよ')
+    if (design) commitAlbum({ kind: 'save', design, previous: album.find(h => h.id === id) ?? null })
   }
 
   function openSaved(id: number, confirmed = false) {
@@ -186,13 +196,6 @@ export default function HouseBuilderPlay() {
     setPendingType(house.design.houseType)
     sfx('bell', 'tap')
     go('done')
-  }
-
-  function removeSaved(id: number) {
-    setAsk(null)
-    if (!commitAlbum(removeHouse(album, id))) return
-    sfx('remove', 'tap')
-    setSaveNote('ほぞんした おうちを けしたよ')
   }
 
   let body: ReactNode
@@ -300,7 +303,7 @@ export default function HouseBuilderPlay() {
     dialog = (
       <Dialog title="この おうちを けす？">
         {house && <div className={styles.dialogArt}><HouseFront design={house.design} title="けす おうち" /></div>}
-        <button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={() => removeSaved(id)}>けす</button>
+        <button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={() => house && commitAlbum({ kind: 'remove', previous: house })}>けす</button>
         <button type="button" className={styles.btn} onClick={cancelAsk} autoFocus>やめる</button>
       </Dialog>
     )
@@ -322,7 +325,7 @@ export default function HouseBuilderPlay() {
   }
 
   const content = (
-    <main className={styles.page} data-screen={current}>
+    <main className={styles.page} data-screen={current} inert={savingAlbum} aria-busy={savingAlbum || undefined}>
       <header className={styles.header}>
         <GameBackButton to="/" onBack={current === 'type' ? undefined : back} />
         <h1 className={styles.title}>{TITLE}</h1>

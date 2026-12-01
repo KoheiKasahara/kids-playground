@@ -531,6 +531,32 @@ describe('こっきコロコロパズル', () => {
     expect(placedParts()[0]).toHaveAttribute('data-part-type', 'slopeLeft')
   })
 
+  test('別の指やドラッグの中断でパーツを移動せず、次の操作は新しく始める', async () => {
+    await renderGame()
+    fireEvent.click(trayPart('ひだりへ'))
+    tapBoard(2, 3)
+    const board = screen.getByTestId('puzzle-board')
+    fireEvent.pointerDown(board, { pointerId: 1, ...cellPoint(2, 3) })
+    fireEvent.pointerMove(board, { pointerId: 1, ...cellPoint(4, 5) })
+    fireEvent.pointerUp(board, { pointerId: 2, ...cellPoint(4, 5) })
+    expect(placedParts()[0]).toHaveAttribute('data-cell', '2,3')
+    fireEvent.pointerCancel(board, { pointerId: 1 })
+    tapBoard(5, 5)
+    expect(placedParts()[0]).toHaveAttribute('data-cell', '2,3')
+    dragBoardPart([2, 3], [4, 5])
+    expect(placedParts()[0]).toHaveAttribute('data-cell', '4,5')
+  })
+
+  test('置き場からのドラッグでキャプチャを失っても、次のタップでは配置しない', async () => {
+    await renderGame()
+    const part = trayPart('ひだりへ')
+    fireEvent.pointerDown(part, { pointerId: 1, clientX: 120, clientY: 600 })
+    fireEvent.pointerMove(part, { pointerId: 1, clientX: 120, clientY: 540 })
+    fireEvent.lostPointerCapture(part, { pointerId: 1 })
+    tapBoard(2, 3)
+    expect(placedParts()).toHaveLength(0)
+  })
+
   test('ほかのパーツの上へ動かそうとしても動かず、元の場所に残る', async () => {
     const user = userEvent.setup()
     await renderGame()
@@ -793,7 +819,10 @@ describe('こっきコロコロパズル', () => {
   test('「もどる」はステージ選択、さらにホームの順に一画面ずつ戻る', async () => {
     const user = userEvent.setup()
     await renderGame()
+    await user.click(screen.getByRole('button', { name: 'ボールを おとす！' }))
+    expect(engineMock.options?.running).toBe(true)
     await user.click(screen.getByRole('button', { name: 'もどる' }))
+    expect(engineMock.options?.running).toBe(false)
     expect(screen.getByRole('heading', { name: 'どのステージで あそぶ？' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'もどる' }))
