@@ -13,26 +13,47 @@ BLENDER=${BLENDER:-$(scripts/zoo-3d/setup-blender.sh)}
 GLTF_TRANSFORM=(npx --yes @gltf-transform/cli@4.5.1)
 ANIMALS=("$@")
 if [[ ${#ANIMALS[@]} -eq 0 ]]; then
-  ANIMALS=(elephant giraffe lion)
+  for motion in scripts/zoo-3d/zoo3d/animals/*_motion.py; do
+    name=${motion##*/}
+    ANIMALS+=("${name%_motion.py}")
+  done
 fi
 
+mkdir -p .cache
+stage=$(mktemp -d "$PWD/.cache/zoo-build.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+
 for animal in "${ANIMALS[@]}"; do
-  args=(--animal "$animal")
+  if [[ ! "$animal" =~ ^[a-z][a-z0-9_]*$ || ! -f scripts/zoo-3d/zoo3d/animals/${animal}_motion.py ]]; then
+    echo "対象の動物が見つかりません: $animal" >&2
+    exit 1
+  fi
+  work=$(mktemp -d "$stage/${animal}.XXXXXXXX")
+  args=(--animal "$animal" --output-root "$work")
   if [[ -n "${QA_DIR:-}" ]]; then
     args+=(--qa "$QA_DIR/$animal")
   fi
-  "$BLENDER" -b --factory-startup --python scripts/zoo-3d/build_animal.py -- "${args[@]}" 2>&1 \
-    | grep -E '^\[zoo3d\]|Error|Traceback|^  File|Bone Heat' || true
-  glb=public/models/zoo-3d/$animal.glb
-  if [[ ! -f "$glb" ]]; then
-    echo "GLB が生成されませんでした: $glb" >&2
-    exit 1
-  fi
-  tmp=$(mktemp -d)
-  "${GLTF_TRANSFORM[@]}" resample "$glb" "$tmp/a.glb" > /dev/null
-  "${GLTF_TRANSFORM[@]}" prune "$tmp/a.glb" "$tmp/b.glb" > /dev/null
-  "${GLTF_TRANSFORM[@]}" meshopt --level high "$tmp/b.glb" "$tmp/c.glb" > /dev/null
-  mv "$tmp/c.glb" "$glb"
-  rm -rf "$tmp"
+  "$BLENDER" -b --factory-startup --python-exit-code 1 --python scripts/zoo-3d/build_animal.py -- "${args[@]}"
+
+  glb="public/models/zoo-3d/$animal.glb"
+  manifest="src/games/zoo-3d/models/$animal.json"
+  blend="assets-src/zoo-3d/$animal.blend"
+  for output in "$glb" "$manifest" "$blend"; do
+    if [[ ! -s "$work/$output" ]]; then
+      echo "生成結果がありません: $output" >&2
+      exit 1
+    fi
+  done
+  "${GLTF_TRANSFORM[@]}" resample "$work/$glb" "$work/resampled.glb" > /dev/null
+  "${GLTF_TRANSFORM[@]}" prune "$work/resampled.glb" "$work/pruned.glb" > /dev/null
+  "${GLTF_TRANSFORM[@]}" meshopt --level high "$work/pruned.glb" "$work/optimized.glb" > /dev/null
+  test -s "$work/optimized.glb"
+  # 同じ動物の並行ビルドでも3つの成果物を同じ世代に揃える。
+  (
+    flock -x 9
+    mv "$work/optimized.glb" "$glb"
+    mv "$work/$manifest" "$manifest"
+    mv "$work/$blend" "$blend"
+  ) 9>".cache/zoo-${animal}.lock"
   echo "[zoo3d] optimized $glb ($(( $(stat -c %s "$glb") / 1024 )) KiB)"
 done
