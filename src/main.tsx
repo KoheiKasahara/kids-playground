@@ -4,7 +4,17 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './app/App'
 import { redirectLegacyHashUrl } from './app/legacyHashRedirect'
 import { findGameBySlug, gameRoutePath } from './games/gameCatalog'
+import { SITE_ORIGIN } from './seo/siteMeta'
 import './styles/global.css'
+
+// 公開サイトだけを計測し、開発・previewやE2Eからアクセス解析へ送信しない。
+if (window.location.origin === SITE_ORIGIN) {
+  const beacon = document.createElement('script')
+  beacon.async = true
+  beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js'
+  beacon.dataset.cfBeacon = JSON.stringify({ token: '5d638a2da9f44b688496f2006144b22d' })
+  document.head.append(beacon)
+}
 
 // ゲームごとに固有URL(/games/<game-id>)を持たせ、検索エンジンにインデックスさせるため
 // BrowserRouterを使う。GitHub Pagesは静的ホスティングでサーバー側ルーティングを持たないが、

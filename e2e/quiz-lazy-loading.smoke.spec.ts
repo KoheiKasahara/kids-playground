@@ -17,6 +17,7 @@ test.describe('クイズの遅延読み込み', () => {
     page.on('request', (request) => requests.push(request.url()))
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'こどもミニゲーム', exact: true })).toBeVisible()
+    expect(requests.filter((url) => new URL(url).hostname === 'static.cloudflareinsights.com')).toEqual([])
     expect(requests.filter((url) => /\/assets\/(FlagQuizPlay|PanelFlagQuizPlay|WorkingVehicleQuizPlay|PrefectureQuizPlay|PrefecturePuzzlePlay)-/.test(url))).toEqual([])
   })
 
