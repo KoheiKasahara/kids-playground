@@ -94,14 +94,19 @@ const { entries: historyEntries } = safe(
   { entries: [] },
 ) ?? { entries: [] }
 
+// The imported E2E/Lighthouse reports describe a Nightly run already present
+// in history. Compare those metrics to the preceding day, not to themselves.
+const nightlyDate = historyEntries.find(entry => entry.runId === String(nightly?.id))?.date
+const previousNightlyValue = (key) => nightlyDate ? findPreviousMetricValue(historyEntries, nightlyDate, key) : null
 const previous = {
-  unitTests: findPreviousMetricValue(historyEntries, undefined, 'unitTests'),
+  // Nightly's full Vitest count includes slow cases omitted by this job.
+  unitTests: null,
   bundleKb: findPreviousMetricValue(historyEntries, undefined, 'bundleKb'),
-  lighthousePerformance: findPreviousMetricValue(historyEntries, undefined, 'lighthousePerformance'),
-  accessibility: findPreviousMetricValue(historyEntries, undefined, 'accessibility'),
+  lighthousePerformance: previousNightlyValue('lighthousePerformance'),
+  accessibility: previousNightlyValue('accessibility'),
   vulnerabilities: findPreviousMetricValue(historyEntries, undefined, 'vulnerabilities'),
-  e2eSmokePassed: findPreviousMetricValue(historyEntries, undefined, 'e2eSmokePassed'),
-  e2eSmokeTotal: findPreviousMetricValue(historyEntries, undefined, 'e2eSmokeTotal'),
+  e2eSmokePassed: previousNightlyValue('e2eSmokePassed'),
+  e2eSmokeTotal: previousNightlyValue('e2eSmokeTotal'),
 }
 
 const rows = buildProjectHealthRows({

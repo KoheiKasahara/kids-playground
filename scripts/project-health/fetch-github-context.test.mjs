@@ -8,11 +8,14 @@ import { expect, test } from 'vitest'
 test('直近の公開失敗と最後の公開成功を別々に取得する', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'health-context-'))
   const deployQueries = []
+  const nightlyQueries = []
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://localhost')
     let body
-    if (url.pathname.endsWith('/nightly.yml/runs')) body = { workflow_runs: [] }
-    else if (url.pathname.endsWith('/ci.yml/runs')) {
+    if (url.pathname.endsWith('/nightly.yml/runs')) {
+      nightlyQueries.push(url.searchParams)
+      body = { workflow_runs: [] }
+    } else if (url.pathname.endsWith('/ci.yml/runs')) {
       deployQueries.push(url.searchParams)
       const success = url.searchParams.get('status') === 'success'
       body = { workflow_runs: [{ id: success ? 1 : 2, head_sha: (success ? 'a' : 'b').repeat(40) }] }
@@ -32,6 +35,7 @@ test('直近の公開失敗と最後の公開成功を別々に取得する', as
       child.on('exit', resolveStatus)
     })
     expect(status).toBe(0)
+    expect(nightlyQueries.map(query => query.get('branch'))).toEqual(['main'])
     expect(deployQueries).toHaveLength(2)
     for (const query of deployQueries) {
       expect(query.get('branch')).toBe('main')

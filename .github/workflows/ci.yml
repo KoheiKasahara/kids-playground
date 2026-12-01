@@ -16,7 +16,37 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  full-test-scope:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      required: ${{ steps.scope.outputs.required }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: .github/workflows
+          persist-credentials: false
+      - name: Select full validation from the PR merge diff
+        id: scope
+        shell: bash
+        run: |
+          # The first parent is the base used to construct this PR's tested merge.
+          # --no-renames also checks the old name of moved or deleted test files.
+          if git diff --quiet --no-renames HEAD^1 HEAD -- e2e scripts/e2e package.json package-lock.json .nvmrc ':(top,glob)playwright*.config.ts' vite.config.ts ':(top,glob)tsconfig*.json' .github/workflows; then
+            echo 'required=false' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            [[ "$status" == 1 ]] || exit "$status"
+            echo 'required=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  full-validation:
+    needs: full-test-scope
+    if: needs.full-test-scope.outputs.required == 'true'
+    uses: ./.github/workflows/gameplay-smoke.yml
+
+  verify:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -104,6 +134,22 @@ jobs:
           echo "E2E smoke duration: $((end - start))s"
           exit "$status"
 
+      - name: Prepare smoke failure diagnostics
+        if: failure() && steps.e2e.outcome == 'failure'
+        env:
+          E2E_DIAGNOSTICS_MAX_BYTES: 8388608
+        run: node scripts/e2e/prepare-diagnostics.mjs
+
+      - name: Upload smoke failure diagnostics
+        if: failure() && steps.e2e.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-e2e-failures-${{ github.run_attempt }}
+          path: e2e-diagnostics/
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Write CI Summary
         if: always()
         env:
@@ -152,25 +198,61 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: project-health/lighthouse-nightly
 
-      - name: Project Health - dependency audit
-        if: always()
-        continue-on-error: true
+      - name: Check dependency advisories
+        id: audit
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p project-health
-          npm audit --json > project-health/npm-audit.json 2>/dev/null || true
+          npm audit --json > project-health/npm-audit.json || true
+          node scripts/project-health/check-audit.mjs
+
+      - name: Project Health - read published history for comparisons
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin refs/heads/project-health-history
+          git show FETCH_HEAD:public/project-health/history.json > "$RUNNER_TEMP/health-history.json"
 
       - name: Project Health - write summary
         if: always()
+        env:
+          PROJECT_HEALTH_HISTORY_FILE: ${{ runner.temp }}/health-history.json
         run: node scripts/project-health/generate-summary.mjs
 
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
+  # Keep the existing required check context. A skipped dependency must not turn a
+  # failed validation into an implicitly skipped (and mergeable) required check.
+  build:
+    needs: [verify, full-test-scope, full-validation]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check all applicable validations
+        env:
+          VERIFY: ${{ needs.verify.result }}
+          EVENT: ${{ github.event_name }}
+          SCOPE: ${{ needs.full-test-scope.result }}
+          REQUIRED: ${{ needs.full-test-scope.outputs.required }}
+          FULL: ${{ needs.full-validation.result }}
+        shell: bash
+        run: |
+          [[ "$VERIFY" == success ]] || exit 1
+          if [[ "$EVENT" == pull_request ]]; then
+            [[ "$SCOPE" == success ]] || exit 1
+            case "$REQUIRED/$FULL" in
+              true/success|false/skipped) ;;
+              *) echo "::error::Full validation required=$REQUIRED, result=$FULL"; exit 1 ;;
+            esac
+          fi
+
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     needs: build
     runs-on: ubuntu-24.04
     permissions:
