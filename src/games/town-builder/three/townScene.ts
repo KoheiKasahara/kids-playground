@@ -75,7 +75,7 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
 /** がめんの こまかさ。スマホは 1.5ばい、ほかは 2ばい まで、さらに ピクセルの かずで おさえる。 */
 export function pixelRatioFor(width: number, height: number, deviceRatio = window.devicePixelRatio || 1): number {
   const cap = width < PHONE_WIDTH ? 1.5 : 2
-  return Math.max(1, Math.min(deviceRatio, cap, Math.sqrt(PIXEL_BUDGET / Math.max(1, width * height))))
+  return Math.min(Math.max(1, deviceRatio), cap, Math.sqrt(PIXEL_BUDGET / Math.max(1, width * height)))
 }
 const ease = (t: number) => 1 - Math.pow(1 - t, 3)
 
