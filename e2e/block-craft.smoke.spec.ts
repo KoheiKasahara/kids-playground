@@ -18,8 +18,11 @@ async function openSavedWorld(page: Page, game: Game) {
 
 test('ひろいブロッククラフトで建築・歩行・保存し、入り直せる', async ({ page }) => {
   const pageErrors = capturePageErrors(page)
-  const game = { ...newGame('meadow', { size: 64, height: 12 }), wheat: 7 }
-  editWorld(game.world, { x: 60, y: 3, z: 60 }, 'glass', 'place')
+  // ランダム生成ではこの座標に木が生え、ガラスを置けないことがある。
+  const game = { ...newGame('meadow', { size: 64, height: 12 }, 123456), wheat: 7 }
+  const distantBlock = { x: 60, y: 3, z: 60 }
+  editWorld(game.world, distantBlock, 'glass', 'place')
+  expect(game.world.materialAt(distantBlock), '保存前のテストデータにガラスがある').toBe('glass')
   await openSavedWorld(page, game)
   const scene = page.getByRole('application')
   await expect(scene.locator('canvas')).toBeVisible()
@@ -42,7 +45,7 @@ test('ひろいブロッククラフトで建築・歩行・保存し、入り�
   const saved = decodeGame(raw)!
   expect(saved.world.size).toBe(64)
   expect(saved.world.materialAt({ x: 32, y: 3, z: 32 })).toBe('brick')
-  expect(saved.world.materialAt({ x: 60, y: 3, z: 60 })).toBe('glass')
+  expect(saved.world.materialAt(distantBlock)).toBe('glass')
   expect(saved.wheat).toBe(7)
   expect(saved.herd).toEqual(game.herd)
   await page.getByRole('button', { name: 'タイトルへ もどる' }).click()
