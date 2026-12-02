@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -19,6 +19,8 @@ permissions:
 
 jobs:
   full:
+    outputs:
+      history_ready: ${{ steps.upload-history.outcome }}
     runs-on: ubuntu-24.04
     steps:
       # npm ci 以降は依存パッケージのコードを実行するため、トークンを .git/config に残さない。
@@ -166,15 +168,26 @@ jobs:
           CI_CACHE: setup-node npm cache
         run: node scripts/ci-summary.mjs
 
+      - name: Install Playwright WebKit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: install-webkit
+        run: npx playwright install --with-deps webkit
+
+      - name: Test WebKit touch, keyboard and offline scenarios
+        id: webkit
+        if: ${{ !cancelled() && steps.install-webkit.outcome == 'success' }}
+        run: npm run test:e2e:webkit
+
       # ここから Project Health Dashboard 履歴保存（Issue #525）。
       # このNightly実行自身が生成した成果物（vitest / dist / e2e / lighthouse）を
       # 再利用するだけで、履歴保存のための追加テスト・追加計測は行わない。
-      - name: Project Health - dependency audit
-        if: always()
-        continue-on-error: true
+      - name: Check dependency advisories
+        id: audit
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p project-health
-          npm audit --json > project-health/npm-audit.json 2>/dev/null || true
+          npm audit --json > project-health/npm-audit.json || true
+          node scripts/project-health/check-audit.mjs
 
       - name: Project Health - fetch Nightly / Deploy status
         if: always()
@@ -189,7 +202,7 @@ jobs:
       # リポジトリ内の初期値から始め、通信・認証の失敗では止める（初期値で履歴を上書きしないため）。
       - name: Project Health - restore history
         id: restore-history
-        if: always()
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         shell: bash
         run: |
           status=0
@@ -210,17 +223,21 @@ jobs:
 
       # 復元に失敗した場合は書き込みも受け渡しもせず、history job でも保存させない。
       - name: Project Health - write history
+        id: write-history
         if: always() && steps.restore-history.outcome == 'success'
         env:
           PROJECT_HEALTH_NIGHTLY_LINT_OUTCOME: ${{ steps.lint.outcome }}
           PROJECT_HEALTH_NIGHTLY_TEST_OUTCOME: ${{ steps.test.outcome }}
           PROJECT_HEALTH_NIGHTLY_BUILD_OUTCOME: ${{ steps.build.outcome }}
           PROJECT_HEALTH_NIGHTLY_E2E_OUTCOME: ${{ steps.e2e.outcome }}
+          PROJECT_HEALTH_NIGHTLY_WEBKIT_OUTCOME: ${{ steps.webkit.outcome }}
+          PROJECT_HEALTH_NIGHTLY_AUDIT_OUTCOME: ${{ steps.audit.outcome }}
         run: node scripts/project-health/write-history.mjs
 
       # コミットと push は書き込み権限を持つ history job が行う。この job は成果物として渡すだけ。
       - name: Project Health - upload history
-        if: always() && steps.restore-history.outcome == 'success'
+        id: upload-history
+        if: ${{ !cancelled() && steps.write-history.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: project-health-history
@@ -235,7 +252,7 @@ jobs:
   history:
     needs: full
     # テストが失敗した日も履歴を残す（従来の if: always() と同じ）。キャンセル時は保存しない。
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.full.outputs.history_ready == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

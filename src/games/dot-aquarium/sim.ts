@@ -174,10 +174,16 @@ export function countDecor(world: World, kind: DecorKind) {
 
 export type Check = { ok: true } | { ok: false; reason: string }
 
-export function checkCreature(world: World, id: SpeciesId, x: number, y: number): Check {
+export function checkCreatureCapacity(world: World, id: SpeciesId): Check {
   const def = speciesDef(id)
   if (countSpecies(world, id) >= def.limit) return { ok: false, reason: `${def.name}は ${hiki(def.limit)} までだよ` }
   if (world.creatures.length >= MAX_CREATURES) return { ok: false, reason: `いきものは ぜんぶで ${hiki(MAX_CREATURES)} までだよ` }
+  return { ok: true }
+}
+
+export function checkCreature(world: World, id: SpeciesId, x: number, y: number): Check {
+  const capacity = checkCreatureCapacity(world, id)
+  if (!capacity.ok) return capacity
   if (x < 0 || x > world.W || y > world.H) return { ok: false, reason: 'すいそうの なかを タップしてね' }
   if (y < SURFACE - 2) return { ok: false, reason: 'みずの なかを タップしてね' }
   if (id === 'eel') {
@@ -189,10 +195,17 @@ export function checkCreature(world: World, id: SpeciesId, x: number, y: number)
   return { ok: true }
 }
 
-export function checkDecor(world: World, kind: DecorKind, x: number, y: number): Check {
+export function checkDecorCapacity(world: World, kind: DecorKind): Check {
   const def = decorDef(kind)
   if (countDecor(world, kind) >= def.limit) return { ok: false, reason: `${def.name}は ${def.limit}こ までだよ` }
   if (world.decor.length >= MAX_DECOR) return { ok: false, reason: `ものは ぜんぶで ${MAX_DECOR}こ までだよ` }
+  return { ok: true }
+}
+
+export function checkDecor(world: World, kind: DecorKind, x: number, y: number): Check {
+  const capacity = checkDecorCapacity(world, kind)
+  if (!capacity.ok) return capacity
+  const def = decorDef(kind)
   if (x < 0 || x > world.W || y < 0 || y > world.H) return { ok: false, reason: 'すいそうの なかを タップしてね' }
   const cx = clamp(x, def.w / 2 + 1, world.W - def.w / 2 - 1)
   const z = depthAt(world, y)

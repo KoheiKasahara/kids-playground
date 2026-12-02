@@ -99,7 +99,7 @@ export default function PwaStatus({ pathname = '/' }: Props) {
     window.location.reload()
   }, [])
   const {
-    offlineReady: [offlineReady, setOfflineReady],
+    offlineReady: [offlineReady],
     needRefresh: [needRefresh],
     updateServiceWorker,
   } = useRegisterSW({
@@ -123,9 +123,9 @@ export default function PwaStatus({ pathname = '/' }: Props) {
   // （setState を増やさず、レンダー時の派生値として扱うことで effect 内の同期 setState を避ける）。
   const [wasOfflineReadyBefore] = useState(readOfflineReadyFlag)
   const [isOnline, setIsOnline] = useState(getIsOnline)
+  const [toastDismissed, setToastDismissed] = useState(false)
 
-  // オフライン準備完了 (offlineReady) を検知したら、フラグを保存し、数秒後に
-  // 自分自身（useRegisterSW の offlineReady）を false に戻してトーストを消す。
+  // 準備完了と通知を閉じた状態は独立。通知が消えた後も同じタブはオフラインで遊べる。
   const inGame = isGameRoutePath(pathname)
 
   // オフライン準備の完了フラグは、表示を遅らせている間でもすぐ保存する。
@@ -135,14 +135,14 @@ export default function PwaStatus({ pathname = '/' }: Props) {
 
   // トーストが実際に見えている間だけ、自動で消すタイマーを動かす。
   useEffect(() => {
-    if (!offlineReady || inGame) return
+    if (!offlineReady || toastDismissed || inGame) return
 
     const timer = setTimeout(() => {
-      setOfflineReady(false)
+      setToastDismissed(true)
     }, OFFLINE_TOAST_DURATION_MS)
 
     return () => clearTimeout(timer)
-  }, [offlineReady, inGame, setOfflineReady])
+  }, [offlineReady, inGame, toastDismissed])
 
   // online/offline の切り替わりを監視し、初回未キャッシュ時の案内表示に反映する。
   useEffect(() => {
@@ -159,7 +159,7 @@ export default function PwaStatus({ pathname = '/' }: Props) {
   }, [])
 
   const closeOfflineToast = () => {
-    setOfflineReady(false)
+    setToastDismissed(true)
   }
 
   const handleUpdateClick = () => {
@@ -175,7 +175,7 @@ export default function PwaStatus({ pathname = '/' }: Props) {
     })().catch(() => { updateRequested.current = false })
   }
 
-  const showOfflineToast = offlineReady && !inGame
+  const showOfflineToast = offlineReady && !toastDismissed && !inGame
   const showRefresh = needRefresh && !inGame
   const hasOfflineReadyBefore = wasOfflineReadyBefore || offlineReady
   // オフラインかつ、これまでに一度もオフライン準備が完了していない場合の案内。

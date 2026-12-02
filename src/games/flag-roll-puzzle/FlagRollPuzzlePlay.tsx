@@ -105,7 +105,7 @@ export default function FlagRollPuzzlePlay() {
   const { containerRef, scale, width, height } = useBoardScale()
   const isLandscapeLayout = useLandscapeLayout()
   const boardRef = useRef<HTMLDivElement | null>(null)
-  const dragStartPointRef = useRef<{ x: number; y: number } | null>(null)
+  const dragStartPointRef = useRef<{ pointerId: number; x: number; y: number } | null>(null)
   // ドラッグして置いた直後にも click は飛んでくる。その click で「選択」まで
   // 起きてしまわないよう、ドラッグが終わった時刻を覚えておき、直後の click だけ捨てる
   // （真偽値で覚えると、click が飛ばない環境で値が残り、次のタップを食べてしまう）。
@@ -183,7 +183,7 @@ export default function FlagRollPuzzlePlay() {
     balls: state.balls,
     goalArea: state.goalArea,
     // ゴール後は自然に転がり続ける。途中停止では世界を止め、開始位置へ戻して編集へ戻る。
-    running: state.phase === 'running' || state.phase === 'cleared',
+    running: selectedStageId !== null && (state.phase === 'running' || state.phase === 'cleared'),
     runId: state.runId,
     onGoal: handleGoal,
     onStopped: handleStopped,
@@ -240,7 +240,7 @@ export default function FlagRollPuzzlePlay() {
     // Captureを取ってペイン境界を越えても pointerup を受け取り、右側のカードから
     // 左側盤面まで長くドラッグしてもプレビューとドロップが途切れないようにする。
     event.currentTarget.setPointerCapture?.(event.pointerId)
-    dragStartPointRef.current = { x: event.clientX, y: event.clientY }
+    dragStartPointRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY }
     setDrag(next)
   }
 
@@ -250,7 +250,7 @@ export default function FlagRollPuzzlePlay() {
    */
   const handleDragMove = (event: PointerEvent<Element>) => {
     const start = dragStartPointRef.current
-    if (!drag || !start) return
+    if (!drag || !start || start.pointerId !== event.pointerId) return
     const moved =
       drag.moved || Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_THRESHOLD_PX
     setDrag({ ...drag, x: event.clientX, y: event.clientY, moved })
@@ -290,13 +290,21 @@ export default function FlagRollPuzzlePlay() {
     playPuzzleSound('rotate')
   }
 
-  /** ドラッグの終了。動かしていなければタップとして扱う */
-  const handleDragEnd = (event: PointerEvent<Element>) => {
-    const active = drag
+  const clearDrag = () => {
     setDrag(null)
     setGhostCell(null)
     dragStartPointRef.current = null
-    if (!active) return
+  }
+
+  const cancelDrag = (event: PointerEvent<Element>) => {
+    if (dragStartPointRef.current?.pointerId === event.pointerId) clearDrag()
+  }
+
+  /** ドラッグの終了。動かしていなければタップとして扱う */
+  const handleDragEnd = (event: PointerEvent<Element>) => {
+    if (dragStartPointRef.current?.pointerId !== event.pointerId || !drag) return
+    const active = drag
+    clearDrag()
 
     if (!active.moved) {
       // 盤面のパーツをタップしただけ＝「選ぶ」。置き場のパーツのタップ選択は
@@ -324,7 +332,7 @@ export default function FlagRollPuzzlePlay() {
   }
 
   const handlePartPointerDown = (typeId: PartTypeId, event: PointerEvent<HTMLButtonElement>) => {
-    if (!isEditingPhase(state.phase)) return
+    if (!isEditingPhase(state.phase) || dragStartPointRef.current) return
     setState((current) => clearPartSelection(current))
     // PartTray が盤面方向への移動だと判定してから呼ぶ。ここではすでにドラッグ開始済みなので、
     // 最初の移動地点でも分身とグリッド下書きをすぐ表示する。
@@ -490,7 +498,7 @@ export default function FlagRollPuzzlePlay() {
     <GamePlaySurface>
       <main className={styles.page} data-layout={isLandscapeLayout ? 'landscape' : 'portrait'}>
         <header className={styles.header}>
-          <GameBackButton onBack={() => setSelectedStageId(null)} reserveSpace />
+          <GameBackButton onBack={() => { clearDrag(); setSelectedStageId(null) }} reserveSpace />
           <h1 className={styles.title}>こっきコロコロパズル</h1>
           {!isLandscapeLayout ? (
             <button
@@ -545,6 +553,7 @@ export default function FlagRollPuzzlePlay() {
                 onPointerDown={handleBoardPointerDown}
                 onPointerMove={handleDragMove}
                 onPointerUp={handleDragEnd}
+                onPointerCancel={cancelDrag}
               />
             </BoardViewport>
           </div>
@@ -628,6 +637,7 @@ export default function FlagRollPuzzlePlay() {
               onPartPointerDown={handlePartPointerDown}
               onPartPointerMove={handleDragMove}
               onPartPointerUp={handleDragEnd}
+              onPartPointerCancel={cancelDrag}
               onPartClick={handlePartClick}
             />
           </aside>

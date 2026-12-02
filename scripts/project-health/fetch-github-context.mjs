@@ -28,7 +28,7 @@ async function getJson(url) {
 
 async function fetchNightlyStatus() {
   const payload = await getJson(
-    `${apiUrl}/repos/${repository}/actions/workflows/nightly.yml/runs?status=completed&per_page=1`,
+    `${apiUrl}/repos/${repository}/actions/workflows/nightly.yml/runs?branch=main&status=completed&per_page=1`,
   )
   return parseLatestRun(payload)
 }

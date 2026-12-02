@@ -21,7 +21,7 @@ export type RokuroState = {
   cursor: number
   /** せんを かきすぎて これ以上 かけない。 */
   paintFull: boolean
-  saved: boolean
+  shelfStatus: 'unsaved' | 'saved' | 'failed'
 }
 
 export type RokuroAction =
@@ -42,7 +42,7 @@ export type RokuroAction =
   | { type: 'undoPaint' }
   | { type: 'bake' }
   | { type: 'baked' }
-  | { type: 'saved' }
+  | { type: 'saveResult'; persisted: boolean }
   | { type: 'restart' }
 
 const HISTORY_LIMIT = 30
@@ -59,7 +59,7 @@ export const initialRokuroState: RokuroState = {
   color: 'sky',
   cursor: 0.5,
   paintFull: false,
-  saved: false,
+  shelfStatus: 'unsaved',
 }
 
 function pushed<T>(history: readonly T[], value: T): readonly T[] {
@@ -127,10 +127,10 @@ export function rokuroReducer(state: RokuroState, action: RokuroAction): RokuroS
       return previous ? { ...state, paint: previous, paintHistory: state.paintHistory.slice(0, -1), paintFull: false } : state
     }
     case 'bake':
-      return state.screen === 'paint' ? { ...state, screen: 'bake', saved: false } : state
+      return state.screen === 'paint' ? { ...state, screen: 'bake', shelfStatus: 'unsaved' } : state
     case 'baked':
       return state.screen === 'bake' ? { ...state, screen: 'done' } : state
-    case 'saved':
-      return { ...state, saved: true }
+    case 'saveResult':
+      return state.screen === 'done' ? { ...state, shelfStatus: action.persisted ? 'saved' : 'failed' } : state
   }
 }

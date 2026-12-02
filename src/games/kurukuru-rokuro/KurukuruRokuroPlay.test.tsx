@@ -199,6 +199,24 @@ describe('くるくる ろくろ', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  test('ほぞんに しっぱいしても うつわを もういちど かざれる', () => {
+    vi.useFakeTimers()
+    open()
+    click('▶ じゆうに つくる')
+    click(/いろを ぬる/)
+    bake()
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError') })
+    click(/たなに かざる/)
+    expect(screen.getByRole('button', { name: /たなに かざる/ })).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent('たなに かざれなかったよ')
+    expect(localStorage.getItem(SHELF_STORAGE_KEY)).toBeNull()
+    blocked.mockRestore()
+    click(/たなに かざる/)
+    expect(screen.getByRole('button', { name: /かざったよ/ })).toBeDisabled()
+    expect(screen.queryByText(/たなに かざれなかったよ/)).not.toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem(SHELF_STORAGE_KEY)!)).toHaveLength(1)
+  })
+
   test('たなに しゃしんが ないときは シルエットで かざる', () => {
     vi.useFakeTimers()
     mock.capture.mockReturnValueOnce(null)

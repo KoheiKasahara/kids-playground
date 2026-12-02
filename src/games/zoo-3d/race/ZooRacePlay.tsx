@@ -79,7 +79,25 @@ export default function ZooRacePlay() {
   }, [])
   const onFinish = useCallback(() => resultRef.current(), [])
 
-  const engine = useRaceEngine({ reducedMotion, onStatus: setStatus, onProgress: setProgress, onEvent, onRanking, onFinish })
+  const resetRaceDisplay = useCallback(() => {
+    setRanking([])
+    setLead(0)
+    setWinnerIn(false)
+    setCheerGoal(0)
+    setToast(null)
+    clearTimeout(toastTimer.current)
+  }, [])
+
+  const onStatus = useCallback((next: RaceStatus) => {
+    setStatus(next)
+    // 復元したコースはスタート前から始まるので、カウントダウンも中断して出走表へ戻す。
+    if (next === 'error' && ['countdown', 'race', 'result'].includes(phaseRef.current)) {
+      resetRaceDisplay()
+      setPhase('paddock')
+    }
+  }, [resetRaceDisplay, setPhase])
+
+  const engine = useRaceEngine({ reducedMotion, onStatus, onProgress: setProgress, onEvent, onRanking, onFinish })
   const { registerContainer, retry, showReception, prepare, start, showPodium, setCheer } = engine
   const ready = status === 'ready'
   const race = plan ? raceById(plan.race) : null
@@ -136,11 +154,7 @@ export default function ZooRacePlay() {
     planRef.current = next
     setPlan(next)
     chooseCheer(null)
-    setRanking([])
-    setLead(0)
-    setWinnerIn(false)
-    setCheerGoal(0)
-    setToast(null)
+    resetRaceDisplay()
     prepare(next)
     setPhase('paddock')
   }
@@ -172,12 +186,6 @@ export default function ZooRacePlay() {
     primeAudio()
     setPhase('countdown')
   }
-  const onRetry = () => {
-    // 読み直したら、レースは出走表から やりなおす
-    if (phase === 'countdown' || phase === 'race' || phase === 'result') setPhase('paddock')
-    retry()
-  }
-
   const ordered = useMemo(() => {
     if (!plan) return []
     return plan.runners.map((r, i) => ({ ...r, index: i })).sort((a, b) => a.lane - b.lane)
@@ -208,7 +216,7 @@ export default function ZooRacePlay() {
             <span className={styles.statusIcon} aria-hidden="true">{status === 'error' ? '🚧' : race?.emoji ?? '🏁'}</span>
             <strong>{status === 'error' ? 'レースじょうを ひらけなかったよ' : race ? `${race.course.name}へ いくよ…` : 'うけつけへ いくよ…'}</strong>
             {status === 'error'
-              ? <button type="button" onClick={onRetry}>もういちど</button>
+              ? <button type="button" onClick={retry}>もういちど</button>
               : <progress className={styles.progress} aria-label="よみこみ" value={Math.round(progress * 100)} max={100} />}
           </div>}
           {race && (phase === 'paddock' || phase === 'countdown') && <p className={styles.courseChip}>

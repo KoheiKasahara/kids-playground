@@ -3,11 +3,15 @@
 // 全画面3Dキャンバスのもの・3Dだがオーバーレイ操作を持つもの）で個別に確認したうえで、
 // 全17ゲームに対する横展開のスモークテスト（test.each）も合わせて行う。
 
-import { describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../app/App'
 import { GAME_CATALOG, findGameBySlug, gameRoutePath } from '../games/gameCatalog'
+
+// 説明表示のルート試験は描画デバイスに依存しない。
+beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) })
+afterEach(() => vi.restoreAllMocks())
 
 // 3Dゲーム（earth-globe / rail-builder など）はroutes.tsxでlazy importされており、
 // フルテスト実行で並列度が上がるとチャンクの動的import・Three.jsの評価に時間がかかる。

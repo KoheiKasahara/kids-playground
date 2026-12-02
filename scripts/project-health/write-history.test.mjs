@@ -41,6 +41,8 @@ test('既存の計測成果物から追加指標を保存し、過去のレコ�
     PROJECT_HEALTH_NIGHTLY_TEST_OUTCOME: 'failure',
     PROJECT_HEALTH_NIGHTLY_BUILD_OUTCOME: 'success',
     PROJECT_HEALTH_NIGHTLY_E2E_OUTCOME: 'success',
+    PROJECT_HEALTH_NIGHTLY_WEBKIT_OUTCOME: 'success',
+    PROJECT_HEALTH_NIGHTLY_AUDIT_OUTCOME: 'success',
   }
   const script = resolve('scripts/project-health/write-history.mjs')
   const result = spawnSync(process.execPath, [script], { env, encoding: 'utf8' })
@@ -68,4 +70,17 @@ test('既存の計測成果物から追加指標を保存し、過去のレコ�
     env: { ...env, PROJECT_HEALTH_HISTORY_FILE: dir }, encoding: 'utf8',
   })
   expect(failed.status).not.toBe(0)
+})
+
+test('壊れた既存履歴は書き換えずに失敗する', () => {
+  dir = mkdtempSync(join(tmpdir(), 'health-history-'))
+  const file = join(dir, 'history.json')
+  for (const raw of ['{', '{"entries":[{"date":"不明"}]}']) {
+    writeFileSync(file, raw)
+    const result = spawnSync(process.execPath, [resolve('scripts/project-health/write-history.mjs')], {
+      env: { ...process.env, PROJECT_HEALTH_HISTORY_FILE: file },
+    })
+    expect(result.status).not.toBe(0)
+    expect(readFileSync(file, 'utf8')).toBe(raw)
+  }
 })

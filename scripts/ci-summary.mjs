@@ -51,17 +51,10 @@ const formatDuration = (value) => {
 }
 
 const testReport = readJson(env.CI_TEST_RESULTS_FILE ?? 'vitest-results.json')
-const testResults = Array.isArray(testReport?.testResults) ? testReport.testResults : []
-const testFilesTotal = asNumber(
-  testReport?.numTotalTestSuites,
-  testReport?.numTotalTestFiles,
-  testResults.length,
-)
-const testFilesPassed = asNumber(
-  testReport?.numPassedTestSuites,
-  testReport?.numPassedTestFiles,
-  testResults.filter((result) => result?.status === 'passed').length,
-)
+// JSON reporter suite counts include nested describe blocks.
+const testResults = Array.isArray(testReport?.testResults) ? testReport.testResults : null
+const testFilesTotal = testResults?.length ?? null
+const testFilesPassed = testResults?.filter((result) => result?.status === 'passed').length ?? null
 const testsTotal = asNumber(testReport?.numTotalTests, testReport?.numTotalTestResults)
 const testsPassed = asNumber(testReport?.numPassedTests, testReport?.numPassedTestResults)
 

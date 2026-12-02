@@ -16,6 +16,7 @@ type PartTrayProps = {
   onPartPointerDown: (typeId: PartTypeId, event: PointerEvent<HTMLButtonElement>) => void
   onPartPointerMove: (event: PointerEvent<HTMLButtonElement>) => void
   onPartPointerUp: (event: PointerEvent<HTMLButtonElement>) => void
+  onPartPointerCancel: (event: PointerEvent<HTMLButtonElement>) => void
   onPartClick: (typeId: PartTypeId) => void
 }
 
@@ -52,6 +53,7 @@ export default function PartTray({
   onPartPointerDown,
   onPartPointerMove,
   onPartPointerUp,
+  onPartPointerCancel,
   onPartClick,
 }: PartTrayProps) {
   const gestureRef = useRef<{
@@ -64,6 +66,7 @@ export default function PartTray({
   const suppressClickRef = useRef(false)
 
   const handlePointerDown = (typeId: PartTypeId, event: PointerEvent<HTMLButtonElement>) => {
+    if (gestureRef.current?.mode === 'drag') return
     gestureRef.current = {
       pointerId: event.pointerId,
       typeId,
@@ -107,6 +110,13 @@ export default function PartTray({
     gestureRef.current = null
   }
 
+  const handlePointerCancel = (event: PointerEvent<HTMLButtonElement>) => {
+    const gesture = gestureRef.current
+    if (!gesture || gesture.pointerId !== event.pointerId) return
+    if (gesture.mode === 'drag') onPartPointerCancel(event)
+    gestureRef.current = null
+  }
+
   const handleClick = (typeId: PartTypeId) => {
     if (suppressClickRef.current) {
       suppressClickRef.current = false
@@ -133,7 +143,8 @@ export default function PartTray({
           onPointerDown={(event) => handlePointerDown(definition.id, event)}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerCancel={() => { gestureRef.current = null }}
+          onPointerCancel={handlePointerCancel}
+          onLostPointerCapture={handlePointerCancel}
           onClick={() => handleClick(definition.id)}
         >
           <span

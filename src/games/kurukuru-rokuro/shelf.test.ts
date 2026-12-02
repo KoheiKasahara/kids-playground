@@ -51,15 +51,15 @@ describe('たな', () => {
   test('ようりょうが たりなければ ふるい ものを へらして のこす', () => {
     for (let i = 0; i < 4; i++) addToShelf(item('data:image/png;base64,' + 'A'.repeat(200)), i)
     quota = 900
-    const result = addToShelf(item('data:image/png;base64,' + 'B'.repeat(200)), 10)
+    expect(addToShelf(item('data:image/png;base64,' + 'B'.repeat(200)), 10)).toBe(true)
+    const result = readShelf()
     expect(result[0]!.id).toBe(10)
     expect(result.length).toBeLessThan(5)
-    expect(readShelf()).toEqual(result)
   })
 
   test('まったく ほぞん できなくても エラーに ならない', () => {
     quota = 0
-    expect(() => addToShelf(item(), 1)).not.toThrow()
+    expect(addToShelf(item(), 1)).toBe(false)
     expect(readShelf()).toEqual([])
   })
 })

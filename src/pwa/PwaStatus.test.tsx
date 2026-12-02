@@ -155,6 +155,16 @@ describe('PwaStatus', () => {
     expect(screen.getByRole('button', { name: 'とじる' })).toBeInTheDocument()
   })
 
+  test('初回の完了通知を閉じてから回線が切れても準備済みのまま', async () => {
+    const user = userEvent.setup()
+    render(<PwaStatus />)
+    act(() => __setOfflineReady(true))
+    await user.click(screen.getByRole('button', { name: 'とじる' }))
+    act(() => window.dispatchEvent(new Event('offline')))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   test('ゲーム画面ではオフライン準備完了・更新のお知らせを出さず、ホームへ戻ってから出す（Issue #784 A1）', async () => {
     const { rerender } = render(<PwaStatus pathname="/games/flag-quiz" />)
 

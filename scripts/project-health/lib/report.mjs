@@ -125,7 +125,7 @@ export function renderProjectHealthMarkdown(rows, { links = [] } = {}) {
       ' Trend は `public/project-health/history.json`（Nightly実行時に日次更新）に保存された' +
       ' 直前の有効な値との差分です。▲/▼は増加/減少を示すだけで、良し悪しは指標により異なります' +
       '（例: Bundle/Dependenciesは▼が改善、Lighthouse/Accessibility/E2E smokeは▲が改善）。' +
-      ' 履歴が無い場合は — と表示されます。_',
+      ' QuickのUnit testsはFullと対象が異なるため比較しません。履歴が無い場合も — と表示されます。_',
     '',
   )
 

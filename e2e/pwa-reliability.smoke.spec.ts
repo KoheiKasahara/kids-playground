@@ -128,6 +128,27 @@ test('別タブが更新してもプレイを維持し、後から明示操作�
     await expect(progress).toBeVisible()
     await expect(page).toHaveURL(/\/games\/shabon-pachin$/)
     await page.locator('header [data-game-back-button]').click()
+    // The updated server no longer hosts the old JS. The original tab must
+    // still start a game it had never opened, then keep playing across updates.
+    await page.getByRole('link', { name: 'こっきクイズ', exact: true }).click()
+    await page.getByRole('button', { name: 'こっきを みて こたえる' }).click()
+    const oldModule = page.waitForResponse(response => new URL(response.url()).pathname === fixture.quizChunkPath(1))
+    await page.getByRole('button', { name: /かんたん/ }).click()
+    expect((await oldModule).fromServiceWorker()).toBe(true)
+    await expect(page.getByRole('heading', { name: 'この くにの なまえは？' })).toBeVisible()
+    for (let next = 3; next <= 4; next++) {
+      fixture.update()
+      await other.evaluate(async () => { await (await navigator.serviceWorker.ready).update() })
+      await Promise.all([other.waitForEvent('load'), other.getByRole('button', { name: 'こうしんする' }).click()])
+      await expectLiveApp(other)
+    }
+    const cached = (build: number) => page.evaluate(async path => Boolean(await caches.match(path)), fixture.quizChunkPath(build))
+    expect(await cached(1)).toBe(true)
+    expect(await cached(2)).toBe(false)
+    await page.goBack()
+    await page.goBack()
+    await page.goBack()
+    await expect(page.getByRole('heading', { name: 'こどもミニゲーム', exact: true })).toBeVisible()
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'こうしんする', exact: true }).click()])
     await expectLiveApp(page)
     expect(errors).toEqual([])

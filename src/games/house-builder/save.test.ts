@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { DEFAULT_EXTERIOR, DOORS, EXTRAS, GARDENS, POOLS, ROOFS, ROOM_SIZES, ROOM_TYPES, WALLS, WINDOWS } from './data'
 import { addRoom, createDesign, type HouseDesign } from './plan'
 import {
-  ALBUM_LIMIT, parseAlbum, parseDesign, putHouse, readAlbum, readDraft, removeHouse, sameDesign, writeAlbum, writeDraft,
+  ALBUM_LIMIT, changeAlbum, parseAlbum, parseDesign, putHouse, readAlbum, readDraft, removeHouse, sameDesign, writeAlbum, writeDraft,
 } from './save'
 
 function sample(): HouseDesign {
@@ -120,6 +120,38 @@ describe('house-builder save', () => {
     expect(readDraft()).toBeNull()
     expect(writeAlbum(album)).toBe(false)
     expect(readAlbum()).toEqual([])
+  })
+
+  test('別タブのロック解放後に最新の一覧を読み、両方の作品を残す', async () => {
+    stubStorage()
+    let release!: () => void
+    const otherTab = new Promise<void>(resolve => { release = resolve })
+    const request = vi.fn((_key: string, update: () => unknown) => otherTab.then(update))
+    Object.assign(window, { navigator: { locks: { request } } })
+    const design = sample()
+    const done = vi.fn()
+    changeAlbum({ kind: 'save', design, previous: null }, done)
+    expect(request).toHaveBeenCalledWith('house-builder-album-v1', expect.any(Function))
+    expect(done).not.toHaveBeenCalled()
+
+    // 先にロックを持っていたタブが保存してから、待っていたタブが更新する。
+    const first = { id: 1, savedAt: 5, design: createDesign('hiraya', 'square') }
+    writeAlbum([first])
+    release()
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce())
+    expect(readAlbum()).toEqual([first, { id: 2, savedAt: expect.any(Number), design }])
+  })
+
+  test('別タブで同じ家が変わったら古い編集・削除は取り消し、最新の家を返す', () => {
+    stubStorage()
+    const before = { id: 1, savedAt: 5, design: sample() }
+    const after = { ...before, design: createDesign('hiraya', 'square') }
+    writeAlbum([after])
+    const done = vi.fn()
+    changeAlbum({ kind: 'save', previous: before, design: before.design }, done)
+    changeAlbum({ kind: 'remove', previous: before }, done)
+    expect(done.mock.calls).toEqual([[{ status: 'changed', album: [after] }], [{ status: 'changed', album: [after] }]])
+    expect(readAlbum()).toEqual([after])
   })
 
   test('ほぞんした おうちを ふやし、おなじ おうちは うわがきし、いっぱいなら ふやさない', () => {

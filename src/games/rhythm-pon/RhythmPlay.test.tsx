@@ -105,6 +105,17 @@ describe('RhythmPlay', () => {
     expect(screen.getByText(/れんぞく！/).textContent).toMatch(/^4\s*れんぞく！/)
   })
 
+  test('支援技術が選択した太鼓をクリックすると、その色の音符を叩く', () => {
+    const { chart, leadIn } = chartFor('twinkle-twinkle-little-star', 'normal')
+    renderGame()
+    fireEvent.click(screen.getByRole('button', { name: /みっつ たいこ/ }))
+    fireEvent.click(screen.getByRole('button', { name: /きらきらぼし/ }))
+    const target = chart.notes.find(note => note.target)!
+    act(() => vi.advanceTimersByTime(leadIn + target.timeMs))
+    fireEvent.click(screen.getByRole('button', { name: 'ピンクの たいこ' }), { detail: 0 })
+    expect(Number(screen.getByRole('meter').getAttribute('aria-valuenow'))).toBeGreaterThan(0)
+  })
+
   test('画面が かくれたら ひとやすみ し、つづける で もどる', () => {
     renderGame()
     fireEvent.click(screen.getByRole('button', { name: /きらきらぼし/ }))

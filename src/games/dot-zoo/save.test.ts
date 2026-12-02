@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { restore, serialize, starterZoo } from './save'
-import { addAnimal, addObject, createWorld } from './sim'
+import { addAnimal, addObject, checkAnimal, createWorld, removeObject } from './sim'
 
 describe('save', () => {
   test('ほぞんして もどすと おなじ ならび', () => {
@@ -12,6 +12,16 @@ describe('save', () => {
     const back = restore(JSON.parse(JSON.stringify(serialize(world))))
     expect(back.objects.map(o => [o.kind, o.x, o.z])).toEqual([['pond', 2, 2], ['tree', 8, 8]])
     expect(back.animals.map(a => a.species)).toEqual(['penguin', 'giraffe'])
+  })
+
+  test('さいごの いけを かたづけても カバと ペンギンは つづきに のこる', () => {
+    const world = starterZoo()
+    const pond = world.objects.find(o => o.kind === 'pond')!
+    expect(checkAnimal(world, 'hippo', 2, 4).ok).toBe(true)
+    addAnimal(world, 'hippo', 2, 4)
+    removeObject(world, pond)
+    expect(checkAnimal(world, 'penguin', 2, 4).ok).toBe(false)
+    expect(restore(serialize(world)).animals.map(a => a.species)).toEqual(world.animals.map(a => a.species))
   })
 
   test('きに とまった ワシも もとの きに もどる', () => {
@@ -33,7 +43,7 @@ describe('save', () => {
       animals: [{ s: 'giraffe', x: 4.5, z: 4.5 }, { s: 'giraffe', x: 5.5, z: 5.5 }, { s: 'dragon', x: 3, z: 3 }, { s: 'penguin', x: 6, z: 6 }, { s: 'lion', x: -3, z: 2 }],
     })
     expect(back.objects).toHaveLength(1)
-    expect(back.animals.map(a => a.species)).toEqual(['giraffe'])
+    expect(back.animals.map(a => a.species)).toEqual(['giraffe', 'penguin'])
     expect(back.clock).toBeLessThan(1)
   })
 

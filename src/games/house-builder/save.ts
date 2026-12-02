@@ -110,10 +110,17 @@ export function parseAlbum(data: unknown): SavedHouse[] {
   return album
 }
 
+function loadAlbum(): SavedHouse[] {
+  const raw = window.localStorage.getItem(ALBUM_KEY)
+  if (raw === null) return []
+  const data: unknown = JSON.parse(raw)
+  if (!Array.isArray(data)) throw new Error('Invalid house album')
+  return parseAlbum(data)
+}
+
 export function readAlbum(): SavedHouse[] {
   try {
-    const raw = window.localStorage.getItem(ALBUM_KEY)
-    return raw ? parseAlbum(JSON.parse(raw)) : []
+    return loadAlbum()
   } catch {
     return []
   }
@@ -152,4 +159,43 @@ const canonical = (design: HouseDesign) => JSON.stringify(parseDesign(JSON.parse
 /** ほぞんした ときから かわって いないか。 */
 export function sameDesign(a: HouseDesign, b: HouseDesign): boolean {
   return canonical(a) === canonical(b)
+}
+
+export type AlbumChange =
+  | { kind: 'save'; design: HouseDesign; previous: SavedHouse | null }
+  | { kind: 'remove'; previous: SavedHouse }
+
+type AlbumResult =
+  | { status: 'saved'; album: SavedHouse[]; id: number }
+  | { status: 'removed' | 'full' | 'changed'; album: SavedHouse[] }
+  | { status: 'error' }
+
+function applyChange(change: AlbumChange): AlbumResult {
+  const album = loadAlbum()
+  const previous = change.previous
+  if (previous) {
+    const current = album.find(h => h.id === previous.id)
+    if (!current || current.savedAt !== previous.savedAt || !sameDesign(current.design, previous.design)) {
+      return { status: 'changed', album }
+    }
+  }
+  if (change.kind === 'remove') {
+    const next = removeHouse(album, change.previous.id)
+    return writeAlbum(next) ? { status: 'removed', album: next } : { status: 'error' }
+  }
+  const next = putHouse(album, change.design, previous?.id ?? null, Date.now())
+  if (!next) return { status: 'full', album }
+  return writeAlbum(next.album) ? { status: 'saved', ...next } : { status: 'error' }
+}
+
+/** 別のタブの保存が終わってから最新の一覧を読み、選んだ家だけを変更する。 */
+export function changeAlbum(change: AlbumChange, done: (result: AlbumResult) => void): void {
+  function update(): AlbumResult {
+    try { return applyChange(change) } catch { return { status: 'error' } }
+  }
+  if (window.navigator?.locks) {
+    void window.navigator.locks.request(ALBUM_KEY, update).then(done, () => done({ status: 'error' }))
+  } else {
+    done(update())
+  }
 }

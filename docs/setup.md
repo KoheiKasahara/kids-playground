@@ -114,15 +114,17 @@ lint（依存境界検査を含む）・型チェック・Quick・buildをまと
 | 物理・シミュレーション・3D資源管理 | `npm run verify` に加え、影響するゲームのFullテストを `npm run test:game -- src/games/<game-id>` で実行。該当する実操作E2Eと退出・再入場を確認。共通物理基盤への影響が広い場合は `npm run verify:full` を使う |
 | PWA・静的ページ生成・素材キャッシュ | `npm run verify` と `npm run test:e2e`。ビルド後のpreviewで、対象素材のオフライン利用と更新時の進行維持を確認 |
 | 依存境界検査・例外定義 | `npm run verify`（検査器自身のテストを含む）。例外変更時は参照元・参照先の関連テストも確認 |
-| E2E・テスト設定・検証を変えるCIやpackage scripts・依存更新 | `npm run verify:full` と `npm run test:e2e:nightly`。Nightlyと同じ全E2Eを変更の公開前に先行確認 |
+| E2E・テスト設定・検証を変えるCIやpackage scripts・依存更新 | `npm run verify:full` と `npm run test:e2e:nightly`。Chromium全E2Eと `npm run test:e2e:webkit` の代表操作を変更の公開前に先行確認 |
 
-E2Eは **最新の `npm run build` の後** に実行します。初回は `npx playwright install chromium` でブラウザを用意します。`npm run test:e2e` は通常CIの選抜smoke、`npm run test:e2e:nightly` は全E2Eです。既存previewを再利用する場合も最新の成果物であることを確認してください。
+E2Eは **最新の `npm run build` の後** に実行します。初回は `npx playwright install chromium`、WebKitも検証する場合は `npx playwright install --with-deps webkit` でブラウザを用意します。`npm run test:e2e` は通常CIの選抜smoke、`npm run test:e2e:nightly` はChromium全E2Eです。既存previewを再利用する場合も最新の成果物であることを確認してください。
 
 新規追加ではカタログ登録により、入口・縦画面・横画面の共通E2Eに新作も自動で入ります。作業中はゲームIDで絞れますが、完了確認ではフィルターを外します。PRには対象コミット、Fullと全E2Eそれぞれの結果を記録してください。通常PRの `build` はQuickと選抜E2Eを実行します。過去のmainのNightlyや通常PRの成功だけでは、新作を含む全件の結果は確認できません。
 
 失敗したらテスト名・ゲームID・画面条件と最初のエラーを控えます。E2Eは失敗時のtraceやスクリーンショットで操作を確認し、該当ケースで原因を切り分けます。修正後は最新コミットで全件を再実行します。再試行でのみ成功したケースは、その旨もPRに残します。
 
 依存境界だけを確認するときは `npm run check:boundaries`、検査器の回帰テストは `npm run test:boundaries` です。規則と例外の扱いは [開発規約](./development-guidelines.md#依存境界と既存例外) を参照してください。
+
+GitHubの必須チェック `build` は通常の `verify` ジョブと、PRの変更範囲に該当する検証結果をまとめます。E2E・ビルド設定・依存関係・ワークフローを変えるPRでは、slowテスト、Chromium全件と反復、WebKitの代表操作も成功が必要です。通常smokeの失敗時は、Actionsの実行画面から容量を制限した診断ファイルを3日間取得できます。
 
 環境上実行できない検証があれば、未実施のコマンド・理由・残る確認事項を報告します。テスト削除・skip・検査範囲の縮小で成功扱いにしません。
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as Matter from 'matter-js'
+import { observeGameActivity } from '../../utils/gameActivity'
 import {
   BALL_RADIUS,
   BOARD_WIDTH,
@@ -39,7 +40,7 @@ import {
   ZONE_SENSOR_Y,
 } from './pinballPhysics'
 import { createToyRuntime } from './toyRuntime'
-import type { ToyBall, ToyRuntime } from './toyRuntime'
+import type { ToyBall } from './toyRuntime'
 import type { PinballMode } from './types'
 
 const { Engine, Bodies, Body, Composite, Events } = Matter
@@ -101,7 +102,7 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
   const registerBallFnsRef = useRef<Map<number, (el: HTMLElement | null) => void>>(new Map())
   const toyElementsRef = useRef<Map<string, HTMLElement | null>>(new Map())
   const registerToyFnsRef = useRef<Map<string, (el: HTMLElement | null) => void>>(new Map())
-  const toyRuntimesRef = useRef<Map<string, ToyRuntime>>(new Map())
+  const activateToyRef = useRef<((toyId: string) => void) | null>(null)
   // 物理エフェクトのcleanup後に残ったタップから、古いランタイムを発動させないためのトークン。
   const activeRunRef = useRef<symbol | null>(null)
   // registerBall は呼び出し側（PinballBoard）へ渡す安定した参照。useMemo の初期化子は
@@ -127,12 +128,7 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
         registerToyFnsRef.current.set(toyId, fn)
         return fn
       },
-      activateToy: (toyId: string) => {
-        if (activeRunRef.current === null) return
-        const runtime = toyRuntimesRef.current.get(toyId)
-        if (!runtime) return
-        runtime.activate(performance.now())
-      },
+      activateToy: (toyId: string) => activateToyRef.current?.(toyId),
     }),
     [],
   )
@@ -195,11 +191,8 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
     // おもちゃの物理Bodyとランタイムを同じ世界へ登録する。ランタイムの種類分岐は
     // createToyRuntimeに閉じ込め、エンジン側は共通インターフェースだけを扱う。
     const toyRuntimes = boardConfig.toys.map((placement) => createToyRuntime(placement))
-    const toyRuntimeMap = toyRuntimesRef.current
-    toyRuntimeMap.clear()
-    for (const runtime of toyRuntimes) {
-      toyRuntimeMap.set(runtime.placement.id, runtime)
-    }
+    const toyRuntimeMap = new Map(toyRuntimes.map(runtime => [runtime.placement.id, runtime]))
+    activateToyRef.current = toyId => toyRuntimeMap.get(toyId)?.activate(engine.timing.timestamp)
     Composite.add(engine.world, toyRuntimes.flatMap((runtime) => runtime.bodies))
 
     // --- ボール本体。最初はワールドに追加せず、時間差射出のタイミングで追加する ---
@@ -242,27 +235,24 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
     }
 
     // --- 時間差射出 -----------------------------------------------------
-    const timeoutIds: ReturnType<typeof setTimeout>[] = []
-    launchDelaysMs(mode, ballCount).forEach((delay, ballIndex) => {
-      const timeoutId = setTimeout(() => {
-        if (activeRunRef.current !== runToken) return
-        const body = ballBodies[ballIndex]
-        const jitter = (Math.random() * 2 - 1) * boardConfig.launch.jitterX
-        Body.setPosition(body, { x: boardConfig.launch.x + jitter, y: boardConfig.launch.y })
-        Body.setVelocity(body, {
-          x: boardConfig.launch.minVx + Math.random() * (boardConfig.launch.maxVx - boardConfig.launch.minVx),
-          y: boardConfig.launch.minVy + Math.random() * (boardConfig.launch.maxVy - boardConfig.launch.minVy),
-        })
-        Composite.add(engine.world, body)
-        launched[ballIndex] = true
-        launchedCount += 1
-        launchedAt[ballIndex] = performance.now()
-        const el = ballElementsRef.current.get(ballIndex)
-        if (el) el.style.visibility = 'visible'
-        optionsRef.current.onBallLaunched(ballIndex)
-      }, delay)
-      timeoutIds.push(timeoutId)
-    })
+    // 射出・得点・おもちゃはすべて、実際に物理演算が進んだ時間を使う。
+    const launchTimes = launchDelaysMs(mode, ballCount)
+    function launchBall(ballIndex: number) {
+      const body = ballBodies[ballIndex]
+      const jitter = (Math.random() * 2 - 1) * boardConfig.launch.jitterX
+      Body.setPosition(body, { x: boardConfig.launch.x + jitter, y: boardConfig.launch.y })
+      Body.setVelocity(body, {
+        x: boardConfig.launch.minVx + Math.random() * (boardConfig.launch.maxVx - boardConfig.launch.minVx),
+        y: boardConfig.launch.minVy + Math.random() * (boardConfig.launch.maxVy - boardConfig.launch.minVy),
+      })
+      Composite.add(engine.world, body)
+      launched[ballIndex] = true
+      launchedCount += 1
+      launchedAt[ballIndex] = engine.timing.timestamp
+      const el = ballElementsRef.current.get(ballIndex)
+      if (el) el.style.visibility = 'visible'
+      optionsRef.current.onBallLaunched(ballIndex)
+    }
 
     /**
      * ballIndex の「これ以上プレイに関与しない」状態（settled）を判定する。
@@ -294,7 +284,7 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
     function finalizeBall(ballIndex: number, zone: ScoreZone) {
       if (scored[ballIndex]) return
       scored[ballIndex] = true
-      scoredAt[ballIndex] = performance.now()
+      scoredAt[ballIndex] = engine.timing.timestamp
       optionsRef.current.onBallScored(ballIndex, zone)
       maybeSettle(ballIndex)
     }
@@ -318,7 +308,7 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
     let lastObstacleSoundAt = -Infinity
 
     function handleCollisionStart(event: Matter.IEventCollision<Matter.Engine>) {
-      const now = performance.now()
+      const now = engine.timing.timestamp
       for (const pair of event.pairs) {
         const ballA = ballIndexFromLabel(pair.bodyA.label)
         const ballB = ballIndexFromLabel(pair.bodyB.label)
@@ -358,20 +348,23 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
     const previousToyActive = new Map<string, boolean>()
     const previousToyFacing = new Map<string, 'left' | 'right' | undefined>()
 
-    function tick(now: number) {
+    function tick(frameTime: number) {
       // cleanup後に紛れ込んだ呼び出しがあっても再スケジュールしない（cancelAnimationFrameとの二重防御）
-      if (activeRunRef.current !== runToken) return
+      if (activeRunRef.current !== runToken || rafId === null) return
       rafId = requestAnimationFrame(tick)
       if (lastFrameTime === null) {
-        lastFrameTime = now
+        lastFrameTime = frameTime
         return
       }
-      const delta = Math.min(now - lastFrameTime, MAX_FRAME_DELTA_MS)
-      lastFrameTime = now
+      const delta = Math.min(frameTime - lastFrameTime, MAX_FRAME_DELTA_MS)
+      lastFrameTime = frameTime
       accumulator += delta
 
       let substeps = 0
       while (accumulator >= STEP_MS && substeps < MAX_SUBSTEPS) {
+        while (launchedCount < launchTimes.length && launchTimes[launchedCount] <= engine.timing.timestamp) {
+          launchBall(launchedCount)
+        }
         Engine.update(engine, STEP_MS)
         accumulator -= STEP_MS
         substeps += 1
@@ -379,6 +372,7 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
       // substep上限に達した場合は端数を持ち越さない（タブ復帰直後などに
       // アキュムレータが溜まり続けて何フレームも急いで追いつこうとするのを防ぐ）
       if (substeps >= MAX_SUBSTEPS) accumulator = 0
+      const now = engine.timing.timestamp
 
       for (let ballIndex = 0; ballIndex < ballCount; ballIndex += 1) {
         if (!launched[ballIndex]) continue
@@ -505,17 +499,24 @@ export function usePinballEngine(options: PinballEngineOptions): PinballEngineHa
         }
       }
     }
-    rafId = requestAnimationFrame(tick)
+    const stopActivity = observeGameActivity(active => {
+      lastFrameTime = null
+      if (active) rafId = requestAnimationFrame(tick)
+      else {
+        if (rafId !== null) cancelAnimationFrame(rafId)
+        rafId = null
+      }
+    })
 
     return () => {
       // 「今アクティブな世界」トークンをリセットし、cleanup後に紛れ込んだ
-      // rAF/setTimeoutコールバックが処理を続行しないようにする
+      // rAFコールバックが処理を続行しないようにする
       if (activeRunRef.current === runToken) {
         activeRunRef.current = null
-        toyRuntimeMap.clear()
+        activateToyRef.current = null
       }
       if (rafId !== null) cancelAnimationFrame(rafId)
-      timeoutIds.forEach((id) => clearTimeout(id))
+      stopActivity()
       Events.off(engine, 'collisionStart', handleCollisionStart)
       Composite.clear(engine.world, false)
       Engine.clear(engine)

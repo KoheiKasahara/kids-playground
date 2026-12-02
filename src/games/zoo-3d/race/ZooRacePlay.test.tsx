@@ -173,6 +173,32 @@ describe('どうぶつレースじょうの画面', () => {
     expect(screen.getByRole('button', { name: /^サバンナ ダッシュ。.*0\/5/ })).toBeInTheDocument()
   })
 
+  test.each(['countdown', 'race'])('%s中の3D復旧後は同じ出走表から再開できる', async phase => {
+    const user = userEvent.setup()
+    renderRace()
+    ready()
+    await user.click(screen.getByRole('button', { name: /レースを えらぶ/ }))
+    await user.click(screen.getByRole('button', { name: /^ぴょんぴょん ハードル。/ }))
+    const plan = lastPlan()
+    vi.useFakeTimers()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: /スタート！/ }))
+      if (phase === 'race') act(() => { vi.advanceTimersByTime(2400) })
+      act(() => engine.options?.onStatus('error'))
+      act(() => { vi.advanceTimersByTime(3000) })
+      const starts = phase === 'race' ? 1 : 0
+      expect(engine.start).toHaveBeenCalledTimes(starts)
+      act(() => engine.options?.onStatus('loading'))
+      ready()
+      fireEvent.click(screen.getByRole('button', { name: /スタート！/ }))
+      act(() => { vi.advanceTimersByTime(2400) })
+      expect(engine.start).toHaveBeenCalledTimes(starts + 1)
+      expect(lastPlan()).toBe(plan)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('ひらけなかったら「もういちど」で 読み直し、レースは 出走表から やりなおす', async () => {
     const user = userEvent.setup()
     renderRace()

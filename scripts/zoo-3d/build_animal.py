@@ -33,6 +33,7 @@ def main() -> None:
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     parser = argparse.ArgumentParser()
     parser.add_argument('--animal', required=True)
+    parser.add_argument('--output-root', default=ROOT, help='GLB・モーション情報・blendの書き出し先ルート')
     parser.add_argument('--qa', help='品質確認用の画像・動画を書き出すディレクトリ')
     parser.add_argument('--qa-clips', default='', help='QA で描画するクリップ名（カンマ区切り、空なら全部）')
     parser.add_argument('--no-export', action='store_true')
@@ -61,11 +62,11 @@ def main() -> None:
                   f'{r["max_reach_error"] * 1000:.1f} mm')
 
     if not args.no_export:
-        glb = os.path.join(ROOT, 'public', 'models', 'zoo-3d', f'{args.animal}.glb')
+        glb = os.path.join(args.output_root, 'public', 'models', 'zoo-3d', f'{args.animal}.glb')
         X.export_glb(mesh, arm, glb)
-        X.write_manifest(os.path.join(ROOT, 'src', 'games', 'zoo-3d', 'models', f'{args.animal}.json'), args.animal,
+        X.write_manifest(os.path.join(args.output_root, 'src', 'games', 'zoo-3d', 'models', f'{args.animal}.json'), args.animal,
                          f'{args.animal}.glb', mesh, clips, getattr(shape, 'MANIFEST_EXTRA', None))
-        blend = os.path.join(ROOT, 'assets-src', 'zoo-3d', f'{args.animal}.blend')
+        blend = os.path.join(args.output_root, 'assets-src', 'zoo-3d', f'{args.animal}.blend')
         os.makedirs(os.path.dirname(blend), exist_ok=True)
         bpy.context.preferences.filepaths.save_version = 0  # .blend1 を作らない
         bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)

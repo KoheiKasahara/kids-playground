@@ -49,6 +49,8 @@ function resolveNightlyOutcome() {
     process.env.PROJECT_HEALTH_NIGHTLY_TEST_OUTCOME,
     process.env.PROJECT_HEALTH_NIGHTLY_BUILD_OUTCOME,
     process.env.PROJECT_HEALTH_NIGHTLY_E2E_OUTCOME,
+    process.env.PROJECT_HEALTH_NIGHTLY_WEBKIT_OUTCOME,
+    process.env.PROJECT_HEALTH_NIGHTLY_AUDIT_OUTCOME,
   ]
   // 呼び出し側がこの実行の成否を渡さない場合（ローカル実行等）は判定不能として null にする。
   if (outcomes.some((outcome) => !outcome)) {
@@ -131,7 +133,14 @@ function main() {
   }
 
   const historyPath = process.env.PROJECT_HEALTH_HISTORY_FILE ?? 'public/project-health/history.json'
-  const existing = parseHistoryFile(safe('read history', () => readText(historyPath), undefined))
+  // The workflow restores either published history or the checked-in empty seed.
+  // A missing or malformed file must not be published as a fresh one-day history.
+  const rawHistory = readFileSync(historyPath, 'utf8')
+  const existing = parseHistoryFile(rawHistory)
+  const stored = JSON.parse(rawHistory)
+  if (!Array.isArray(stored?.entries) || existing.entries.length !== stored.entries.length) {
+    throw new Error('Invalid Project Health history; preserving the existing file')
+  }
   const entries = upsertHistoryEntry(existing.entries, entry, { maxEntries: config.history.maxEntries })
 
   mkdirSync(dirname(historyPath), { recursive: true })
