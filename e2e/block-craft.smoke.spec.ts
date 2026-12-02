@@ -18,7 +18,7 @@ async function openSavedWorld(page: Page, game: Game) {
 
 test('ひろいブロッククラフトで建築・歩行・保存し、入り直せる', async ({ page }) => {
   const pageErrors = capturePageErrors(page)
-  // ランダム生成ではこの座標に木が生え、ガラスを置けないことがある。
+  // ランダム生成ではこの座標に木が生え、ガラスを置けないことがある。 seed 123456 では配置先が空いている。
   const game = { ...newGame('meadow', { size: 64, height: 12 }, 123456), wheat: 7 }
   const distantBlock = { x: 60, y: 3, z: 60 }
   editWorld(game.world, distantBlock, 'glass', 'place')
