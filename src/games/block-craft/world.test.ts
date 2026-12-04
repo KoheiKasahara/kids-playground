@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arriveAt, blockAt, brushCells, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key,
   materialCode, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, wheatAt,
-  settleWalker, stairsToward, startWalker, surfaceOf, topBlock, TREASURES, walk, World, type Block, type Material, type Position,
+  settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, topBlock, TREASURES, walk, World, type Block, type Material, type Position,
 } from './world'
 
 import { CRAFTED } from './recipes'
@@ -201,6 +201,27 @@ describe('saplings, treasure and walking', () => {
     // みずと くさばなは とおりぬけられる
     expect(walk(createWorld(), startWalker(createWorld(), 4, 2), { x: 0, z: -1 })).toEqual({ x: 4, y: 2, z: 1 })
     expect(walk(createWorld(), { x: 6, y: 3, z: 8 }, { x: 0, z: 1 })).toEqual({ x: 6, y: 3, z: 9 })
+  })
+  it('walks onto a half block and stands half a block lower than on a full one', () => {
+    let world = createWorld()
+    const start = startWalker(world, 8, 8)
+    expect(sinkAt(world, start.x, start.y - 1, start.z)).toBe(0)
+    world = editWorld(world, { x: 9, y: 3, z: 8 }, 'slab', 'place')
+    const up = walk(world, start, { x: 1, z: 0 })
+    expect(up).toEqual({ x: 9, y: 4, z: 8 })
+    expect(sinkAt(world, up.x, up.y - 1, up.z)).toBe(0.5)
+    // とおりぬけられる じゅうたんや みずは しずまない
+    world = editWorld(world, { x: 7, y: 3, z: 8 }, 'carpet', 'place')
+    expect(sinkAt(world, 7, 3, 8)).toBe(0)
+    expect(sinkAt(world, 4, 1, 0)).toBe(0)
+  })
+  it('turns a half block into a stone block when another half block is stacked on it', () => {
+    const world = editWorld(createWorld(), { x: 9, y: 3, z: 8 }, 'slab', 'place')
+    const changes = stackSlabs(world, brushCells({ x: 9, y: 3, z: 8 }, { x: 0, y: 1, z: 0 }, true))
+    expect(changes).toHaveLength(1)
+    expect(blockAt(world, { x: 9, y: 3, z: 8 })?.material).toBe('stone')
+    expect(blockAt(world, { x: 10, y: 3, z: 8 })?.material).toBe('grass')
+    expect(stackSlabs(world, [{ x: 9, y: 3, z: 8 }])).toEqual([])
   })
   it('moves the walker up when a block fills its feet and down when the ground is dug', () => {
     let world = createWorld()
