@@ -821,6 +821,25 @@ it('places stairs that climb the way the player looks, and copies them by a long
   expect(blockAt(world(), { x: 6, y: 3, z: 10 })?.material).toBe('stairs_2')
 })
 
+it('stacks a half block on a half block into one stone block, and undoes it', async () => {
+  const placed = createWorld()
+  editWorld(placed, { x: 9, y: 3, z: 8 }, 'slab', 'place')
+  const user = await start(placed)
+  act(() => scene.options.onHold?.({ x: 9, y: 3, z: 8 }))
+  expect(screen.getByRole('button', { name: 'はんぶん' })).toHaveAttribute('aria-pressed', 'true')
+  tap({ x: 9, y: 3, z: 8 })
+  expect(blockAt(world(), { x: 9, y: 3, z: 8 })?.material).toBe('stone')
+  expect(blockAt(world(), { x: 9, y: 4, z: 8 })).toBeUndefined()
+  // よこの めんに おくと となりに ふつうに おける
+  editWorld(world(), { x: 9, y: 4, z: 8 }, 'slab', 'place')
+  tap({ x: 9, y: 4, z: 8 }, { x: 1, y: 0, z: 0 })
+  expect(blockAt(world(), { x: 10, y: 4, z: 8 })?.material).toBe('slab')
+  expect(blockAt(world(), { x: 9, y: 4, z: 8 })?.material).toBe('slab')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(blockAt(world(), { x: 9, y: 3, z: 8 })?.material).toBe('slab')
+})
+
 it('crafts a dragon egg from lava, fire (a torch) and lava, and hatches a baby dragon that breathes fire', async () => {
   localStorage.setItem(CRAFTED_KEY, JSON.stringify(['torch']))
   const placed = createWorld()

@@ -9,7 +9,7 @@ import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game } from './save'
 import {
   arriveAt, blockAt, brushCells, eatFood, editWorld, explode, GIFT_SURPRISES, growTree, isCrop, key, materialCode, materialDef, netMaterialChange, nextPortal,
-  openGift, PALETTE, pickAs, settleWalker, stairsToward, startWalker, tendCrops, toggleDoor, topBlock, undoChanges, walk, wheatAt, woolMaterial,
+  openGift, PALETTE, pickAs, settleWalker, stackSlabs, stairsToward, startWalker, tendCrops, toggleDoor, topBlock, undoChanges, walk, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
 import { useCraftScene, type SceneApi, type Sparkle } from './useCraftScene'
@@ -276,6 +276,11 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         playCraftSound('firework')
         vibrate('tap')
         return
+    }
+    // はんぶんの うえに はんぶんを おくと、かさなって 1つの いしに なる
+    if (mode === 'place' && material === 'slab' && touched === 'slab' && normal.y === 1) {
+      commit(stackSlabs(world, brushCells(position, normal, wide)), farm, 'place')
+      return
     }
     if (mode !== 'place' && position.y === 0) return
     // おく ときは さわった めんの となり、こわす・ぬる ときは さわった ブロック

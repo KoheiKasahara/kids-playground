@@ -6,7 +6,7 @@ import { chooseAnimalStep, flies, MAX_HERD, type Animal, type AnimalKind, type C
 import { hitBlock } from './raycast'
 import { createBlockGeometries, createTerrainMeshes, viewDepth, WALK_DRAW_DISTANCE } from './terrainMeshes'
 import { blockPixels, FACED, TEXTURE_SIZE, type Face } from './textures'
-import { materialCode, MATERIAL_DEFS, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
+import { materialCode, MATERIAL_DEFS, sinkAt, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
 
 /** direction は みている むき（かいだんの むきを きめる）。 */
 type Pick = (position: Position, normal: Position, direction: Position) => void
@@ -274,7 +274,11 @@ export function useCraftScene(options: CraftSceneOptions) {
     scene.add(animalMesh)
     const animalOwners: AnimalState[] = []
     const animals = new Map<number, AnimalState>()
-    const groundTop = (cell: Cell) => Math.max(0, latest.current.world.topY(cell.x, cell.z, true)) + 0.5
+    const groundTop = (cell: Cell) => {
+      const { world } = latest.current
+      const y = Math.max(0, world.topY(cell.x, cell.z, true))
+      return y + 0.5 - sinkAt(world, cell.x, y, cell.z)
+    }
     const stepOptions = new Int8Array(4)
     const updateHeight = (animal: AnimalState) => {
       animal.fromY = groundTop(animal.from)
@@ -496,9 +500,11 @@ export function useCraftScene(options: CraftSceneOptions) {
     const orbitPosition = new THREE.Vector3()
     const orbitTarget = new THREE.Vector3()
     const eye = new THREE.Vector3()
+    // はんぶんの うえでは めの たかさも はんぶん さがる
+    const eyeY = (p: Position) => p.y + EYE - sinkAt(latest.current.world, p.x, p.y - 1, p.z)
     const aimCamera = (blend: number) => {
       if (!walking) return
-      eye.set(walking.x, walking.y + EYE, walking.z)
+      eye.set(walking.x, eyeY(walking), walking.z)
       camera.position.lerp(eye, blend)
       yaw += (yawTarget - yaw) * blend
       camera.rotation.set(pitch, yaw, 0)
@@ -513,7 +519,7 @@ export function useCraftScene(options: CraftSceneOptions) {
           pitch = -0.1
           controls.enabled = false
           camera.fov = 70
-          camera.position.set(next.x, next.y + EYE, next.z)
+          camera.position.set(next.x, eyeY(next), next.z)
         } else {
           // あるいて きた ばしょを、まえと おなじ むき・きょりで ながめる
           eye.set(walking!.x - orbitTarget.x, walking!.y - orbitTarget.y, walking!.z - orbitTarget.z)
@@ -642,7 +648,7 @@ export function useCraftScene(options: CraftSceneOptions) {
         addSparks(added)
       }
       if (walking) {
-        eye.set(walking.x, walking.y + EYE, walking.z)
+        eye.set(walking.x, eyeY(walking), walking.z)
         if (camera.position.distanceToSquared(eye) > 1e-6 || Math.abs(yawTarget - yaw) > 1e-4) {
           aimCamera(1 - Math.exp(-dt * 12))
           moving = true

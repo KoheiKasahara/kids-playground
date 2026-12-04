@@ -573,6 +573,14 @@ export function eatFood(world: World, p: Position): Changes {
   return world.change(write => write(p, left), true)
 }
 
+const SLAB = materialCode('slab'), STONE = materialCode('stone')
+/** はんぶんの うえに はんぶんを かさねると、ぴったり 1つの いしに なる（ひろく でも はんぶんの ところだけ）。 */
+export function stackSlabs(world: World, cells: readonly Position[]): Changes {
+  const slabs = cells.filter(p => world.codeAt(p.x, p.y, p.z) === SLAB)
+  if (!slabs.length) return []
+  return world.change(write => { for (const p of slabs) write(p, STONE) }, true)
+}
+
 /** プレゼントを あけると でてくる ブロック（クラフトで つくる ものは でない）。 */
 export const GIFT_SURPRISES = ['diamond', 'gold', 'emerald', 'crystal', 'rainbow', 'chocolate', 'melon', 'pumpkin', 'sakura', 'honey'] as const satisfies readonly Material[]
 /** プレゼントを あける。なかの ブロックに かわる。 */
@@ -707,7 +715,14 @@ function fall(world: World, p: Position): Position {
   return { ...p, y }
 }
 
-const bodyFree = (world: World, { x, y, z }: Position) => !solidAt(world, x, y, z) && !solidAt(world, x, y + 1, z)
+/** あしもとの ブロックが ひくい（はんぶんなど）ぶんだけ、ブロック 1つぶんより したに たつ。 */
+export function sinkAt(world: World, x: number, y: number, z: number) {
+  const code = world.codeAt(x, y, z)
+  if (!code || code === water || isPassable(code)) return 0
+  return 1 - (definitionAt(code).height ?? 1)
+}
+
+const bodyFree =(world: World, { x, y, z }: Position) => !solidAt(world, x, y, z) && !solidAt(world, x, y + 1, z)
 
 export function settleWalker(world: World, walker: Position): Position {
   let y = walker.y

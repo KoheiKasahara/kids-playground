@@ -143,6 +143,25 @@ it('switches to walking, turns, and keeps animating animals without errors', () 
   view.unmount()
 })
 
+it('looks from half a block lower while standing on a half block', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const eyeOn = (material: 'stone' | 'slab') => {
+    const world = createWorld()
+    editWorld(world, { x: 8, y: 3, z: 8 }, material, 'place')
+    const walker = startWalker(world, 8, 8)
+    expect(walker.y).toBe(4)
+    const view = renderHook(props => useCraftScene(props), { initialProps: options({ world }) })
+    act(() => view.result.current.setContainer(document.createElement('div')))
+    view.rerender(options({ world, walker }))
+    for (let time = 16; time < 500; time += 16) frames.run(time)
+    const y = resources.orbit!.camera.position.y
+    view.unmount()
+    return y
+  }
+  expect(eyeOn('stone') - eyeOn('slab')).toBeCloseTo(0.5)
+})
+
 it('starts close to the cursor in a wide world, follows focus, and views the place walked to', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   stubFrames()
