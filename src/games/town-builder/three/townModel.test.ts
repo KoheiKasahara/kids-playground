@@ -70,9 +70,10 @@ it('builds every kind of part on the board, with bridges, crossings and moving p
   // ランプは ひだり・みぎの くみごとに 1つ（こうごに ひかる）。
   expect(model.crossings.every((crossing) => crossing.lamps.length === 2)).toBe(true)
 
-  // かんらんしゃ・ふうしゃ・ふんすい・けむり・プロペラ・とうだい・メリーゴーランド・ロケット・ジェットコースター・すいぞくかんの さかな・ようちえんの ぶらんこが うごく。
-  expect(model.ticks).toHaveLength(11)
-  for (const id of ['ferris', 'windmill', 'fountain', 'factory', 'heliport', 'lighthouse', 'merry', 'rocket', 'coaster', 'aquarium', 'kindergarten']) {
+  // かんらんしゃ・ふうしゃ・ふんすい・けむり・プロペラ・とうだい・メリーゴーランド・ロケット・ジェットコースター・すいぞくかんの さかな・ようちえんの ぶらんこ・
+  // おんせんの ゆげ・コーヒーカップが うごく。
+  expect(model.ticks).toHaveLength(13)
+  for (const id of ['ferris', 'windmill', 'fountain', 'factory', 'heliport', 'lighthouse', 'merry', 'rocket', 'coaster', 'aquarium', 'kindergarten', 'onsen', 'teacup']) {
     expect(model.root.getObjectByName(`${id}-motion`), id).toBeDefined()
   }
   const wheel = model.root.getObjectByName('ferris-motion')!.children[0]

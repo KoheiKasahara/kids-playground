@@ -105,6 +105,7 @@ function cow(f: Frame, x: number, z: number, turn: number): void {
 const FLOWER_COLORS = ['#ff6b81', '#ffd43b', '#b197fc', '#ff8cc6', '#74c0fc', '#ff922b', '#ffd43b', '#ff6b81', '#ffffff'] as const
 const GONDOLA_COLORS = ['#ffd43b', '#4dabf7', '#69db7c', '#ff8787', '#b197fc', '#ffa94d', '#63e6be', '#f783ac'] as const
 const HORSE_COLORS = ['#ffffff', '#ffc9c9', '#d0ebff', '#ffffff', '#fff3bf', '#d3f9d8'] as const
+const TEACUP_COLORS = ['#ff8787', '#ffd43b', '#69db7c', '#74c0fc'] as const
 /** 2D の もり（200×200）の き（cx, cy, はんけい, はの いろ）。 */
 const FOREST_TREES = [
   [124, 40, 26, '#4caf50'], [56, 48, 24, '#3f9b46'], [168, 78, 20, '#3f9b46'], [90, 92, 26, '#4caf50'],
@@ -354,6 +355,93 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     door(f, '#8d5a2b', 0.12, 0.22, 0, 0.4, -0.04)
     frontWindows(f, c, 0.4, [[0, 0.38, 0.14, 0.08]], -0.04)
     sideWindows(f, c, 0.68, [[-0.04, 0.3, 0.16, 0.12]])
+  },
+  donut: (f, c) => {
+    f.box('#fff4e6', [0.6, 0.34, 0.5], [0, 0, 0])
+    f.box('#f783ac', [0.66, 0.04, 0.56], [0, 0.34, 0])
+    f.box('#f783ac', [0.66, 0.03, 0.16], [0, 0.31, 0.3], [0.35, 0, 0])
+    for (let n = 0; n < 4; n += 1) f.box('#ffffff', [0.08, 0.032, 0.161], [-0.24 + n * 0.16, 0.31, 0.3], [0.35, 0, 0])
+    // やねの うえの おおきな ドーナツ。まえに ピンクの チョコと カラフルな つぶ。
+    f.box('#ffffff', [0.02, 0.06, 0.02], [0, 0.38, 0])
+    f.put(f.kit.torus(0.09, 0.045), '#e0a458', [0, 0.52, 0], [1, 1, 1])
+    f.put(f.kit.torus(0.09, 0.04), '#f783ac', [0, 0.52, 0.015], [1, 1, 1])
+    for (const [angle, color] of [[0.5, '#ffd43b'], [1.7, '#74c0fc'], [2.9, '#8ce99a'], [4.1, '#ffffff'], [5.3, '#ffd43b']] as const) {
+      f.box(color, [0.03, 0.01, 0.01], [Math.cos(angle) * 0.09, 0.52 + Math.sin(angle) * 0.09, 0.07], [0, 0, angle])
+    }
+    door(f, '#a61e4d', 0.12, 0.22, 0.18, 0.5)
+    frontWindows(f, c, 0.5, [[-0.12, 0.27, 0.26, 0.13]])
+    sideWindows(f, c, 0.6, [[0, 0.24, 0.14, 0.1]])
+  },
+  ramen: (f, c) => {
+    f.box('#fff9db', [0.64, 0.34, 0.52], [0, 0, 0])
+    f.box('#e03131', [0.7, 0.07, 0.58], [0, 0.34, 0])
+    // やねの うえの ラーメンの どんぶりと おはし。
+    f.cyl('#ffffff', 0.13, 0.1, [0, 0.41, 0.02], 14, 1.35)
+    f.cyl('#e03131', 0.17, 0.02, [0, 0.47, 0.02], 14)
+    f.cyl('#ffd43b', 0.16, 0.01, [0, 0.5, 0.02], 14)
+    for (const x of [0.05, 0.1]) f.box('#c0703c', [0.015, 0.26, 0.015], [x, 0.47, 0.02], [0, 0, -0.5])
+    door(f, '#8d5a2b', 0.16, 0.24, 0, 0.52)
+    for (const x of [-0.055, 0, 0.055]) f.box('#1c3f7a', [0.05, 0.08, 0.012], [x, 0.16, 0.272])
+    f.ball(f.kit.glow('red'), 0.04, [0.24, 0.2, 0.29], 1, 1.3)
+    frontWindows(f, c, 0.52, [[-0.2, 0.26, 0.12, 0.13]])
+    sideWindows(f, c, 0.64, [[0, 0.24, 0.14, 0.1]])
+  },
+  cinema: (f, c) => {
+    f.box('#5f3dc4', [0.7, 0.44, 0.56], [0, 0, -0.02])
+    f.box('#46404f', [0.74, 0.04, 0.6], [0, 0.44, -0.02])
+    // やねの まえの かんばん。フィルムの こまと まわりの でんきゅう。
+    f.box('#fff3bf', [0.56, 0.14, 0.04], [0, 0.46, 0.24])
+    f.box('#46404f', [0.36, 0.07, 0.01], [0, 0.495, 0.262])
+    for (let n = 0; n < 4; n += 1) f.box('#ffffff', [0.06, 0.045, 0.005], [-0.12 + n * 0.08, 0.507, 0.268])
+    for (let n = 0; n < 7; n += 1) f.ball(f.kit.glow('bulb'), 0.016, [-0.25 + (n * 0.5) / 6, 0.6, 0.26], 1)
+    door(f, '#e03131', 0.2, 0.22, 0, 0.56, -0.02)
+    f.box('#46404f', [0.008, 0.22, 0.022], [0, 0, 0.26])
+    f.box('#e03131', [0.36, 0.02, 0.1], [0, 0.25, 0.31])
+    frontWindows(f, c, 0.56, [[-0.24, 0.34, 0.12, 0.2], [0.24, 0.34, 0.12, 0.2]], -0.02)
+    sideWindows(f, c, 0.7, [[-0.02, 0.3, 0.16, 0.12]])
+  },
+  onsen: (f, c) => {
+    f.box('#f3e5c8', [0.6, 0.3, 0.46], [0, 0, -0.04])
+    f.pyramid('#5c7cfa', [0.76, 0.2, 0.62], [0, 0.3, -0.04])
+    door(f, '#8d5a2b', 0.16, 0.22, 0, 0.46, -0.04)
+    f.box('#e03131', [0.17, 0.07, 0.012], [0, 0.15, 0.195])
+    frontWindows(f, c, 0.46, [[-0.2, 0.22, 0.1, 0.09], [0.2, 0.22, 0.1, 0.09]], -0.04)
+    // おんせんの しるしの かんばん。
+    f.box('#ffffff', [0.2, 0.12, 0.02], [0, 0.3, 0.21])
+    f.box('#e03131', [0.1, 0.015, 0.005], [0, 0.32, 0.222])
+    for (const x of [-0.03, 0, 0.03]) f.box('#e03131', [0.012, 0.045, 0.005], [x, 0.345, 0.222])
+    // やねの うえに ゆげが ふわふわ のぼる。3つの たまを 1かいで えがく。
+    const steam = f.group([0, 0.5, -0.04])
+    const puffs = f.kit.instanced(f.kit.ball(1), f.kit.mat('#ffffff', { opacity: 0.8, rough: 1 }), 3, false)
+    steam.add(puffs)
+    c.animate(steam, (seconds) => {
+      for (let index = 0; index < 3; index += 1) {
+        const phase = (seconds * 0.3 + index / 3 + c.noise(5)) % 1
+        const size = (0.04 + phase * 0.07) * (phase < 0.8 ? 1 : (1 - phase) / 0.2)
+        setInstance(puffs, index, (index - 1) * 0.12 + Math.sin(phase * 6) * 0.02, phase * 0.4, 0, Math.max(0.001, size))
+      }
+      puffs.instanceMatrix.needsUpdate = true
+    })
+  },
+  teacup: (f, c) => {
+    f.cyl('#d0ebff', 0.44, 0.05, [0, 0, 0], 20)
+    // まんなかの ポットと まわりの カップが いっしょに くるくる まわる。
+    const holder = f.group([0, 0.05, 0])
+    const kit = f.kit
+    const { frame: m, cluster } = kit.moving()
+    m.ball('#f783ac', 0.12, [0, 0.1, 0], 1, 0.8)
+    m.ball('#f783ac', 0.045, [0, 0.2, 0], 0)
+    m.cone('#f783ac', 0.03, 0.12, [0.1, 0.1, 0], 6, [0, 0, -0.9])
+    TEACUP_COLORS.forEach((color, index) => {
+      const angle = (index / TEACUP_COLORS.length) * Math.PI * 2
+      const x = Math.cos(angle) * 0.3
+      const z = Math.sin(angle) * 0.3
+      m.cyl(color, 0.07, 0.1, [x, 0, z], 12, 1.3)
+      m.cyl('#ffffff', 0.088, 0.006, [x, 0.1, z], 12)
+    })
+    const ride = cluster.build()
+    holder.add(ride)
+    c.animate(holder, (seconds) => { ride.rotation.y = seconds * 0.9 })
   },
   kindergarten: (f, c) => {
     f.box('#fff3bf', [0.56, 0.3, 0.46], [-0.12, 0, -0.06])

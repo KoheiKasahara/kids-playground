@@ -15,7 +15,7 @@ export type BuildingId =
   | 'mountain' | 'ranch' | 'beach'
   | 'merry' | 'coaster' | 'rocket' | 'circus'
   | 'log-house' | 'flower-shop' | 'sushi' | 'library' | 'post-office' | 'gas-station' | 'aquarium'
-  | 'kindergarten'
+  | 'kindergarten' | 'donut' | 'ramen' | 'cinema' | 'onsen' | 'teacup'
 
 export type NetworkId = 'road' | 'rail'
 /** マスに のる もの。みちと せんろが かさなると ふみきり（crossing）になる。 */
@@ -73,6 +73,8 @@ export const PARTS: readonly PartDefinition[] = [
   { id: 'bakery', label: 'パンやさん', category: 'shop', needsRoad: true },
   { id: 'flower-shop', label: 'はなやさん', category: 'shop', needsRoad: true },
   { id: 'sushi', label: 'おすしやさん', category: 'shop', needsRoad: true },
+  { id: 'ramen', label: 'ラーメンやさん', category: 'shop', needsRoad: true },
+  { id: 'donut', label: 'ドーナツやさん', category: 'shop', needsRoad: true },
   { id: 'office', label: 'ビル', category: 'shop', needsRoad: true },
   { id: 'depart', label: 'デパート', category: 'shop', needsRoad: true },
   { id: 'factory', label: 'こうじょう', category: 'shop', needsRoad: true },
@@ -106,6 +108,9 @@ export const PARTS: readonly PartDefinition[] = [
   { id: 'ferris', label: 'かんらんしゃ', category: 'fun', needsRoad: true },
   { id: 'merry', label: 'メリーゴーランド', category: 'fun', needsRoad: true },
   { id: 'circus', label: 'サーカス', category: 'fun', needsRoad: true },
+  { id: 'teacup', label: 'コーヒーカップ', category: 'fun', needsRoad: true },
+  { id: 'cinema', label: 'えいがかん', category: 'fun', needsRoad: true },
+  { id: 'onsen', label: 'おんせん', category: 'fun', needsRoad: true },
   { id: 'castle', label: 'おしろ', category: 'fun' },
   { id: 'tv-tower', label: 'タワー', category: 'fun', needsRoad: true },
   { id: 'windmill', label: 'ふうしゃ', category: 'fun' },
