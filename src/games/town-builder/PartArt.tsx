@@ -393,6 +393,65 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
     </g>,
     windows: [[40, 46, 20, 10]],
   },
+  donut: {
+    body: <g>{shadow}
+      <rect x="16" y="44" width="68" height="42" fill="#fff4e6" {...LINE} />
+      <rect x="12" y="36" width="76" height="10" fill="#f783ac" {...LINE} />
+      {[20, 36, 52, 68].map((x) => <rect key={x} x={x} y="37" width="8" height="8" fill="#ffffff" />)}
+      <circle cx="50" cy="21" r="12" fill="#e0a458" {...LINE} strokeWidth={1.8} />
+      <path d="M39 19 Q41 10 50 10 Q60 10 61 19 Q58 24 54 21 Q50 26 46 21 Q42 24 39 19 Z" fill="#f783ac" />
+      <circle cx="50" cy="21" r="4" fill="#fff4e6" {...LINE} strokeWidth={1.6} />
+      {([[44, 13, '#ffd43b'], [55, 13, '#74c0fc'], [42, 19, '#8ce99a'], [58, 18, '#ffffff']] as const).map(([x, y, color]) => <path key={`${x}-${y}`} d={`M${x} ${y} l2.5 -1.5`} stroke={color} strokeWidth="2" strokeLinecap="round" />)}
+      <rect x="60" y="62" width="14" height="24" rx="2" fill="#a61e4d" {...LINE} />
+    </g>,
+    windows: [[22, 54, 30, 18]],
+  },
+  ramen: {
+    body: <g>{shadow}
+      <rect x="14" y="42" width="72" height="44" fill="#fff9db" {...LINE} />
+      <rect x="10" y="34" width="80" height="10" fill="#e03131" {...LINE} />
+      <path d="M56 6 L46 26 M61 7 L51 27" stroke="#c0703c" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M34 20 L66 20 Q64 33 50 33 Q36 33 34 20 Z" fill="#ffffff" {...LINE} strokeWidth={1.8} />
+      <path d="M36 25 L64 25" stroke="#e03131" strokeWidth="2" />
+      <path d="M40 20 q3 -3 6 0 q3 3 6 0 q3 -3 6 0" stroke="#fcc419" strokeWidth="2" fill="none" />
+      <rect x="42" y="56" width="16" height="30" rx="2" fill="#8d5a2b" {...LINE} />
+      {[42, 47.5, 53].map((x) => <rect key={x} x={x} y="56" width="5" height="11" fill="#1c3f7a" {...LINE} strokeWidth={1.2} />)}
+      <path d="M74 50 L74 54" stroke="#46404f" strokeWidth="1.6" />
+      <ellipse cx="74" cy="59" rx="4.5" ry="5.5" fill="#e03131" {...LINE} strokeWidth={1.6} />
+    </g>,
+    windows: [[19, 52, 16, 16]],
+    bulbs: [[74, 59, 3.5]],
+  },
+  cinema: {
+    body: <g>{shadow}
+      <rect x="12" y="36" width="76" height="50" fill="#5f3dc4" {...LINE} />
+      <rect x="18" y="20" width="64" height="18" rx="3" fill="#fff3bf" {...LINE} />
+      <rect x="28" y="25" width="44" height="8" fill="#46404f" />
+      {[31, 41, 51, 61].map((x) => <rect key={x} x={x} y="26.5" width="8" height="5" fill="#ffffff" />)}
+      <rect x="32" y="56" width="36" height="4" fill="#e03131" {...LINE} strokeWidth={1.6} />
+      <rect x="40" y="62" width="20" height="24" fill="#e03131" {...LINE} />
+      <path d="M50 62 L50 86" stroke="#46404f" strokeWidth="1.8" />
+    </g>,
+    windows: [[18, 46, 14, 22], [68, 46, 14, 22]],
+    bulbs: [22, 32, 42, 58, 68, 78].map((x) => [x, 20, 2.2] as const),
+  },
+  onsen: {
+    body: <g>{shadow}
+      <g className={styles.smoke}>
+        <circle cx="24" cy="14" r="5" fill="#f1f3f5" />
+        <circle cx="76" cy="12" r="5" fill="#f1f3f5" />
+      </g>
+      <rect x="16" y="46" width="68" height="40" fill="#f3e5c8" {...LINE} />
+      <path d="M6 48 L22 30 L78 30 L94 48 Z" fill="#5c7cfa" {...LINE} />
+      <rect x="36" y="10" width="28" height="22" rx="3" fill="#ffffff" {...LINE} strokeWidth={1.8} />
+      <path d="M42 24 Q50 30 58 24" stroke="#e03131" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      {[45, 50, 55].map((x) => <path key={x} d={`M${x} 23 q-2.5 -3 0 -5.5 q2.5 -2.5 0 -5`} stroke="#e03131" strokeWidth="1.8" fill="none" strokeLinecap="round" />)}
+      <rect x="40" y="60" width="20" height="26" rx="2" fill="#8d5a2b" {...LINE} />
+      <rect x="39" y="58" width="22" height="11" fill="#e03131" {...LINE} strokeWidth={1.6} />
+      <path d="M50 58 L50 69" stroke="#ffffff" strokeWidth="1.4" />
+    </g>,
+    windows: [[22, 54, 12, 12], [66, 54, 12, 12]],
+  },
   kindergarten: {
     body: <g>{shadow}
       {([[14, '#ff6b6b'], [10, '#ffd43b'], [6, '#4dabf7']] as const).map(([r, color]) => <path key={r} d={`M${42 - r} 40 A${r} ${r} 0 0 1 ${42 + r} 40`} stroke={color} strokeWidth="4" fill="none" />)}
@@ -405,6 +464,20 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
       <path d="M83 54 L96 82 L92 85 L80 58 Z" fill="#ff6b6b" {...LINE} strokeWidth={1.8} />
     </g>,
     windows: [[18, 52, 12, 10], [54, 52, 12, 10]],
+  },
+  teacup: {
+    body: <g>{shadow}
+      <ellipse cx="50" cy="76" rx="42" ry="11" fill="#d0ebff" {...LINE} />
+      <ellipse cx="50" cy="42" rx="14" ry="11" fill="#f783ac" {...LINE} />
+      <ellipse cx="50" cy="31" rx="6" ry="3" fill="#f783ac" {...LINE} strokeWidth={1.6} />
+      <path d="M63 40 Q72 36 74 28" stroke="#46404f" strokeWidth="5.4" fill="none" strokeLinecap="round" />
+      <path d="M63 40 Q72 36 74 28" stroke="#f783ac" strokeWidth="3" fill="none" strokeLinecap="round" />
+      {([[26, 58, '#ff8787'], [74, 58, '#69db7c'], [50, 68, '#ffd43b']] as const).map(([x, y, color]) => <g key={x} className={styles.bob}>
+        <path d={`M${x + 9} ${y + 3} q7 1 4 8`} stroke="#46404f" strokeWidth="2.4" fill="none" />
+        <path d={`M${x - 11} ${y} L${x + 11} ${y} Q${x + 10} ${y + 13} ${x} ${y + 13} Q${x - 10} ${y + 13} ${x - 11} ${y} Z`} fill={color} {...LINE} strokeWidth={1.8} />
+        <ellipse cx={x} cy={y} rx="11" ry="3" fill="#ffffff" {...LINE} strokeWidth={1.6} />
+      </g>)}
+    </g>,
   },
   'post-office': {
     body: <g>{shadow}
