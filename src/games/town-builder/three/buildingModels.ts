@@ -355,6 +355,30 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     frontWindows(f, c, 0.4, [[0, 0.38, 0.14, 0.08]], -0.04)
     sideWindows(f, c, 0.68, [[-0.04, 0.3, 0.16, 0.12]])
   },
+  kindergarten: (f, c) => {
+    f.box('#fff3bf', [0.56, 0.3, 0.46], [-0.12, 0, -0.06])
+    f.box('#ff922b', [0.62, 0.05, 0.52], [-0.12, 0.3, -0.06])
+    // やねの うえの にじ（したの はんぶんは たてものの なかに かくれる）。
+    for (const [radius, color] of [[0.14, '#ff6b6b'], [0.11, '#ffd43b'], [0.08, '#4dabf7']] as const) {
+      f.put(f.kit.torus(radius, 0.016), color, [-0.12, 0.35, -0.02], [1, 1, 1])
+    }
+    door(f, '#74c0fc', 0.1, 0.18, -0.12, 0.46, -0.06)
+    frontWindows(f, c, 0.46, [[-0.3, 0.24, 0.1, 0.09], [0.06, 0.24, 0.1, 0.09]], -0.06, true)
+    sideWindows(f, c, 0.56, [[-0.06, 0.22, 0.12, 0.09]], -0.12)
+    // うしろに すべりだい。
+    f.box('#fcc419', [0.1, 0.2, 0.08], [0.36, 0, -0.38])
+    f.box('#ff6b6b', [0.08, 0.012, Math.hypot(0.2, 0.28)], [0.36, 0.1, -0.2], [Math.atan2(0.2, 0.28), 0, 0])
+    // まえに ぶらんこ。すわる ところが ゆらゆら ゆれる。
+    for (const x of [0.2, 0.46]) f.cyl('#4dabf7', 0.012, 0.26, [x, 0, 0.3], 6)
+    f.cyl('#4dabf7', 0.012, 0.28, [0.19, 0.26, 0.3], 6, 1, [0, 0, -Math.PI / 2])
+    const holder = f.group([0.33, 0.26, 0.3])
+    const { frame: m, cluster } = f.kit.moving()
+    for (const x of [-0.04, 0.04]) m.box('#868e96', [0.006, 0.18, 0.006], [x, -0.2, 0])
+    m.box('#ff922b', [0.1, 0.015, 0.06], [0, -0.2, 0])
+    const swing = cluster.build()
+    holder.add(swing)
+    c.animate(holder, (seconds) => { swing.rotation.x = Math.sin(seconds * 2.2) * 0.45 })
+  },
   'post-office': (f, c) => {
     f.box('#fff5f0', [0.56, 0.4, 0.5], [-0.06, 0, 0])
     f.box('#e03131', [0.62, 0.07, 0.56], [-0.06, 0.4, 0])

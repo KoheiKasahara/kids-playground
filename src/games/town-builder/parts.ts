@@ -15,6 +15,7 @@ export type BuildingId =
   | 'mountain' | 'ranch' | 'beach'
   | 'merry' | 'coaster' | 'rocket' | 'circus'
   | 'log-house' | 'flower-shop' | 'sushi' | 'library' | 'post-office' | 'gas-station' | 'aquarium'
+  | 'kindergarten'
 
 export type NetworkId = 'road' | 'rail'
 /** マスに のる もの。みちと せんろが かさなると ふみきり（crossing）になる。 */
@@ -76,6 +77,7 @@ export const PARTS: readonly PartDefinition[] = [
   { id: 'depart', label: 'デパート', category: 'shop', needsRoad: true },
   { id: 'factory', label: 'こうじょう', category: 'shop', needsRoad: true },
   { id: 'supermarket', label: 'スーパー', category: 'shop', needsRoad: true, size: [2, 1] },
+  { id: 'kindergarten', label: 'ようちえん', category: 'town', needsRoad: true },
   { id: 'school', label: 'がっこう', category: 'town', needsRoad: true },
   { id: 'hospital', label: 'びょういん', category: 'town', needsRoad: true },
   { id: 'fire', label: 'しょうぼうしょ', category: 'town', needsRoad: true },
