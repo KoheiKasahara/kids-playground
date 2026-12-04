@@ -393,6 +393,19 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
     </g>,
     windows: [[40, 46, 20, 10]],
   },
+  kindergarten: {
+    body: <g>{shadow}
+      {([[14, '#ff6b6b'], [10, '#ffd43b'], [6, '#4dabf7']] as const).map(([r, color]) => <path key={r} d={`M${42 - r} 40 A${r} ${r} 0 0 1 ${42 + r} 40`} stroke={color} strokeWidth="4" fill="none" />)}
+      <rect x="12" y="44" width="60" height="42" fill="#fff3bf" {...LINE} />
+      <rect x="8" y="38" width="68" height="8" rx="4" fill="#ff922b" {...LINE} />
+      <path d="M35 86 L35 71 A7 7 0 0 1 49 71 L49 86 Z" fill="#74c0fc" {...LINE} />
+      {[75, 79].map((x) => <path key={x} d={`M${x} 58 L${x} 86`} stroke="#46404f" strokeWidth="1.8" />)}
+      {[64, 71, 78].map((y) => <path key={y} d={`M75 ${y} L79 ${y}`} stroke="#46404f" strokeWidth="1.6" />)}
+      <rect x="73" y="54" width="10" height="4" fill="#fcc419" {...LINE} strokeWidth={1.6} />
+      <path d="M83 54 L96 82 L92 85 L80 58 Z" fill="#ff6b6b" {...LINE} strokeWidth={1.8} />
+    </g>,
+    windows: [[18, 52, 12, 10], [54, 52, 12, 10]],
+  },
   'post-office': {
     body: <g>{shadow}
       <rect x="14" y="38" width="62" height="48" fill="#fff5f0" {...LINE} />
