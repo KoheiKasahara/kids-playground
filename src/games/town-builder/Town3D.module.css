@@ -278,7 +278,7 @@
 }
 
 @media (max-width: 360px) {
-  .header { gap: 4px; }
+  .header { gap: 3px; }
   .header > [data-game-back-button] { min-width: 88px; width: 88px; padding-inline: 6px; }
   .header > [data-game-back-layout-slot] { flex-basis: 88px; min-width: 88px; width: 88px; }
   .title { font-size: 15px; }
