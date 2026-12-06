@@ -18,6 +18,7 @@ function openGame() {
 }
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+const waitForPlay = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 describe('バトエンの画面', () => {
   beforeEach(() => {
@@ -60,11 +61,13 @@ describe('バトエンの画面', () => {
     expect(screen.getByRole('heading', { name: 'ホーム' })).toBeVisible()
   })
 
-  it('ミュート中もスキップで確定した技を表示し、単体の対象を選んでCPUの手番へ進む', async () => {
+  it('ミュートで単体技を選び、オートでもCPUの手番を表示してから振る', async () => {
     openGame()
+    expect(screen.getByRole('button', { name: 'オート' })).toHaveAttribute('aria-pressed', 'true')
     click('おと')
     expect(screen.getByRole('button', { name: 'おと' })).toHaveAttribute('aria-pressed', 'false')
     click('4人たいせん')
+    expect(screen.getByText('きみの ばん')).toBeVisible()
     vi.mocked(Math.random).mockReturnValueOnce(.24)
     click('えんぴつを ふる')
     expect(screen.getByRole('dialog')).toBeVisible()
@@ -77,15 +80,54 @@ describe('バトエンの画面', () => {
     fireEvent.click(target)
     expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toBeDisabled()
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(700) })
-    await act(async () => { await vi.advanceTimersByTimeAsync(450) })
+    await waitForPlay(700)
+    const turn = screen.getByText('CPU 1の ばん').closest('[role="status"]')!
+    expect(within(turn).getByText('燈騎士')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'オートで すすむ' })).toBeDisabled()
+    await waitForPlay(1000)
+    expect(screen.getByText('CPU 1の ばん')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitForPlay(400)
     const cpuRoll = screen.getByRole('dialog')
     expect(within(cpuRoll).getByText('燈騎士')).toBeVisible()
+    expect(within(cpuRoll).getByText('CPU 1の ばん')).toBeVisible()
     click('スキップ')
     click('たいせんへ')
     click('もどる')
-    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    await waitForPlay(3000)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'きみの キャラ' })).toBeVisible()
+  })
+
+  it('タップを選ぶとCPUごとに操作を待ち、対戦中の切り替えで自動の待ち時間も切り替わる', async () => {
+    openGame()
+    click('タップ')
+    vi.mocked(Math.random).mockReturnValue(0)
+    click('4人たいせん')
+    vi.mocked(Math.random).mockReturnValue(.999)
+
+    expect(screen.getByRole('button', { name: 'タップ' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('CPU 1の ばん')).toBeVisible()
+    await waitForPlay(3500)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    click('つぎへ')
+    expect(within(screen.getByRole('dialog')).getByText('CPU 1の ばん')).toBeVisible()
+    click('スキップ')
+    click('たいせんへ')
+    await waitForPlay(700)
+    expect(screen.getByText('CPU 2の ばん')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'つぎへ' })).toBeEnabled()
+
+    click('オート')
+    await waitForPlay(1000)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    click('タップ')
+    await waitForPlay(3500)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('CPU 2の ばん')).toBeVisible()
+
+    click('オート')
+    await waitForPlay(1400)
+    expect(within(screen.getByRole('dialog')).getByText('CPU 2の ばん')).toBeVisible()
   })
 })
