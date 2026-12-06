@@ -6,7 +6,7 @@ import { COLS, ROWS, type Ground, type Town } from '../town'
 import type { VehicleKind } from '../vehicles'
 import { buildTownModel, type TownModel } from './townModel'
 import { buildingCenter, farDistance, fitDistance, tileAt, tileCenter } from './townLayout'
-import { advanceTracks, startTracks, trackPose, type Track } from './vehicleTracks'
+import { advanceTracks, startTracks, trackPoseInto, type Track, type TrackPose } from './vehicleTracks'
 import { RIDE_HEIGHT, vehicleModel } from './vehicleModels'
 
 // できた まちを 3D で ながめる がめん。three.js の OrbitControls で 1ぽんゆびで まわし、2ほんゆびで ずらす・ちかづく。
@@ -51,6 +51,11 @@ const SUN_OFFSET = new THREE.Vector3(7, 14, 9)
 const STEP_SECONDS = 1
 const INTRO_SECONDS = 1.8
 const NIGHT_SECONDS = 0.7
+/** うごく ものの かげを かきなおす かんかく（びょう）。まいフレーム えがかず 20fps に おさえて してんいどうを なめらかに する。 */
+const SHADOW_INTERVAL = 1 / 20
+const SHADOW_MAP_SIZE = 1024
+const HOME_PHI = 0.98
+const HOME_THETA = 0.42
 const TAP_PX = 8
 const SKY = { day: new THREE.Color('#bfe6ff'), night: new THREE.Color('#141c3a') }
 const HEMI = { day: new THREE.Color('#ffffff'), night: new THREE.Color('#8ea2ff'), groundDay: new THREE.Color('#9ccf73'), groundNight: new THREE.Color('#1d2540') }
@@ -79,7 +84,7 @@ export function pixelRatioFor(width: number, height: number, deviceRatio = windo
 }
 const ease = (t: number) => 1 - Math.pow(1 - t, 3)
 
-function skyDecor(): { group: THREE.Group; stars: THREE.PointsMaterial; moon: THREE.MeshBasicMaterial; cloud: THREE.MeshStandardMaterial; dispose: () => void } {
+function skyDecor(): { group: THREE.Group; stars: THREE.PointsMaterial; moon: THREE.MeshBasicMaterial; cloud: THREE.MeshLambertMaterial; dispose: () => void } {
   const group = new THREE.Group()
   group.name = 'town-sky'
   const positions: number[] = []
@@ -107,8 +112,8 @@ function skyDecor(): { group: THREE.Group; stars: THREE.PointsMaterial; moon: TH
   moonMesh.position.set(-SKY_RADIUS * 0.375, SKY_RADIUS * 0.425, -SKY_RADIUS * 0.575)
   group.add(moonMesh)
 
-  const puffGeometry = new THREE.IcosahedronGeometry(1, 1)
-  const cloud = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 })
+  const puffGeometry = new THREE.IcosahedronGeometry(1, 0)
+  const cloud = new THREE.MeshLambertMaterial({ color: '#ffffff' })
   // くもは ちずより したに うかべる（そらに うかぶ しまの まち）。うえに おくと まちを かくして しまう。
   // ちずの まわりに ならべる くも（4つずつの たま）を まとめて 1かいで えがく。ひろい ちずほど おおく ならべる。
   const edge = Math.max(COLS, ROWS) / 2
@@ -148,7 +153,7 @@ function skyDecor(): { group: THREE.Group; stars: THREE.PointsMaterial; moon: TH
 export function createTownScene(host: HTMLDivElement, town: Town, night: boolean, callbacks: TownSceneCallbacks, focus?: number): TownSceneHandle {
   let renderer: THREE.WebGLRenderer
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true })
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
   } catch {
     callbacks.error()
     return NOOP
@@ -156,6 +161,8 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
   renderer.domElement.setAttribute('aria-hidden', 'true')
   renderer.domElement.style.touchAction = 'none'
   renderer.domElement.style.display = 'block'
@@ -169,12 +176,13 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   const sun = new THREE.DirectionalLight(SUN.day, 2.4)
   sun.position.copy(SUN_OFFSET)
   sun.castShadow = true
-  // スマホの せまい がめんでは かげの こまかさを おとして かるく する。
-  const shadowSize = host.clientWidth > 0 && host.clientWidth < PHONE_WIDTH ? 1024 : 2048
-  sun.shadow.mapSize.set(shadowSize, shadowSize)
+  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE)
   sun.shadow.bias = -0.0004
   sun.shadow.normalBias = 0.02
   let shadowSpan = 0
+  let shadowTargetX = Number.NaN
+  let shadowTargetZ = Number.NaN
+  let lastShadowAt = -SHADOW_INTERVAL
   scene.add(hemi, sun, sun.target)
 
   const model: TownModel = buildTownModel(town)
@@ -234,10 +242,20 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   let mode: Mode = { kind: 'sky' }
   const skyView = { position: new THREE.Vector3(), target: new THREE.Vector3() }
   const look = new THREE.Vector3()
+  const scratchSpherical = new THREE.Spherical()
+  const rideForward = new THREE.Vector3()
+  const rideEye = new THREE.Vector3()
+  const rideAhead = new THREE.Vector3()
+  const poseScratch: TrackPose = { x: 0, z: 0, heading: 0 }
+  const pickNdc = new THREE.Vector2()
+  const pickPoint = new THREE.Vector3()
+  const lampOff = model.kit.resolve('#5a1d1d')
+  const lampOn = model.crossings.length ? model.kit.resolve(model.kit.glow('red')) : lampOff
+  const hasMovingShadow = tracks.length > 0 || model.ticks.length > 0
 
   /** はじめの みかた（みなみ がわ から ななめに みおろす）。 */
   function homeSpherical(distance: number) {
-    return new THREE.Spherical(distance, 0.98, 0.42)
+    return scratchSpherical.set(distance, HOME_PHI, HOME_THETA)
   }
 
   function placeOnSphere(spherical: THREE.Spherical) {
@@ -263,25 +281,43 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     const target = controls.target
     const limitX = COLS / 2
     const limitZ = ROWS / 2
-    const clamped = new THREE.Vector3(clamp(target.x, -limitX, limitX), clamp(target.y, 0, 1.5), clamp(target.z, -limitZ, limitZ))
-    const shift = clamped.sub(target)
-    if (shift.lengthSq() === 0) return
-    target.add(shift)
-    camera.position.add(shift)
+    const dx = clamp(target.x, -limitX, limitX) - target.x
+    const dy = clamp(target.y, 0, 1.5) - target.y
+    const dz = clamp(target.z, -limitZ, limitZ) - target.z
+    if (dx === 0 && dy === 0 && dz === 0) return
+    target.x += dx
+    target.y += dy
+    target.z += dz
+    camera.position.x += dx
+    camera.position.y += dy
+    camera.position.z += dz
   }
 
   /** ひろい ちずでも かげが くっきり するよう、みて いる あたり だけに かげを おとす。 */
-  function updateShadow() {
+  function updateShadow(force = false) {
     const center = mode.kind === 'sky' ? controls.target : look
     const span = clamp(camera.position.distanceTo(center) * 0.55, 9, 30)
+    let dirty = force
     if (Math.abs(span - shadowSpan) > shadowSpan * 0.15) {
       shadowSpan = span
       Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 60 })
       sun.shadow.camera.updateProjectionMatrix()
+      dirty = true
     }
     // かげが ちらつかない よう、マスの はんぶんの きざみで うごかす。
-    sun.target.position.set(Math.round(center.x * 2) / 2, 0, Math.round(center.z * 2) / 2)
-    sun.position.copy(sun.target.position).add(SUN_OFFSET)
+    const tx = Math.round(center.x * 2) / 2
+    const tz = Math.round(center.z * 2) / 2
+    if (tx !== shadowTargetX || tz !== shadowTargetZ) {
+      shadowTargetX = tx
+      shadowTargetZ = tz
+      sun.target.position.set(tx, 0, tz)
+      sun.position.copy(sun.target.position).add(SUN_OFFSET)
+      dirty = true
+    }
+    if (dirty || (hasMovingShadow && seconds - lastShadowAt >= SHADOW_INTERVAL)) {
+      renderer.shadowMap.needsUpdate = true
+      lastShadowAt = seconds
+    }
   }
 
   function trackOf(id: number): Track | undefined {
@@ -292,20 +328,30 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     for (const track of tracks) {
       const group = vehicles.get(track.lead.id)
       if (!group) continue
-      const pose = trackPose(track, progress)
-      group.position.set(pose.x, RIDE_HEIGHT[track.lead.kind], pose.z)
-      group.rotation.y = pose.heading
+      trackPoseInto(track, progress, poseScratch)
+      group.position.set(poseScratch.x, RIDE_HEIGHT[track.lead.kind], poseScratch.z)
+      group.rotation.y = poseScratch.heading
     }
   }
 
   function updateCrossings() {
-    const trains = tracks.filter((track) => track.lead.kind === 'train').map((track) => vehicles.get(track.lead.id)!.position)
+    if (!model.crossings.length) return
     const blink = Math.floor(seconds * 2.5) % 2
     for (const crossing of model.crossings) {
-      const near = trains.some((position) => Math.hypot(position.x - crossing.center.x, position.z - crossing.center.z) < 1.4)
-      crossing.lamps.forEach((lamp, index) => {
-        lamp.material = model.kit.resolve(near && index % 2 === blink ? model.kit.glow('red') : '#5a1d1d')
-      })
+      let near = false
+      for (const track of tracks) {
+        if (track.lead.kind !== 'train') continue
+        const position = vehicles.get(track.lead.id)?.position
+        if (position && Math.hypot(position.x - crossing.center.x, position.z - crossing.center.z) < 1.4) {
+          near = true
+          break
+        }
+      }
+      for (let index = 0; index < crossing.lamps.length; index += 1) {
+        const lamp = crossing.lamps[index]
+        const next = near && index % 2 === blink ? lampOn : lampOff
+        if (lamp.material !== next) lamp.material = next
+      }
     }
   }
 
@@ -331,12 +377,12 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
         return
       }
       const setting = RIDE_CAMERA[track.lead.kind]
-      const forward = new THREE.Vector3(-Math.sin(group.rotation.y), 0, -Math.cos(group.rotation.y))
-      const eye = group.position.clone().addScaledVector(forward, -setting.back).setY(group.position.y + setting.up)
-      const ahead = group.position.clone().addScaledVector(forward, setting.ahead).setY(group.position.y + setting.look)
+      rideForward.set(-Math.sin(group.rotation.y), 0, -Math.cos(group.rotation.y))
+      rideEye.copy(group.position).addScaledVector(rideForward, -setting.back).setY(group.position.y + setting.up)
+      rideAhead.copy(group.position).addScaledVector(rideForward, setting.ahead).setY(group.position.y + setting.look)
       const k = 1 - Math.exp(-dt * 5)
-      camera.position.lerp(eye, k)
-      look.lerp(ahead, k)
+      camera.position.lerp(rideEye, k)
+      look.lerp(rideAhead, k)
       camera.lookAt(look)
       return
     }
@@ -357,8 +403,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     if (intro) {
       const t = clamp((seconds - intro.start) / INTRO_SECONDS, 0, 1)
       const e = ease(t)
-      const home = homeSpherical(fit)
-      placeOnSphere(new THREE.Spherical(fit * (1.7 - 0.7 * e), 0.35 + (home.phi - 0.35) * e, home.theta + 1.4 * (1 - e)))
+      placeOnSphere(scratchSpherical.set(fit * (1.7 - 0.7 * e), 0.35 + (HOME_PHI - 0.35) * e, HOME_THETA + 1.4 * (1 - e)))
       if (t >= 1) {
         intro = null
         controls.autoRotate = tourWanted
@@ -480,10 +525,10 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
 
   function pick(clientX: number, clientY: number) {
     const rect = renderer.domElement.getBoundingClientRect()
-    const ndc = new THREE.Vector2(((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1)
+    pickNdc.set(((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1, -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1)
     scene.updateMatrixWorld(true)
     camera.updateMatrixWorld()
-    raycaster.setFromCamera(ndc, camera)
+    raycaster.setFromCamera(pickNdc, camera)
     // ひるの あかりの わ など、みえない ものには あたらない。
     const hit = raycaster.intersectObjects([vehicleRoot, model.root], true).find(({ object }) => {
       const material = (object as THREE.Mesh).material
@@ -496,8 +541,8 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
       callbacks.pick({ kind: 'vehicle', vehicle: object.userData.vehicle as VehicleKind })
       return
     }
-    const point = hit.point.clone().addScaledVector(raycaster.ray.direction, 0.01)
-    const index = tileAt(point.x, point.z)
+    pickPoint.copy(hit.point).addScaledVector(raycaster.ray.direction, 0.01)
+    const index = tileAt(pickPoint.x, pickPoint.z)
     if (index === null) return
     const tile = town[index]
     const center = buildingCenter(town, index)
@@ -544,11 +589,12 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   observer?.observe(host)
   resize()
   applyNight(nightness)
-  placeOnSphere(intro ? new THREE.Spherical(fit * 1.7, 0.35, homeSpherical(fit).theta + 1.4) : homeSpherical(fit))
+  placeOnSphere(intro ? scratchSpherical.set(fit * 1.7, 0.35, HOME_THETA + 1.4) : homeSpherical(fit))
   controls.autoRotate = !intro && tourWanted
   controls.update()
   updateVehicles()
-  updateShadow()
+  updateShadow(true)
+  if (typeof renderer.compile === 'function') renderer.compile(scene, camera)
   const stopObserving = observeGameActivity((active) => {
     if (active) start()
     else stop()

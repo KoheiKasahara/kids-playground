@@ -49,9 +49,9 @@ it('builds every kind of part on the board, with bridges, crossings and moving p
   for (const id of BUILDINGS) expect(town.some((tile) => tile.part === id), id).toBe(true)
   const model = buildTownModel(town)
   const statics = model.root.getObjectByName('town-static')!
-  // うごかない ものは いろが ちがっても まとめるので、えがく かいすうは ざいりょうの しゅるい ぶん だけ。
+  // うごかない ものは いろが ちがっても 3×3 の くぎり・ざいりょうごとに まとめるので、えがく かいすうは すくない。
   expect(statics.children.length).toBeGreaterThan(3)
-  expect(statics.children.length).toBeLessThan(20)
+  expect(statics.children.length).toBeLessThan(40)
   for (const mesh of statics.children as THREE.Mesh[]) {
     expect(mesh.geometry.getAttribute('position').count).toBeGreaterThan(0)
     expect(mesh.geometry.getAttribute('normal')).toBeDefined()
@@ -88,8 +88,8 @@ it('builds every kind of part on the board, with bridges, crossings and moving p
 it('lights windows and street lamps at night, but not in houses without a road', () => {
   const model = buildTownModel(everythingTown())
   const materials = new Set(meshes(model.root).map((mesh) => mesh.material as THREE.Material))
-  const lit = model.kit.glow('window') as THREE.MeshStandardMaterial
-  const dark = model.kit.glow('windowOff') as THREE.MeshStandardMaterial
+  const lit = model.kit.glow('window') as THREE.MeshLambertMaterial
+  const dark = model.kit.glow('windowOff') as THREE.MeshLambertMaterial
   expect(materials.has(lit)).toBe(true)
   expect(materials.has(dark)).toBe(true)
   expect(materials.has(model.pool)).toBe(true)
@@ -167,9 +167,26 @@ it('keeps the water surface, riverbanks and outside edges pickable with the grou
   model.dispose()
 })
 
+it('splits large static paint meshes into spatial chunks so off-screen areas can be frustum-culled', () => {
+  const model = buildTownModel(createMapTown('city'))
+  const statics = model.root.getObjectByName('town-static')!
+  const paintMeshes = (statics.children as THREE.Mesh[]).filter(
+    (mesh) => (mesh.material as THREE.MeshLambertMaterial).vertexColors && mesh.castShadow,
+  )
+  // 48×48 を 3×3 の くぎりに わけるので、くぎりごとの ばうんじんぐきゅうは ちず ぜんたい（はんけい ~34）より ちいさい。
+  expect(paintMeshes.length).toBeGreaterThan(1)
+  expect(paintMeshes.length).toBeLessThanOrEqual(9)
+  for (const mesh of paintMeshes) {
+    expect(mesh.frustumCulled).toBe(true)
+    expect(mesh.geometry.boundingSphere).not.toBeNull()
+    expect(mesh.geometry.boundingSphere!.radius).toBeLessThan(20)
+  }
+  model.dispose()
+})
+
 it.each(MAPS.map((map) => [map.id]))('keeps the %s map light to draw: few meshes for the whole town', (id) => {
   const model = buildTownModel(createMapTown(id))
-  // まち ぜんぶ（うごく もの・ふみきりの ランプ を ふくむ）でも Mesh は すくない。
-  expect(meshCount(model.root)).toBeLessThan(60)
+  // まち ぜんぶ（3×3 くぎり・うごく もの・ふみきりの ランプ を ふくむ）でも Mesh は すくない。
+  expect(meshCount(model.root)).toBeLessThan(80)
   model.dispose()
 })
