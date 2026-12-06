@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
-  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, useCraftScene, type CraftSceneOptions,
+  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, useCraftScene, walkFov, type CraftSceneOptions,
 } from './useCraftScene'
 import { ANIMAL_SPAWNS, herdFrom } from './animals'
 import { FACED } from './textures'
@@ -447,3 +447,19 @@ it('flies a dragon above the ground with its wings out, and breathes fire when i
   expect(sparks.count).toBe(0)
   view.unmount()
 })
+
+it('widens walking FOV on narrow portrait viewports while clamping distortion', () => {
+  expect(walkFov(1.5)).toBe(74)
+  expect(walkFov(1)).toBe(74)
+  expect(walkFov(0.8)).toBeGreaterThan(80)
+  expect(walkFov(0.8)).toBeLessThan(90)
+  expect(walkFov(0.5)).toBe(90)
+})
+
+it('adds a secondary heading candidate only when looking diagonally', () => {
+  expect(headingCandidatesFromYaw(0)).toEqual([{ x: 0, z: -1 }])
+  expect(headingCandidatesFromYaw(0.1)).toEqual([{ x: 0, z: -1 }])
+  expect(headingCandidatesFromYaw(-Math.PI / 4)).toEqual([{ x: 0, z: -1 }, { x: 1, z: 0 }])
+  expect(headingCandidatesFromYaw(-Math.PI / 3)).toEqual([{ x: 1, z: 0 }, { x: 0, z: -1 }])
+})
+

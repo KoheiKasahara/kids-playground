@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  arriveAt, blockAt, brushCells, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key,
-  materialCode, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, wheatAt,
+  arriveAt, BLOCK_CATEGORIES, blockAt, brushCells, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key,
+  materialCode, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, pushQuickMaterial, QUICK_PALETTE_SIZE, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, wheatAt,
   ladderStep, ladderForFace, LADDER_WALLS, settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, topBlock, TREASURES, walk, World, type Block, type Material, type Position,
 } from './world'
 
@@ -109,6 +109,21 @@ describe('minecraft-like features', () => {
     expect(PALETTE.at(-1)?.id).toBe('ladder')
     expect((PALETTE.length - 1) % 6).toBe(0)
   })
+  it('assigns every palette block to exactly one category and keeps quick palette bounded', () => {
+    const categorized = BLOCK_CATEGORIES.flatMap(category => category.items)
+    const paletteIds = PALETTE.map(item => item.id)
+    expect(new Set(categorized).size).toBe(categorized.length)
+    expect([...categorized].sort()).toEqual([...paletteIds].sort())
+    expect(DEFAULT_QUICK_MATERIALS[0]).toBe('workbench')
+    expect(DEFAULT_QUICK_MATERIALS.length).toBeLessThanOrEqual(QUICK_PALETTE_SIZE)
+    expect(DEFAULT_QUICK_MATERIALS.every(id => paletteIds.includes(id))).toBe(true)
+    // すでにある ブロックは ならびを かえず、あたらしい ブロックは クラフトだいの つぎへ いれる
+    expect(pushQuickMaterial(DEFAULT_QUICK_MATERIALS, 'brick')).toBe(DEFAULT_QUICK_MATERIALS)
+    const updated = pushQuickMaterial(DEFAULT_QUICK_MATERIALS, 'honey')
+    expect(updated[0]).toBe('workbench')
+    expect(updated[1]).toBe('honey')
+    expect(updated).toHaveLength(QUICK_PALETTE_SIZE)
+  })
 })
 
 describe('flowing water', () => {
@@ -187,7 +202,7 @@ describe('saplings, treasure and walking', () => {
     world = editWorld(world, first, 'wood', 'remove')
     expect(foundTreasures(world)).toEqual([first])
   })
-  it('walks one cell at a time, climbs one step, drops down and never leaves the world', () => {
+  it('walks one cell at a time, climbs up to two steps, drops down and never leaves the world', () => {
     let world = createWorld()
     const start = startWalker(world, 8, 8)
     expect(start).toEqual({ x: 8, y: 3, z: 8 })
@@ -195,7 +210,10 @@ describe('saplings, treasure and walking', () => {
     const up = walk(world, start, { x: 1, z: 0 })
     expect(up).toEqual({ x: 9, y: 4, z: 8 })
     expect(walk(world, up, { x: 0, z: 1 })).toEqual({ x: 9, y: 3, z: 9 })
+    // 2だんまでは じどうで のぼれ、3だんは のぼれない
     world = editWorld(world, { x: 9, y: 4, z: 8 }, 'stone', 'place')
+    expect(walk(world, start, { x: 1, z: 0 })).toEqual({ x: 9, y: 5, z: 8 })
+    world = editWorld(world, { x: 9, y: 5, z: 8 }, 'stone', 'place')
     expect(walk(world, start, { x: 1, z: 0 })).toBe(start)
     const edge = startWalker(world, 0, 8)
     expect(walk(world, edge, { x: -1, z: 0 })).toBe(edge)

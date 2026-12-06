@@ -82,10 +82,12 @@ test('だいぼうけんの新規ワールドをタッチで編集し、地図�
   const canvas = scene.locator('canvas')
   await expect(canvas).toBeVisible()
   const button = (name: string | RegExp) => page.getByRole('button', { name })
-  const honey = button('はちみつ')
-  await honey.scrollIntoViewIfNeeded()
-  await honey.tap()
-  await expect(honey).toHaveAttribute('aria-pressed', 'true')
+  await button('ブロック').tap()
+  const picker = page.getByRole('dialog', { name: 'ブロックを えらぶ' })
+  await picker.getByRole('tab', { name: 'たべもの' }).tap()
+  await picker.getByRole('button', { name: 'はちみつ' }).tap()
+  await expect(picker).toHaveCount(0)
+  await expect(button('はちみつ')).toHaveAttribute('aria-pressed', 'true')
   await canvas.tap()
   await expect(button(/もどす/)).toBeEnabled()
   await button('ちず').tap()
@@ -120,16 +122,22 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
 
       // おもな そうさが ぜんぶ がめんの なかに あり、ページは スクロールしない
       const name = (text: string | RegExp) => page.getByRole('button', { name: text })
-      const controls = [name('タイトルへ もどる'), name('よる'), name('おと'), name('ちず'), name('あるく'), name(/おく/), name(/こわす/), name(/ぬる/), name(/ひろく/), name(/もどす/), name(/ほぞん/), name(/はじめの せかい/), page.getByRole('button', { name: 'くさ', exact: true })]
+      const controls = [name('タイトルへ もどる'), name('よる'), name('おと'), name('ちず'), name('あるく'), name(/おく/), name(/こわす/), name(/ぬる/), name(/ひろく/), name(/もどす/), name(/ほぞん/), name(/はじめの せかい/), page.getByRole('button', { name: 'ブロック', exact: true }), page.getByRole('button', { name: 'くさ', exact: true })]
       for (const control of controls) await expect(control).toBeInViewport({ ratio: 1 })
       await expect(canvas).toBeInViewport({ ratio: 1 })
       const box = (await canvas.boundingBox())!
       expect(box.width).toBeGreaterThanOrEqual(200)
       expect(box.height).toBeGreaterThanOrEqual(200)
       expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight])).toEqual([viewport.width, viewport.height])
-      // ざいりょうは スクロールして ぜんぶ えらべる
-      await name('はちみつ').scrollIntoViewIfNeeded()
-      await name('はちみつ').tap()
+      // ブロックいちらん パネルで カテゴリから ブロックを えらべ、とじる ボタンも がめんに おさまる
+      await page.getByRole('button', { name: 'ブロック', exact: true }).tap()
+      const picker = page.getByRole('dialog', { name: 'ブロックを えらぶ' })
+      await expect(picker.getByRole('button', { name: 'とじる' })).toBeInViewport({ ratio: 1 })
+      const foodTab = picker.getByRole('tab', { name: 'たべもの' })
+      await foodTab.scrollIntoViewIfNeeded()
+      await foodTab.tap()
+      await picker.getByRole('button', { name: 'はちみつ' }).tap()
+      await expect(picker).toHaveCount(0)
       await expect(name('はちみつ')).toHaveAttribute('aria-pressed', 'true')
       await expect(canvas).toBeInViewport({ ratio: 1 })
 
