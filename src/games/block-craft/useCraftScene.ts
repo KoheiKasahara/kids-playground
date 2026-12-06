@@ -14,6 +14,8 @@ export type Heading = { x: number; z: number }
 export type SceneApi = {
   /** あるく ときに むいている ほうこう（まえ・うしろ・ひだり・みぎの どれか）。 */
   heading: () => Heading
+  /** ななめを むいている ときは、つぎに ちかい むきも あわせて かえす。 */
+  headings: () => readonly Heading[]
   turn: (side: 'left' | 'right') => void
   /** がめんの まんなかの ブロックを おく・こわす（pick）か えらぶ（hold）。 */
   actAtCenter: (kind: 'pick' | 'hold') => void
@@ -103,11 +105,31 @@ export function clampTarget(target: THREE.Vector3, camera: THREE.Vector3, { size
   return true
 }
 
+/** あるく モードの しかく。たてがめん でも さゆうが せまく ならないよう たてのかくどを ひろげる。 */
+const WALK_BASE_FOV = 74
+const WALK_MIN_HORIZONTAL_FOV = 72
+const WALK_MAX_FOV = 90
+export function walkFov(aspect: number) {
+  const safeAspect = Math.max(0.25, aspect)
+  const minVertical = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(WALK_MIN_HORIZONTAL_FOV) / 2) / safeAspect) * 180 / Math.PI
+  return Math.min(WALK_MAX_FOV, Math.max(WALK_BASE_FOV, minVertical))
+}
+
 /** むいている かくどを、いちばん ちかい まえ・うしろ・ひだり・みぎ に そろえる。 */
 export function headingFromYaw(yaw: number): Heading {
   const x = -Math.sin(yaw)
   const z = -Math.cos(yaw)
   return Math.abs(x) > Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) || -1 }
+}
+
+/** ななめを むいている ときは、しょうめんの むきに くわえて 2ばんめの じくも かえす（かどでの ひっかかりを やわらげる）。 */
+export function headingCandidatesFromYaw(yaw: number): readonly Heading[] {
+  const x = -Math.sin(yaw)
+  const z = -Math.cos(yaw)
+  const primary: Heading = Math.abs(x) > Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) || -1 }
+  const secondary: Heading = primary.x !== 0 ? { x: 0, z: Math.sign(z) } : { x: Math.sign(x), z: 0 }
+  const minor = primary.x !== 0 ? Math.abs(z) : Math.abs(x)
+  return minor >= 0.34 && (secondary.x !== 0 || secondary.z !== 0) ? [primary, secondary] : [primary]
 }
 
 const ANIMAL_COLORS = {
@@ -518,7 +540,7 @@ export function useCraftScene(options: CraftSceneOptions) {
           yaw = yawTarget = Math.atan2(-look.x, -look.z)
           pitch = -0.1
           controls.enabled = false
-          camera.fov = 70
+          camera.fov = walkFov(camera.aspect)
           camera.position.set(next.x, eyeY(next), next.z)
         } else {
           // あるいて きた ばしょを、まえと おなじ むき・きょりで ながめる
@@ -675,6 +697,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       const width = container.clientWidth || 320
       const height = container.clientHeight || 360
       camera.aspect = width / height
+      if (walking) camera.fov = walkFov(camera.aspect)
       camera.updateProjectionMatrix()
       renderer.setSize(width, height)
       render()
@@ -809,6 +832,7 @@ export function useCraftScene(options: CraftSceneOptions) {
 
     api.current = {
       heading: () => headingFromYaw(yawTarget),
+      headings: () => headingCandidatesFromYaw(yawTarget),
       turn: side => {
         yawTarget += side === 'left' ? Math.PI / 2 : -Math.PI / 2
         if (!frame) { aimCamera(1); render() }

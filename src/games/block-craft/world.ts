@@ -142,6 +142,33 @@ export function inside({ size, height }: Dimensions, { x, y, z }: Position) {
 
 /** パレットに ならぶ ブロック（けいとは ひつじの けを とるまで、クラフトで つくる ものは つくるまで「？」）。クラフトだいを さいしょに おく。 */
 export const PALETTE = MATERIALS.filter(m => !('hidden' in m)).sort((a, b) => Number(b.id === 'workbench') - Number(a.id === 'workbench'))
+export type BlockCategoryId = 'nature' | 'plants' | 'build' | 'decor' | 'food' | 'gadgets'
+export type BlockCategory = {
+  readonly id: BlockCategoryId
+  readonly label: string
+  readonly emoji: string
+  readonly items: readonly Material[]
+}
+/** ブロックいちらんの カテゴリ（ぜんぶの PALETTE ブロックを 1つずつ ふくむ）。 */
+export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
+  { id: 'nature', label: 'しぜん', emoji: '🌱', items: ['grass', 'dirt', 'stone', 'sand', 'sandstone', 'snow', 'ice', 'water', 'lava', 'obsidian', 'cloud', 'sponge'] },
+  { id: 'plants', label: 'き・はな', emoji: '🌳', items: ['wood', 'leaf', 'sakura', 'bamboo', 'cactus', 'sapling', 'flower', 'tallgrass', 'seed', 'mushroom', 'mushcap', 'hay', 'coral', 'shell'] },
+  { id: 'build', label: 'たてもの', emoji: '🧱', items: ['plank', 'brick', 'stonebrick', 'glass', 'slab', 'stairs', 'ladder', 'fence', 'door', 'bookshelf', 'carpet'] },
+  { id: 'decor', label: 'かざり', emoji: '💡', items: ['lamp', 'torch', 'jack', 'candle', 'bed', 'gold', 'diamond', 'emerald', 'crystal', 'rainbow', 'wool_white', 'wool_pink', 'wool_yellow', 'wool_blue', 'snowman'] },
+  { id: 'food', label: 'たべもの', emoji: '🎂', items: ['pumpkin', 'melon', 'honey', 'cake', 'chocolate', 'cookie'] },
+  { id: 'gadgets', label: 'しかけ', emoji: '✨', items: ['workbench', 'note', 'musicbox', 'bell', 'bomb', 'fireworks', 'portal', 'gift', 'dragon_egg'] },
+]
+/** したの バーに ならべる ブロックの かず。 */
+export const QUICK_PALETTE_SIZE = 10
+/** はじめに したの バーへ ならべる よく つかう ブロック。 */
+export const DEFAULT_QUICK_MATERIALS: readonly Material[] = ['workbench', 'wood', 'grass', 'dirt', 'stone', 'brick', 'plank', 'glass', 'water', 'lamp']
+/** ブロックを えらんだ とき、したの バーに なければ クラフトだいの つぎへ いれる（すでにあれば ならびを かえない）。 */
+export function pushQuickMaterial(current: readonly Material[], picked: Material): readonly Material[] {
+  if (current.includes(picked)) return current
+  const head = current[0] === 'workbench' ? ['workbench' as const] : []
+  const rest = current.filter(id => id !== 'workbench' && id !== picked)
+  return [...head, picked, ...rest].slice(0, QUICK_PALETTE_SIZE)
+}
 /** ながおしで えらぶ ざいりょう（そだつ とちゅうの さくもつは たね、はたけは つち）。 */
 export const pickAs = (id: Material): Material => (materialDef(id).pickAs ?? id) as Material
 /** みている ほうへ のぼる かいだん（てまえが ひくく、おくが たかい）。 */
@@ -802,8 +829,13 @@ export function walk(world: World, from: Position, dir: { x: number; z: number }
     let to: Position | null = null
     if (bodyFree(world, next)) to = fall(world, next)
     else if (climb) {
-      const up = { ...next, y: at.y + 1 }
-      if (up.y < world.height && !solidAt(world, at.x, at.y + 2, at.z) && bodyFree(world, up)) to = up
+      // だんさは 2だんまで じどうで のぼれる（さく・しまった ドアは のりこえない）
+      for (const rise of [1, 2] as const) {
+        if (isTall(world.codeAt(next.x, at.y + rise - 1, next.z))) break
+        if (solidAt(world, at.x, at.y + rise + 1, at.z)) break
+        const up = { ...next, y: at.y + rise }
+        if (up.y < world.height && bodyFree(world, up)) { to = up; break }
+      }
     }
     // ようがんの うえや、さく・ドアの うえには のらない
     return to && ground(to) !== lava && !isTall(ground(to)) ? to : null

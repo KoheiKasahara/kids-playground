@@ -8,11 +8,12 @@ import { feedAnimal, hatchDragon, shearSheep, type Animal, type Cell, type FeedR
 import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game } from './save'
 import {
-  arriveAt, blockAt, brushCells, eatFood, editWorld, explode, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, materialCode, materialDef, netMaterialChange, nextPortal,
-  openGift, PALETTE, pickAs, settleWalker, stackSlabs, stairsToward, startWalker, tendCrops, toggleDoor, topBlock, undoChanges, walk, wheatAt, woolMaterial,
+  arriveAt, blockAt, brushCells, DEFAULT_QUICK_MATERIALS, eatFood, editWorld, explode, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, materialCode, materialDef, netMaterialChange, nextPortal,
+  openGift, pickAs, pushQuickMaterial, settleWalker, stackSlabs, stairsToward, startWalker, tendCrops, toggleDoor, topBlock, undoChanges, walk, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
 import { useCraftScene, type SceneApi, type Sparkle } from './useCraftScene'
+import BlockPickerPanel from './BlockPickerPanel'
 import CraftMap from './CraftMap'
 import CraftPanel from './CraftPanel'
 import { CRAFTED, isCrafted, type CraftedMaterial } from './recipes'
@@ -82,6 +83,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [farm, setFarm] = useState<Farm>({ wheat: initial.wheat, herd: initial.herd })
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [material, setMaterial] = useState<Material>('wood')
+  const [quick, setQuick] = useState<readonly Material[]>(DEFAULT_QUICK_MATERIALS)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [mode, setMode] = useState<EditMode>('place')
   const [wide, setWide] = useState(false)
   const [cursor, setCursor] = useState<Position>({ x: Math.floor(world.size / 2), y: 0, z: Math.floor(world.size / 2) })
@@ -312,6 +315,11 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setWool(next)
     writeWool(next)
   }, [wool])
+  const selectMaterial = useCallback((next: Material) => {
+    setMaterial(next)
+    setQuick(current => pushQuickMaterial(current, next))
+    setMode(placeOrPaint)
+  }, [])
   /** ながおしした ブロックと おなじ ざいりょうを えらぶ（スポイト）。 */
   const hold = useCallback((position: Position) => {
     const block = blockAt(world, position)
@@ -320,18 +328,16 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     const color = materialDef(picked).wool
     if (color) unlockWool(color)
     if (isCrafted(picked)) unlockCrafted(picked)
-    setMaterial(picked)
-    setMode(placeOrPaint)
+    selectMaterial(picked)
     playCraftSound('select')
     vibrate('tap')
-  }, [world, unlockWool, unlockCrafted])
+  }, [world, unlockWool, unlockCrafted, selectMaterial])
   /** クラフトだいで つくった ブロックを えらぶ（はじめて なら パレットに ふえる。さいごの 1つは おいわい）。 */
   const craft = (made: CraftedMaterial) => {
     const fresh = !crafted.includes(made)
     const all = fresh && crafted.length + 1 === CRAFTED.length
     unlockCrafted(made)
-    setMaterial(made)
-    setMode(placeOrPaint)
+    selectMaterial(made)
     closeCrafting()
     const def = materialDef(made)
     setToast(all ? `🏆 ${def.emoji} ${def.label}で ぜんぶ つくれた！` : fresh ? `${def.emoji} ${def.label}が できた！` : `${def.emoji} ${def.label}を えらんだよ`)
@@ -393,8 +399,12 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const actAtCursor = () => pick(topBlock(world, cursor.x, cursor.z), { x: 0, y: 1, z: 0 })
   const step = (back: boolean) => {
     if (!walker) return
-    const heading = api.current?.heading() ?? { x: 0, z: -1 }
-    const next = walk(world, walker, back ? { x: -heading.x, z: -heading.z } : heading)
+    const candidates = api.current?.headings?.() ?? [api.current?.heading() ?? { x: 0, z: -1 }]
+    let next = walker
+    for (const heading of candidates) {
+      const attempt = walk(world, walker, back ? { x: -heading.x, z: -heading.z } : heading)
+      if (attempt !== walker) { next = attempt; break }
+    }
     if (next === walker) return
     setWalker(next)
     const ground = { ...next, y: next.y - 1 }
@@ -435,6 +445,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   }
   const forward = useHoldRepeat(() => step(false))
   const backward = useHoldRepeat(() => step(true))
+  const turnLeft = useHoldRepeat(() => turn('left'))
+  const turnRight = useHoldRepeat(() => turn('right'))
   const up = walker && ladderStep(world, walker, 1)
   const down = walker && ladderStep(world, walker, -1)
   const climb = (to: Position | null | undefined) => {
@@ -497,8 +509,17 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (act && event.shiftKey) hold(topBlock(world, cursor.x, cursor.z))
     else if (act) actAtCursor()
   }
+  const closePicker = () => {
+    setPickerOpen(false)
+    sceneElement.current?.focus()
+  }
+  const pickFromPanel = (picked: Material) => {
+    selectMaterial(picked)
+    closePicker()
+    playCraftSound('select')
+  }
   const here = walker ?? cursor
-  return <div className={styles.game}>
+  return <div className={`${styles.game} ${walker ? styles.walking : ''}`}>
     <header className={styles.header}>
       <GameBackButton onBack={onBack} ariaLabel="タイトルへ もどる" />
       <h1>ブロッククラフト</h1>
@@ -521,9 +542,9 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         </div>
         <button className={styles.walkToggle} onClick={toggleWalk} aria-pressed={!!walker} aria-label="あるく">🚶 あるく</button>
         {walker && <div className={styles.walkPad} role="group" aria-label="あるく そうさ">
-          <button className={styles.turnLeft} onClick={() => turn('left')} aria-label="ひだりを むく">↶</button>
+          <button className={styles.turnLeft} {...turnLeft} aria-label="ひだりを むく">↶</button>
           <button className={styles.forward} {...forward} aria-label="まえへ すすむ">⬆</button>
-          <button className={styles.turnRight} onClick={() => turn('right')} aria-label="みぎを むく">↷</button>
+          <button className={styles.turnRight} {...turnRight} aria-label="みぎを むく">↷</button>
           {(up || down) && <>
             <button className={styles.ascend} {...ascend} disabled={!up}>のぼる</button>
             <button className={styles.descend} {...descend} disabled={!down}>おりる</button>
@@ -549,17 +570,24 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           <button aria-pressed={wide} onClick={() => { setWide(value => !value); playCraftSound('select') }}>🔲 ひろく</button>
           <button disabled={!history.length} onClick={undo}>↩ もどす</button>
         </div>
-        <div className={styles.palette} role="group" aria-label="ブロックを えらぶ">
-          {PALETTE.map(item => {
-            // けいとは ひつじの けを とるまで、クラフトの ブロックは つくるまで つかえない
-            const sheep = 'wool' in item && !wool.includes(item.wool)
-            const locked = sheep || (isCrafted(item.id) && !crafted.includes(item.id))
-            return <button key={item.id} className={item.id === 'ladder' ? styles.ladder : undefined} disabled={locked} aria-pressed={material === item.id}
-              aria-label={sheep ? 'ひつじの けを とると つかえる' : locked ? 'クラフトだいで つくると つかえる' : undefined}
-              onClick={() => { setMaterial(item.id); setMode(placeOrPaint); playCraftSound('select') }}>
-              <span className={styles.swatch} style={{ background: locked ? '#e7e3d8' : item.color }} aria-hidden="true">{locked ? '❓' : item.emoji}</span>{locked ? '？' : item.label}
-            </button>
-          })}
+        <div className={styles.paletteRow}>
+          <button className={styles.pickerButton} aria-expanded={pickerOpen}
+            onClick={() => { setPickerOpen(true); playCraftSound('select') }}>
+            <span className={styles.swatch} style={{ background: '#ffe9a8' }} aria-hidden="true">📦</span>ブロック
+          </button>
+          <div className={styles.palette} role="group" aria-label="ブロックを えらぶ">
+            {quick.map(id => {
+              const item = materialDef(id)
+              // けいとは ひつじの けを とるまで、クラフトの ブロックは つくるまで つかえない
+              const sheep = item.wool !== undefined && !wool.includes(item.wool)
+              const locked = sheep || (isCrafted(id) && !crafted.includes(id))
+              return <button key={id} disabled={locked} aria-pressed={material === id}
+                aria-label={sheep ? 'ひつじの けを とると つかえる' : locked ? 'クラフトだいで つくると つかえる' : undefined}
+                onClick={() => { selectMaterial(id); playCraftSound('select') }}>
+                <span className={styles.swatch} style={{ background: locked ? '#e7e3d8' : item.color }} aria-hidden="true">{locked ? '❓' : item.emoji}</span>{locked ? '？' : item.label}
+              </button>
+            })}
+          </div>
         </div>
         <div className={styles.actions}>
           <button onClick={save}>💾 ほぞん</button>
@@ -567,6 +595,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         </div>
       </div>
     </GamePlaySurface>
+    {pickerOpen && <BlockPickerPanel selected={material} wool={wool} crafted={crafted} onPick={pickFromPanel}
+      onSelect={() => playCraftSound('select')} onClose={() => { closePicker(); playCraftSound('select') }} />}
     {crafting && <CraftPanel crafted={crafted} onCraft={craft} onSelect={() => playCraftSound('select')}
       onClose={() => { closeCrafting(); playCraftSound('select') }} />}
     {sleeping && <div className={styles.sleep} role="status">💤 ぐうぐう…</div>}
