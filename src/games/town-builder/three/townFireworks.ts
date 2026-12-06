@@ -9,6 +9,15 @@ const ASCENT = 0.55
 export function createTownFireworks(reducedMotion: boolean) {
   const root = new THREE.Group()
   root.name = 'town-fireworks'
+  const size = 16
+  const pixels = new Uint8Array(size * size * 4)
+  for (let i = 0; i < size * size; i += 1) {
+    const radius = Math.hypot((i % size + 0.5) * 2 / size - 1, (Math.floor(i / size) + 0.5) * 2 / size - 1)
+    pixels.set([255, 255, 255, 255 * THREE.MathUtils.clamp((1 - radius) * 2, 0, 1)], i * 4)
+  }
+  const glow = new THREE.DataTexture(pixels, size, size)
+  glow.magFilter = THREE.LinearFilter
+  glow.needsUpdate = true
   let start = -Infinity
   let distance = 8
   const bursts = COLORS.map((color) => {
@@ -16,7 +25,7 @@ export function createTownFireworks(reducedMotion: boolean) {
     positions.setUsage(THREE.DynamicDrawUsage)
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', positions)
-    const material = new THREE.PointsMaterial({ color, size: 4, sizeAttenuation: false, transparent: true, depthWrite: false })
+    const material = new THREE.PointsMaterial({ color, map: glow, size: 6, sizeAttenuation: false, transparent: true, depthWrite: false })
     const points = new THREE.Points(geometry, material)
     points.visible = false
     points.frustumCulled = false
@@ -82,6 +91,7 @@ export function createTownFireworks(reducedMotion: boolean) {
         points.geometry.dispose()
         points.material.dispose()
       }
+      glow.dispose()
       root.clear()
     },
   }
