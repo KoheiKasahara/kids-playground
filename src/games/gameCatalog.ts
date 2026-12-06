@@ -61,7 +61,7 @@ export function gameRoutePath(slug: string): string {
   return `${GAME_ROUTE_PREFIX}/${slug}`
 }
 
-// id/title/emoji は既存の src/pages/Home.tsx と同じ並び順・内容を維持する。
+// ホームの「ぜんぶの ゲーム」はこの配列順で表示する。新しいゲームは末尾に追加する。
 export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   {
     id: 'flag-quiz',
@@ -975,25 +975,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     },
   },
   {
-    id: 'batoen',
-    slug: 'batoen',
-    title: 'バトエン',
-    emoji: '✏️',
-    category: 'learning',
-    seo: {
-      headline: 'バトエン｜六角えんぴつを転がすドット絵の4人対戦',
-      description:
-        'ドット絵のキャラを1体えらび、CPU3人とバトルするミニゲーム。六角えんぴつを転がして、出た面のわざでこうげき、かいふく、へんしん。最後まで残ると勝ちです。',
-    },
-    intro: {
-      howToPlay: [
-        'キャラを 1体 えらび、きみの ばんに えんぴつを ふろう',
-        '「○のあいてに2」なら、○の あいて みんなに 2ダメージ',
-        'さいごまで のこると かち！',
-      ],
-    },
-  },
-  {
     id: 'pixel-kart',
     slug: 'pixel-kart',
     title: 'ドットカート',
@@ -1539,6 +1520,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
         'かえるを えらんで はっぱを タップしよう',
         'ほたるが きたら そこに いる かえるが うたうよ',
         'きょくを えらんで「えんそうする」を おしてみよう',
+      ],
+    },
+  },
+  {
+    id: 'batoen',
+    slug: 'batoen',
+    title: 'バトエン',
+    emoji: '✏️',
+    category: 'learning',
+    seo: {
+      headline: 'バトエン｜六角えんぴつを転がすドット絵の4人対戦',
+      description:
+        'ドット絵のキャラを1体えらび、CPU3人とバトルするミニゲーム。六角えんぴつを転がして、出た面のわざでこうげき、かいふく、へんしん。最後まで残ると勝ちです。',
+    },
+    intro: {
+      howToPlay: [
+        'キャラを 1体 えらび、きみの ばんに えんぴつを ふろう',
+        '「○のあいてに2」なら、○の あいて みんなに 2ダメージ',
+        'さいごまで のこると かち！',
       ],
     },
   },
