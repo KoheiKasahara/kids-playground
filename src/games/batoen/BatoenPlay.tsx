@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { primeAudio } from '../../audio/sound'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import GameBackButton from '../../components/GameBackButton'
@@ -14,6 +14,7 @@ import styles from './BatoenPlay.module.css'
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const CPU_TURN_NOTICE_MS = 1400
+type Speed = 'slow' | 'fast'
 type CpuMode = 'auto' | 'tap'
 
 const readMotion = () => window.matchMedia?.(MOTION_QUERY).matches ?? false
@@ -33,6 +34,18 @@ function CpuModePicker({ mode, onChange }: { mode: CpuMode; onChange: (mode: Cpu
       <div className={styles.cpuModeButtons}>
         <button type="button" aria-pressed={mode === 'auto'} onClick={() => onChange('auto')}>オート</button>
         <button type="button" aria-pressed={mode === 'tap'} onClick={() => onChange('tap')}>タップ</button>
+      </div>
+    </div>
+  )
+}
+
+function SpeedPicker({ speed, onChange }: { speed: Speed; onChange: (speed: Speed) => void }) {
+  return (
+    <div className={styles.cpuMode} role="group" aria-label="はやさ">
+      <span>はやさ</span>
+      <div className={styles.cpuModeButtons}>
+        <button type="button" aria-pressed={speed === 'slow'} onClick={() => onChange('slow')}>ゆっくり</button>
+        <button type="button" aria-pressed={speed === 'fast'} onClick={() => onChange('fast')}>はやい</button>
       </div>
     </div>
   )
@@ -99,6 +112,9 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
             onClick={() => onTarget(fighter.seat)}
           >
             <img src={CHARACTER_ART[fighter.character]} width="140" height="140" alt="" draggable={false} />
+            <span className={styles.turnBase} aria-hidden="true" />
+            {current && <span className={styles.turnTag}>いまの ばん</span>}
+            {effect?.move.kind === 'attack' && impact && <span className={styles.attackFlash} data-blocked={impact.delta === 0} aria-hidden="true" />}
             <FighterStatus fighter={fighter} />
             {impact && (impact.delta !== 0 || impact.blocked > 0) && (
               <span className={styles.damage} data-heal={impact.delta > 0} aria-hidden="true">
@@ -154,6 +170,8 @@ function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) 
 
 export default function BatoenPlay() {
   const [picked, setPicked] = useState<PickableCharacter>('whelp')
+  const [speed, setSpeed] = useState<Speed>('slow')
+  const timeScale = speed === 'slow' ? 2 : 1
   const [cpuMode, setCpuMode] = useState<CpuMode>('auto')
   const [battle, setBattle] = useState<Battle | null>(null)
   const [inspecting, setInspecting] = useState<CharacterId | null>(null)
@@ -172,13 +190,13 @@ export default function BatoenPlay() {
     if (!battle || !active || inspecting) return
     if (!autoRoll && battle.phase.kind !== 'effect') return
 
-    const delay = autoRoll ? CPU_TURN_NOTICE_MS : reducedMotion ? 220 : 690
+    const delay = (autoRoll ? CPU_TURN_NOTICE_MS : 690) * timeScale
     const timer = window.setTimeout(() => {
       const next = autoRoll ? startRoll(battle, Math.random()) : nextTurn(battle)
       setBattle(latest => latest === battle ? next : latest)
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [active, autoRoll, battle, inspecting, reducedMotion])
+  }, [active, autoRoll, battle, inspecting, timeScale])
 
   useEffect(() => {
     if (phase?.kind === 'rolling' && !reducedMotion) playBatoenSound('roll')
@@ -243,6 +261,7 @@ export default function BatoenPlay() {
         ) : (
           <>
             <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
+            <SpeedPicker speed={speed} onChange={setSpeed} />
             <button type="button" ref={rollButton} className={styles.primary}
               onClick={roll} disabled={!canRoll} aria-describedby="batoen-turn">
               {playerTurn ? 'えんぴつを ふる' : cpuMode === 'tap' ? 'つぎへ' : 'オートで すすむ'}
@@ -257,7 +276,7 @@ export default function BatoenPlay() {
   )
 
   return (
-    <main ref={game} className={styles.game} data-battle={battle !== null}>
+    <main ref={game} className={styles.game} data-battle={battle !== null} style={{ '--effect-time': `${timeScale}s` } as CSSProperties}>
       <header className={styles.header}>
         <GameBackButton to="/" onBack={battle ? showSelection : undefined} />
         <h1>バトエン</h1>
@@ -285,6 +304,7 @@ export default function BatoenPlay() {
           </div>
           <div className={styles.selectionActions}>
             <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
+            <SpeedPicker speed={speed} onChange={setSpeed} />
             <button type="button" className={styles.secondary} onClick={() => setInspecting(picked)}>6つのわざ</button>
             <button type="button" className={styles.primary} onClick={begin}>4人たいせん</button>
           </div>
@@ -295,7 +315,7 @@ export default function BatoenPlay() {
         <PencilRollDialog
           character={CHARACTERS[battle.fighters[battle.turn].character]} faceIndex={phase.roll.faceIndex}
           turnLabel={turnLabel(battle.turn)} human={playerTurn}
-          active={active} reducedMotion={reducedMotion} onFinish={finishRoll}
+          active={active} timeScale={timeScale} reducedMotion={reducedMotion} onFinish={finishRoll}
         />
       )}
     </main>

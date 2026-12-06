@@ -41,7 +41,9 @@ function shuffle<T>(values: readonly T[], random: () => number): T[] {
 
 export function createBattle(player: PickableCharacter, random = Math.random): Battle {
   const choices = [player, ...shuffle(PICKABLE_CHARACTERS.filter(id => id !== player), random).slice(0, 3)]
-  const order = shuffle(SEATS, random)
+  // Seats run clockwise in both portrait and landscape layouts.
+  const first = shuffle(SEATS, random)[0]
+  const order = [...SEATS.slice(first), ...SEATS.slice(0, first)]
   return {
     fighters: SEATS.map(seat => {
       const id = choices[seat]
