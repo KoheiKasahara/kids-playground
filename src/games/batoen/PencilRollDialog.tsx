@@ -1,0 +1,93 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { faceLabel, type Character } from './characters'
+import { drawPencil } from './pencilRenderer'
+import { playBatoenSound } from './sounds'
+import styles from './BatoenPlay.module.css'
+
+type Props = {
+  character: Character
+  faceIndex: number
+  human: boolean
+  active: boolean
+  reducedMotion: boolean
+  onFinish: () => void
+}
+
+export default function PencilRollDialog({ character, faceIndex, human, active, reducedMotion, onFinish }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const elapsed = useRef(0)
+  const shown = useRef(false)
+  const [revealed, setRevealed] = useState(false)
+  const labels = useMemo(() => character.faces.map(faceLabel), [character])
+  const rollTime = human ? 1120 : 700
+  const zoomTime = human ? 410 : 290
+  const motionTime = rollTime + zoomTime
+  const endTime = motionTime + (human ? 1000 : 650)
+
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+
+  const reveal = useCallback(() => {
+    if (shown.current) return
+    shown.current = true
+    setRevealed(true)
+    playBatoenSound('face')
+  }, [])
+
+  useEffect(() => {
+    if (!active || !canvas.current) return
+    const element = canvas.current
+    if (reducedMotion) elapsed.current = Math.max(elapsed.current, motionTime)
+    let previous: number | undefined
+    let request = requestAnimationFrame(frame)
+    function frame(now: number) {
+      // Backgrounded tabs and layout changes never advance an unseen turn.
+      elapsed.current += previous === undefined ? 0 : now - previous
+      previous = now
+      const progress = Math.min(1, elapsed.current / rollTime)
+      const zoom = Math.max(0, Math.min(1, (elapsed.current - rollTime) / zoomTime))
+      drawPencil(element, labels, faceIndex, 1 - (1 - progress) ** 2.35, zoom * zoom * (3 - 2 * zoom))
+      if (zoom === 1) reveal()
+      if (elapsed.current >= endTime) onFinish()
+      else request = requestAnimationFrame(frame)
+    }
+    return () => cancelAnimationFrame(request)
+  }, [active, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, zoomTime])
+
+  function advance() {
+    if (shown.current) {
+      onFinish()
+      return
+    }
+    elapsed.current = motionTime
+    if (canvas.current) drawPencil(canvas.current, labels, faceIndex, 1, 1)
+    reveal()
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.rollDialog}
+      aria-labelledby="batoen-roll-title"
+      onCancel={event => { event.preventDefault(); advance() }}
+    >
+      <header className={styles.dialogHeader}>
+        <h2 id="batoen-roll-title">{revealed ? 'でた わざ' : 'えんぴつを ころがす'}</h2>
+        <span>{character.name}</span>
+      </header>
+      <div className={styles.rollTable} data-revealed={revealed}>
+        <canvas ref={canvas} aria-hidden="true" />
+      </div>
+      <footer className={styles.rollFooter}>
+        <output aria-live="polite">{revealed ? labels[faceIndex] : ''}</output>
+        <button type="button" className={styles.secondary} onClick={advance} autoFocus>
+          {revealed ? 'たいせんへ' : 'スキップ'}
+        </button>
+      </footer>
+    </dialog>
+  )
+}

@@ -975,6 +975,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     },
   },
   {
+    id: 'batoen',
+    slug: 'batoen',
+    title: 'バトエン',
+    emoji: '✏️',
+    category: 'learning',
+    seo: {
+      headline: 'バトエン｜六角えんぴつを転がすドット絵の4人対戦',
+      description:
+        'ドット絵のキャラを1体えらび、CPU3人とバトルするミニゲーム。六角えんぴつを転がして、出た面のわざでこうげき、かいふく、へんしん。最後まで残ると勝ちです。',
+    },
+    intro: {
+      howToPlay: [
+        'キャラを 1体 えらび、きみの ばんに えんぴつを ふろう',
+        '「○のあいてに2」なら、○の あいて みんなに 2ダメージ',
+        'さいごまで のこると かち！',
+      ],
+    },
+  },
+  {
     id: 'pixel-kart',
     slug: 'pixel-kart',
     title: 'ドットカート',
