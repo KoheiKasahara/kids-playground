@@ -27,6 +27,8 @@ export type MaterialDef = {
   cross?: boolean
   /** かいだんの むき（たかい ほうが 0:+z・1:+x・2:-z・3:-x）。 */
   stairs?: 0 | 1 | 2 | 3
+  /** はしごを支える壁の向き（かいだんと同じ順）。 */
+  ladder?: 0 | 1 | 2 | 3
 }
 export const MATERIALS = [
   { id: 'grass', label: 'くさ', color: '#78ba50', emoji: '🌱' },
@@ -105,6 +107,10 @@ export const MATERIALS = [
   { id: 'gift', label: 'プレゼント', color: '#e8505b', emoji: '🎁', width: 0.82, height: 0.82 },
   { id: 'candle', label: 'ろうそく', color: '#fbefd0', emoji: '🕯️', plant: true, glow: true, width: 0.26, height: 0.45 },
   { id: 'cookie', label: 'クッキー', color: '#d9a35f', emoji: '🍪', width: 0.72, height: 0.22 },
+  { id: 'ladder', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 0 },
+  { id: 'ladder_1', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 1, hidden: true, pickAs: 'ladder' },
+  { id: 'ladder_2', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 2, hidden: true, pickAs: 'ladder' },
+  { id: 'ladder_3', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 3, hidden: true, pickAs: 'ladder' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -142,6 +148,17 @@ export const pickAs = (id: Material): Material => (materialDef(id).pickAs ?? id)
 export function stairsToward(direction: { x: number; z: number }): Material {
   const facing = Math.abs(direction.x) > Math.abs(direction.z) ? (direction.x > 0 ? 1 : 3) : direction.z >= 0 ? 0 : 2
   return MATERIALS.find(m => 'stairs' in m && m.stairs === facing)!.id
+}
+// 向きは、はしごのマスから支えの壁へ向かう方向。
+export const LADDER_WALLS = [{ x: 0, z: 1 }, { x: 1, z: 0 }, { x: 0, z: -1 }, { x: -1, z: 0 }] as const
+export function ladderForFace(normal: Position): Material | undefined {
+  const facing = LADDER_WALLS.findIndex(d => d.x === -normal.x && d.z === -normal.z)
+  return MATERIALS.find(m => 'ladder' in m && m.ladder === facing)?.id
+}
+function supportsLadder(code: number) {
+  const def = definitionAt(code)
+  return !!def && !isPassable(code) && def.id !== 'water' && def.id !== 'lava' && !def.tall
+    && def.width === undefined && def.height === undefined && def.stairs === undefined
 }
 export const woolMaterial = (color: WoolColor): Material => MATERIALS.find(m => 'wool' in m && m.wool === color)!.id
 /** たね → め → こむぎ。タッチするたびに そだち、こむぎは とれて また たねに なる。 */
@@ -397,6 +414,15 @@ export class World implements Dimensions {
         }
       }
     }
+    // 支えと同じ変更履歴に記録して、一緒にもどせるようにする。
+    for (const [index, previous] of before) {
+      if (!supportsLadder(previous) || supportsLadder(this.codeAtIndex(index))) continue
+      const wall = this.position(index)
+      for (const [facing, d] of LADDER_WALLS.entries()) {
+        const x = wall.x - d.x, z = wall.z - d.z
+        if (definitionAt(this.codeAt(x, wall.y, z))?.ladder === facing) write({ x, y: wall.y, z }, 0)
+      }
+    }
     for (const column of columns) this.updateHeight(column)
     const changes: CellChange[] = []
     for (const [index, previous] of before) {
@@ -498,7 +524,7 @@ export function editWorld(world: World, target: Position | readonly Position[], 
     const code = materialCode(material)
     if (mode === 'paint') {
       // くさばなと みずは ぬれない（ブロックを べつの ブロックに かえるだけ）
-      if (code === water || definitionAt(code).plant) return
+      if (code === water || definitionAt(code).plant || definitionAt(code).ladder !== undefined) return
       const painted: Position[] = []
       for (const p of valid) {
         const existing = get(p)
@@ -514,6 +540,11 @@ export function editWorld(world: World, target: Position | readonly Position[], 
       const existing = get(p)
       if (existing && (existing !== water || code === water)) continue
       if (!AROUND.some(d => world.codeAt(p.x + d.x, p.y + d.y, p.z + d.z))) continue
+      const facing = definitionAt(code).ladder
+      if (facing !== undefined) {
+        const wall = LADDER_WALLS[facing]
+        if (!supportsLadder(world.codeAt(p.x + wall.x, p.y, p.z + wall.z))) continue
+      }
       if (material === 'seed') {
         const ground = { ...p, y: p.y - 1 }
         const soil = world.materialAt(ground)
@@ -711,7 +742,7 @@ const solidAt = (world: World, x: number, y: number, z: number) => {
 
 function fall(world: World, p: Position): Position {
   let y = p.y
-  while (y > 1 && !solidAt(world, p.x, y - 1, p.z)) y--
+  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && !solidAt(world, p.x, y - 1, p.z)) y--
   return { ...p, y }
 }
 
@@ -723,6 +754,34 @@ export function sinkAt(world: World, x: number, y: number, z: number) {
 }
 
 const bodyFree =(world: World, { x, y, z }: Position) => !solidAt(world, x, y, z) && !solidAt(world, x, y + 1, z)
+
+/** 次の一段、または同じはしごと壁の上端の間を移動する。 */
+export function ladderStep(world: World, from: Position, dy: 1 | -1): Position | undefined {
+  const { x, y, z } = from
+  const facing = definitionAt(world.codeAt(x, y, z))?.ladder
+  const next = { x, y: y + dy, z }
+  if (!inside(world, next)) return
+  if (facing !== undefined) {
+    if (!bodyFree(world, next)) return
+    if (definitionAt(world.codeAt(x, next.y, z))?.ladder === facing) return next
+    if (dy < 0) {
+      const ground = world.codeAt(x, next.y - 1, z)
+      if (solidAt(world, x, next.y - 1, z) && ground !== lava && !isTall(ground)) return next
+      return
+    }
+    const wall = LADDER_WALLS[facing]
+    const ledge = { ...next, x: x + wall.x, z: z + wall.z }
+    if (bodyFree(world, ledge)) return ledge
+  } else if (dy > 0) {
+    if (definitionAt(world.codeAt(x, next.y, z))?.ladder !== undefined && bodyFree(world, next)) return next
+  } else {
+    for (const [side, wall] of LADDER_WALLS.entries()) {
+      const rung = { ...next, x: x - wall.x, z: z - wall.z }
+      if (definitionAt(world.codeAt(rung.x, rung.y, rung.z))?.ladder === side &&
+          bodyFree(world, rung) && !solidAt(world, rung.x, y + 1, rung.z)) return rung
+    }
+  }
+}
 
 export function settleWalker(world: World, walker: Position): Position {
   let y = walker.y

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arriveAt, blockAt, brushCells, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key,
   materialCode, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, wheatAt,
-  settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, topBlock, TREASURES, walk, World, type Block, type Material, type Position,
+  ladderStep, ladderForFace, LADDER_WALLS, settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, topBlock, TREASURES, walk, World, type Block, type Material, type Position,
 } from './world'
 
 import { CRAFTED } from './recipes'
@@ -106,7 +106,8 @@ describe('minecraft-like features', () => {
   })
   it('fills both palette layouts with complete rows', () => {
     // 2だんでも 3だんでも さいごの れつが うまる
-    expect(PALETTE.length % 6).toBe(0)
+    expect(PALETTE.at(-1)?.id).toBe('ladder')
+    expect((PALETTE.length - 1) % 6).toBe(0)
   })
 })
 
@@ -485,5 +486,34 @@ describe('warp gates', () => {
     // ついたら ゲートの いちばん うえに たつ
     expect(arriveAt(world, a)).toEqual({ ...a, y: 5 })
     expect(arriveAt(world, b)).toEqual({ ...b, y: 4 })
+  })
+})
+
+describe('wall ladders', () => {
+  it.each(LADDER_WALLS)('climbs and descends a wall towards $x,$z', wall => {
+    const foot = { x: 6, y: 1, z: 6 }
+    const rung = { ...foot, y: 2 }
+    const base = { x: foot.x + wall.x, y: 1, z: foot.z + wall.z }
+    const ledge = { ...base, y: 3 }
+    const world = new World(DEFAULT_WORLD, [1, 2].map(y => ({ ...base, y, material: 'stone' })))
+    const material = ladderForFace({ x: -wall.x, y: 0, z: -wall.z })!
+    expect(pickAs(material)).toBe('ladder')
+    expect(mutateWorld(world, [foot, rung], material, 'place')).toHaveLength(2)
+    expect(ladderStep(world, foot, 1)).toEqual(rung)
+    expect(settleWalker(world, rung)).toEqual(rung)
+    expect(ladderStep(world, rung, 1)).toEqual(ledge)
+    expect(ladderStep(world, ledge, -1)).toEqual(rung)
+    expect(ladderStep(world, rung, -1)).toEqual(foot)
+    const ceiling = { ...rung, y: 4 }
+    world.change(write => write(ceiling, materialCode('stone')))
+    expect(ladderStep(world, rung, 1)).toBeUndefined()
+    expect(ladderStep(world, ledge, -1)).toBeUndefined()
+    const removed = mutateWorld(world, { ...base, y: 2 }, 'wood', 'remove')
+    expect(world.materialAt(rung)).toBeUndefined()
+    expect(world.materialAt(foot)).toBe(material)
+    undoChanges(world, removed)
+    expect(world.materialAt(rung)).toBe(material)
+    mutateWorld(world, rung, 'stone', 'remove')
+    expect(ladderStep(world, foot, 1)).toBeUndefined()
   })
 })

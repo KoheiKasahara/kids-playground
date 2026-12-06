@@ -18,7 +18,7 @@ it('draws an opaque, patterned, repeatable texture for every material, with see-
   }
   expect(blockPixels('brick')).toEqual(blockPixels('brick'))
   // むきだけ ちがう かいだんは おなじ もよう
-  const looks = MATERIALS.filter(m => !('stairs' in m) || m.stairs === 0)
+  const looks = MATERIALS.filter(m => (!('stairs' in m) || m.stairs === 0) && (!('ladder' in m) || m.ladder === 0))
   expect(new Set(looks.map(m => blockPixels(m.id).join(','))).size).toBe(looks.length)
   expect(new Set(MATERIALS.filter(m => 'stairs' in m).map(m => blockPixels(m.id).join(','))).size).toBe(1)
 })

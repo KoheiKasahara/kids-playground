@@ -77,7 +77,8 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   }
   // はこ・ばってん・かいだん・どうぶつ・わく。わくの もとの はこと、ばってんの いた 2まい・かいだんの だん 2つは つくる ときに すてる。
   // ばくだんの ひかり・かけら・ひかる つぶは どうぶつの はこを つかう
-  expect(geometryDispose).toHaveBeenCalledTimes((5 + 1 + 4) * 2)
+  // はしご本体と、組み立てに使った支柱2本・横木3本も解放する。
+  expect(geometryDispose).toHaveBeenCalledTimes((5 + 1 + 4 + 1 + 5) * 2)
   // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ
   expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 5) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)

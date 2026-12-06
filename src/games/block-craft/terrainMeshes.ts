@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { BLOCK_WIDTH, blockShape, plantCenterY } from './raycast'
+import { BLOCK_WIDTH, LADDER_DEPTH, LADDER_OFFSET, LADDER_WIDTH, blockShape, plantCenterY } from './raycast'
 import { definitionAt, materialCode, MATERIAL_DEFS, type Changes, type World } from './world'
 
 export const CHUNK_SIZE = 16
@@ -23,7 +23,7 @@ const SHAPES = MATERIAL_DEFS.map(def => {
   const { width, height } = blockShape(def)
   // おおきさと かいだんの むき（いちは あとで きめる）
   const local = new THREE.Matrix4().compose(new THREE.Vector3(),
-    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (def.stairs ?? 0) * Math.PI / 2),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (def.stairs ?? def.ladder ?? 0) * Math.PI / 2),
     new THREE.Vector3(width, height, width))
   return { height, local }
 })
@@ -55,11 +55,19 @@ export function createBlockGeometries() {
     new THREE.BoxGeometry(BLOCK_WIDTH, half, half).translate(0, half / 2, half / 2),
   ].map(projectUv)
   const stairs = mergeGeometries(steps)
-  for (const part of [...planes, ...steps]) part.dispose()
+  const rail = 0.09
+  const ladderParts = [
+    ...[-1, 1].map(side => new THREE.BoxGeometry(rail, 1, LADDER_DEPTH)
+      .translate(side * (LADDER_WIDTH - rail) / 2, 0, LADDER_OFFSET)),
+    ...[-1, 0, 1].map(row => new THREE.BoxGeometry(LADDER_WIDTH - 2 * rail, rail, LADDER_DEPTH * 0.75)
+      .translate(0, row / 3, LADDER_OFFSET)),
+  ]
+  const ladder = mergeGeometries(ladderParts)
+  for (const part of [...planes, ...steps, ...ladderParts]) part.dispose()
   return {
     box, cross, stairs,
-    forMaterial: MATERIAL_DEFS.map(m => m.cross ? cross : m.stairs !== undefined ? stairs : box) as readonly THREE.BufferGeometry[],
-    dispose() { box.dispose(); cross.dispose(); stairs.dispose() },
+    forMaterial: MATERIAL_DEFS.map(m => m.ladder !== undefined ? ladder : m.cross ? cross : m.stairs !== undefined ? stairs : box) as readonly THREE.BufferGeometry[],
+    dispose() { box.dispose(); cross.dispose(); stairs.dispose(); ladder.dispose() },
   }
 }
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as const

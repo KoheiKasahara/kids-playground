@@ -1,6 +1,9 @@
-import { definitionAt, type MaterialDef, type Position, type World } from './world'
+import { LADDER_WALLS, definitionAt, type MaterialDef, type Position, type World } from './world'
 
 export const BLOCK_WIDTH = 0.97
+export const LADDER_WIDTH = 0.74
+export const LADDER_DEPTH = 0.12
+export const LADDER_OFFSET = (1 - LADDER_DEPTH) / 2
 export const PLANT_WIDTH_SCALE = 0.45
 /** ばってんに えがく くさばなは、さわりやすいよう ひろめに する。 */
 export const CROSS_WIDTH_SCALE = 0.8
@@ -47,7 +50,9 @@ export function hitBlock(world: World, origin: Position, direction: Position, fa
   while (true) {
     const code = world.codeAt(cell.x, cell.y, cell.z)
     if (code) {
-      const { width, height } = blockShape(definitionAt(code))
+      const def = definitionAt(code)
+      const wall = def.ladder === undefined ? undefined : LADDER_WALLS[def.ladder]
+      const { width, height } = blockShape(def)
       // Instanced matrices store scale and translation in Float32.
       const horizontal = HALF * Math.fround(width)
       const vertical = HALF * Math.fround(height)
@@ -55,8 +60,9 @@ export function hitBlock(world: World, origin: Position, direction: Position, fa
       let near = -Infinity, end = exit
       let face: Axis = 'x'
       for (const axis of AXES) {
-        const half = axis === 'y' ? vertical : horizontal
-        const relative = origin[axis] - (axis === 'y' ? centerY : cell[axis])
+        const offset = wall && axis !== 'y' ? wall[axis] * LADDER_OFFSET : 0
+        const half = axis === 'y' ? vertical : wall ? (offset ? LADDER_DEPTH : LADDER_WIDTH) / 2 : horizontal
+        const relative = origin[axis] - (axis === 'y' ? centerY : cell[axis] + offset)
         const delta = direction[axis]
         if (!delta) {
           if (Math.abs(relative) > half) { end = -Infinity; break }

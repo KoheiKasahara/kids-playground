@@ -94,6 +94,7 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
     case 'hay': return y >= 5 && y <= 6 || y >= 11 && y <= 12 ? -0.45 : x % 3 === 0 ? -0.18 : noise > 0.85 ? 0.2 : n
     // つるつるの いしに ふちどり
     case 'slab': return y === 0 || y === TEXTURE_SIZE - 1 || x === 0 || x === TEXTURE_SIZE - 1 ? -0.25 : n * 0.6
+    case 'ladder':
     case 'stairs': return y % 4 === 3 ? -0.3 : x === (Math.floor(y / 4) * 7 + 2) % TEXTURE_SIZE ? -0.25 : n
     case 'cake':
     case 'cake_half': return y >= 11 ? (noise > 0.92 ? -0.5 : 0.6) : y === 10 ? -0.2 : y % 3 === 0 ? -0.35 : n
@@ -276,7 +277,8 @@ function side(material: Material, x: number, y: number, noise: number, base: Rgb
  * すきまの ある ブロックと くさばなは、すきまを すきとおらせる。むきだけ ちがう かいだんは おなじ もよう。
  */
 export function blockPixels(material: Material, face: Face = 'side'): Uint8Array {
-  const look = (MATERIAL_DEFS.find(m => m.id === material)?.stairs !== undefined ? 'stairs' : material) as Material
+  const def = MATERIAL_DEFS.find(m => m.id === material)!
+  const look = def.ladder !== undefined ? 'ladder' : def.stairs !== undefined ? 'stairs' : material
   const index = MATERIAL_DEFS.findIndex(m => m.id === look)
   const base = hex(MATERIAL_DEFS[index].color)
   const random = seeded(index * 977 + 13 + FACE_SEEDS[face])

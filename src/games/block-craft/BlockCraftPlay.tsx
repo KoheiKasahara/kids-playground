@@ -8,7 +8,7 @@ import { feedAnimal, hatchDragon, shearSheep, type Animal, type Cell, type FeedR
 import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game } from './save'
 import {
-  arriveAt, blockAt, brushCells, eatFood, editWorld, explode, GIFT_SURPRISES, growTree, isCrop, key, materialCode, materialDef, netMaterialChange, nextPortal,
+  arriveAt, blockAt, brushCells, eatFood, editWorld, explode, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, materialCode, materialDef, netMaterialChange, nextPortal,
   openGift, PALETTE, pickAs, settleWalker, stackSlabs, stairsToward, startWalker, tendCrops, toggleDoor, topBlock, undoChanges, walk, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
@@ -45,12 +45,13 @@ const REPEAT_DELAY_MS = 380
 const REPEAT_MS = 170
 
 /** ボタンを おしている あいだ、おなじ うごきを くりかえす。 */
-function useHoldRepeat(action: () => void) {
+function useHoldRepeat(action: () => void, enabled = true) {
   const latest = useRef(action)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const repeated = useRef(false)
   useEffect(() => { latest.current = action })
   const stop = useCallback(() => { clearTimeout(timer.current); timer.current = undefined }, [])
+  useEffect(() => { if (!enabled) stop() }, [enabled, stop])
   useEffect(() => {
     window.addEventListener('blur', stop)
     return () => { window.removeEventListener('blur', stop); stop() }
@@ -204,6 +205,16 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const pick = useCallback((position: Position, normal: Position, direction?: Position) => {
     setCursor({ ...position, y: 0 })
     const touched = blockAt(world, position)?.material
+    if (mode === 'place' && material === 'ladder') {
+      const facing = ladderForFace(normal)
+      if (facing) {
+        const target = { x: position.x + normal.x, y: position.y, z: position.z + normal.z }
+        const changes = editWorld(world, brushCells(target, normal, wide), facing, mode)
+        if (changes.length) { commit(changes, farm, 'place'); return }
+      }
+      setToast('🪜 かべの よこに つけてね')
+      return
+    }
     if (mode === 'place' && touched === 'sapling') {
       commit(growTree(world, position), farm, 'grow')
       return
@@ -424,6 +435,13 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   }
   const forward = useHoldRepeat(() => step(false))
   const backward = useHoldRepeat(() => step(true))
+  const up = walker && ladderStep(world, walker, 1)
+  const down = walker && ladderStep(world, walker, -1)
+  const climb = (to: Position | null | undefined) => {
+    if (to) { setWalker(to); playCraftSound('step') }
+  }
+  const ascend = useHoldRepeat(() => climb(up), !!up)
+  const descend = useHoldRepeat(() => climb(down), !!down)
   const undo = () => {
     const previous = history.at(-1)
     if (!previous) return
@@ -461,6 +479,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (event.key.startsWith('Arrow') || event.key === 'Enter' || event.key === ' ') event.preventDefault()
     const act = (event.key === 'Enter' || event.key === ' ') && !event.repeat
     if (walker) {
+      if (event.key === 'PageUp' || event.key === 'PageDown') {
+        event.preventDefault()
+        climb(event.key === 'PageUp' ? up : down)
+      }
       if (event.key === 'ArrowUp') step(false)
       if (event.key === 'ArrowDown') step(true)
       if (event.key === 'ArrowLeft') turn('left')
@@ -487,7 +509,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       <div className={styles.stage}>
         <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : land.sky }}
           aria-label={walker
-            ? 'ブロックの せかいを あるく。やじるしで すすむ・むきを かえ、Enterで まんなかの ブロックを おく・こわす'
+            ? 'ブロックの せかいを あるく。やじるしで すすむ・むきを かえ、PageUp・PageDownで はしごを のぼる・おりる。Enterで まんなかの ブロックを おく・こわす'
             : 'ブロックの せかい。やじるしで ばしょを えらび、Enterで おく・こわす。Shift＋Enterで その ブロックを えらぶ'} />
         {walker && <span className={styles.crosshair} aria-hidden="true">＋</span>}
         <button className={styles.mapButton} onClick={() => { setMapOpen(true); playCraftSound('select') }} aria-label="ちず" aria-expanded={mapOpen}>
@@ -502,6 +524,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           <button className={styles.turnLeft} onClick={() => turn('left')} aria-label="ひだりを むく">↶</button>
           <button className={styles.forward} {...forward} aria-label="まえへ すすむ">⬆</button>
           <button className={styles.turnRight} onClick={() => turn('right')} aria-label="みぎを むく">↷</button>
+          {(up || down) && <>
+            <button className={styles.ascend} {...ascend} disabled={!up}>のぼる</button>
+            <button className={styles.descend} {...descend} disabled={!down}>おりる</button>
+          </>}
           <button className={styles.backward} {...backward} aria-label="うしろへ さがる">⬇</button>
         </div>}
         {toast && <p className={styles.toast} role="status">{toast}</p>}
@@ -528,7 +554,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
             // けいとは ひつじの けを とるまで、クラフトの ブロックは つくるまで つかえない
             const sheep = 'wool' in item && !wool.includes(item.wool)
             const locked = sheep || (isCrafted(item.id) && !crafted.includes(item.id))
-            return <button key={item.id} disabled={locked} aria-pressed={material === item.id}
+            return <button key={item.id} className={item.id === 'ladder' ? styles.ladder : undefined} disabled={locked} aria-pressed={material === item.id}
               aria-label={sheep ? 'ひつじの けを とると つかえる' : locked ? 'クラフトだいで つくると つかえる' : undefined}
               onClick={() => { setMaterial(item.id); setMode(placeOrPaint); playCraftSound('select') }}>
               <span className={styles.swatch} style={{ background: locked ? '#e7e3d8' : item.color }} aria-hidden="true">{locked ? '❓' : item.emoji}</span>{locked ? '？' : item.label}
