@@ -119,7 +119,7 @@ it('draws the town in a canvas, keeps animating, and leaves nothing behind after
   const first = setup()
   expect(first.canvas).not.toBeNull()
   // はじめの まちには さいしょから せんろの わが あり、でんしゃも はしる。
-  expect(first.callbacks.ready).toHaveBeenCalledWith({ car: expect.any(Number), train: expect.any(Number) })
+  expect(first.callbacks.ready).toHaveBeenCalledWith(expect.objectContaining({ car: expect.any(Number), train: expect.any(Number) }))
   expect(first.callbacks.ready.mock.calls[0][0].car).toBeGreaterThan(0)
   expect(first.callbacks.ready.mock.calls[0][0].train).toBeGreaterThan(0)
   advance(500)
@@ -304,6 +304,44 @@ it('fades into the night sky with stars and back to day', () => {
   late.scene.dispose()
 })
 
+it('boards aircraft, service vehicles and vessels from the same town and releases the fireworks', () => {
+  let town = createEmptyTown()
+  town = applyTool(town, 21 * COLS + 26, 'airport')
+  town = applyTool(town, 24 * COLS + 26, 'heliport')
+  town = applyTool(town, 25 * COLS + 26, 'fire')
+  town = applyTool(town, 26 * COLS + 26, 'road')
+  town = applyTool(town, 26 * COLS + 27, 'road')
+  for (const row of [23, 24]) for (const col of [21, 22]) town = applyTool(town, row * COLS + col, 'water')
+  const { scene, callbacks } = setup(town)
+  expect(callbacks.ready).toHaveBeenCalledWith(expect.objectContaining({
+    plane: 1, helicopter: 1, boat: 1, yacht: 1, 'fire-engine': 1,
+  }))
+  advance(100)
+  for (const kind of ['plane', 'helicopter', 'boat', 'yacht', 'fire-engine'] as const) {
+    expect(scene.ride(kind)).toBe(true)
+    advance(1500)
+    expect(lastCamera().position.y).toBeGreaterThan(kind === 'plane' || kind === 'helicopter' ? 3 : 0)
+  }
+  expect(scene.fireworks()).toBe(false)
+  scene.land()
+  scene.setNight(true)
+  scene.setWeather('snow')
+  advance(2600)
+  const fireworks = lastScene().getObjectByName('town-fireworks')!
+  const first = fireworks.children[0] as THREE.Points
+  const disposeGeometry = vi.spyOn(first.geometry, 'dispose')
+  const disposeMaterial = vi.spyOn(first.material as THREE.Material, 'dispose')
+  expect(scene.fireworks()).toBe(true)
+  advance(900)
+  expect(first.visible).toBe(true)
+  scene.setNight(false)
+  expect(first.visible).toBe(false)
+  scene.dispose()
+  expect(disposeGeometry).toHaveBeenCalledOnce()
+  expect(disposeMaterial).toHaveBeenCalledOnce()
+  expect(lastScene().getObjectByName('town-fireworks')).toBeUndefined()
+})
+
 it('limits how finely it draws on phones and very large screens', () => {
   expect(pixelRatioFor(390, 700, 3)).toBe(1.5)
   expect(pixelRatioFor(900, 600, 2)).toBe(2)
@@ -312,6 +350,17 @@ it('limits how finely it draws on phones and very large screens', () => {
   expect(pixelRatioFor(1280, 720, 1)).toBe(1)
   expect(pixelRatioFor(2560, 1440, 2)).toBeLessThan(1.3)
   expect(pixelRatioFor(3840, 2160, 1)).toBeCloseTo(Math.sqrt(2_500_000 / (3840 * 2160)))
+})
+
+it('updates moving shadows when an airport is the only source of traffic', () => {
+  const town = applyTool(createEmptyTown(), 24 * COLS + 24, 'airport')
+  const { scene } = setup(town)
+  scene.setTour(false)
+  advance(2500)
+  mock.shadowMap!.needsUpdate = false
+  advance(100)
+  expect(mock.shadowMap!.needsUpdate).toBe(true)
+  scene.dispose()
 })
 
 it('throttles shadow map redraws instead of rebuilding shadows on every frame', () => {

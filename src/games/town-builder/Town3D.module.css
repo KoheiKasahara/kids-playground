@@ -4,6 +4,7 @@
   inset: 0;
   z-index: 900;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 6px;
   padding: calc(6px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
@@ -191,7 +192,8 @@
 
 .bar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(47px, 1fr));
   gap: 8px;
 }
 
@@ -204,7 +206,7 @@
   border: 3px solid #c9d9b4;
   border-radius: 18px;
   background: #ffffff;
-  font-size: 34px;
+  font-size: clamp(23px, 6vw, 34px);
   line-height: 1;
   transition: transform 0.15s ease;
 }
@@ -236,6 +238,8 @@
     grid-area: bar;
     grid-template-columns: 1fr;
     align-content: start;
+    overflow-y: auto;
+    padding: 4px;
   }
 }
 
@@ -250,4 +254,33 @@
 @media (prefers-reduced-motion: reduce) {
   .bubble { animation: none; }
   .barButton { transition: none; }
+}
+
+.fireworks {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 5px 12px;
+  min-height: 46px;
+  border: 2px solid #e8b4ff;
+  border-radius: 999px;
+  background: #fff1fa;
+  box-shadow: 0 3px 0 #00000030;
+  font-weight: 800;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .viewTools {
+    grid-template-columns: repeat(2, 46px);
+    gap: 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .header { gap: 3px; }
+  .header > [data-game-back-button] { min-width: 88px; width: 88px; padding-inline: 6px; }
+  .header > [data-game-back-layout-slot] { flex-basis: 88px; min-width: 88px; width: 88px; }
+  .title { font-size: 15px; }
+  .iconButton { width: 44px; height: 48px; font-size: 22px; }
 }

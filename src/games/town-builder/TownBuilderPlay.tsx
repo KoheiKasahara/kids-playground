@@ -6,6 +6,8 @@ import { useSoundToggle } from '../../audio/useSoundToggle'
 import { primeAudio } from '../../audio/sound'
 import { useGameInterval } from '../../utils/useGameInterval'
 import { vibrate } from '../../utils/haptics'
+import { flightsOf } from './airTraffic'
+import { WeatherButton, WeatherOverlay, type Weather } from './TownWeather'
 import { SharedTileArt, TileArt, ToolIcon, TownPreview, VehicleArt } from './PartArt'
 import {
   CATEGORIES, ERASE_LABEL, findPart, fitScale, isBuildingTool, isGroundTool, isLarge, partsInCategory, scaleLabel, SCALES, scalesOf, spanOf,
@@ -75,6 +77,7 @@ function visibleTiles(range: TileRange, cursor: number): number[] {
 const Vehicles = memo(function Vehicles({ town, tile, range }: { town: Town; tile: number; range: TileRange }) {
   const [vehicles, setVehicles] = useState(() => syncVehicles(town, [], Math.random))
   useGameInterval(() => setVehicles((current) => stepVehicles(town, current, Math.random)), 1000)
+  const flights = useMemo(() => flightsOf(town), [town])
   return <div className={styles.vehicles} style={{ '--tile': `${tile}px` } as CSSProperties} aria-hidden="true">
     {vehicles.filter((vehicle) => isOnTrack(town, vehicle) && inRange(range, vehicle.index)).map((vehicle) => {
       const pose = vehiclePose(vehicle)
@@ -84,6 +87,10 @@ const Vehicles = memo(function Vehicles({ town, tile, range }: { town: Town; til
         </div>
       </div>
     })}
+    {flights.map((flight) => <div key={`${flight.kind}-${flight.index}`} className={styles.flight} data-kind={flight.kind}
+      style={{ '--x': flight.x, '--y': flight.z, '--radius-x': flight.radiusX, '--radius-z': flight.radiusZ, '--period': `${flight.seconds}s`, '--start': `${flight.start}deg` } as CSSProperties}>
+      <span><VehicleArt kind={flight.kind} variant={0} /></span>
+    </div>)}
   </div>
 })
 
@@ -235,6 +242,13 @@ function TownEditor({ mapId, sound, onToggleSound, onBack }: TownEditorProps) {
   /** null の あいだは がめんに あわせた ズーム。＋・− を おすと きまる。 */
   const [chosenZoom, setChosenZoom] = useState<number | null>(null)
   const [night, setNight] = useState(false)
+  const [{ weather, rainbow }, setWeather] = useState<{ weather: Weather; rainbow: boolean }>({ weather: 'sunny', rainbow: false })
+
+  useEffect(() => {
+    if (!rainbow) return
+    const timeout = setTimeout(() => setWeather((current) => ({ ...current, rainbow: false })), 6500)
+    return () => clearTimeout(timeout)
+  }, [rainbow])
   const [cursor, setCursor] = useState(CENTER_INDEX)
   const [effect, setEffect] = useState<Effect | null>(null)
   const [bestRank, setBestRank] = useState(() => rankOf(board.population))
@@ -380,6 +394,15 @@ function TownEditor({ mapId, sound, onToggleSound, onBack }: TownEditorProps) {
   function toggleNight() {
     primeAudio()
     setNight((value) => !value)
+    playTownSound('select')
+  }
+
+  function changeWeather(next: Weather) {
+    primeAudio()
+    setWeather(({ weather: current }) => ({
+      weather: next,
+      rainbow: current === 'rain' && next === 'sunny',
+    }))
     playTownSound('select')
   }
 
@@ -541,6 +564,8 @@ function TownEditor({ mapId, sound, onToggleSound, onBack }: TownEditorProps) {
           </div>
         </div>
 
+        {!viewing3d && <WeatherOverlay weather={weather} rainbow={rainbow && !night} />}
+
         <button type="button" ref={view3dButton} className={styles.view3d} onClick={open3d} aria-label="3Dで みる">
           <span aria-hidden="true">👀</span><span aria-hidden="true" className={styles.view3dText}>3D</span>
         </button>
@@ -554,6 +579,7 @@ function TownEditor({ mapId, sound, onToggleSound, onBack }: TownEditorProps) {
           <button type="button" onClick={() => changeZoom(1)} disabled={zoom === ZOOM_LEVELS - 1} aria-label="おおきく みる"><span aria-hidden="true">＋</span></button>
           <button type="button" onClick={() => changeZoom(-1)} disabled={zoom === 0} aria-label="ちいさく みる"><span aria-hidden="true">－</span></button>
           <button type="button" onClick={toggleNight} aria-label={night ? 'ひるに する' : 'よるに する'} aria-pressed={night}><span aria-hidden="true">{night ? '☀️' : '🌙'}</span></button>
+          <WeatherButton weather={weather} onClick={changeWeather} />
         </div>
 
         {saveFailed && <p className={styles.saveFailed} role="status">ほぞん できなかったよ</p>}
@@ -592,7 +618,7 @@ function TownEditor({ mapId, sound, onToggleSound, onBack }: TownEditorProps) {
     </div>
 
     {focus3d !== null && <Suspense fallback={<p className={styles.loading3d} role="status">じゅんびちゅう…</p>}>
-      <Town3D town={town} focus={focus3d} night={night} onToggleNight={toggleNight} sound={sound} onToggleSound={onToggleSound} onClose={close3d} />
+      <Town3D town={town} focus={focus3d} night={night} onToggleNight={toggleNight} weather={weather} rainbow={rainbow} onChangeWeather={changeWeather} sound={sound} onToggleSound={onToggleSound} onClose={close3d} />
     </Suspense>}
   </>
 }
