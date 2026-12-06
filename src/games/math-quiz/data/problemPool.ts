@@ -80,28 +80,22 @@ function divHardProblems(): MathProblem[] {
  * かんたん・ふつう・むずかしいの問題が混ざらないため、
  * 子どもが選んだ難易度に合った計算だけを出題できる。
  */
-const POOL_BUILDERS: Record<MathOperation, Record<QuizLevel, () => MathProblem[]>> = {
-  add: {
-    easy: () => addRangeProblems(1, 9),
-    normal: () => addRangeProblems(1, 20).filter((problem) => problem.left >= 10 || problem.right >= 10),
-    hard: () => addRangeProblems(10, 99),
-  },
-  sub: {
-    easy: () => subRangeProblems(1, 9),
-    normal: () => subRangeProblems(1, 20).filter((problem) => problem.left >= 10 || problem.right >= 10),
-    hard: () => subRangeProblems(10, 99),
-  },
-  mul: {
-    easy: () => mulSquareProblems(5),
-    normal: () => mulSquareProblems(9),
-    hard: mulHardProblems,
-  },
-  div: {
-    easy: () => divSquareProblems(5),
-    normal: () => divSquareProblems(9),
-    hard: divHardProblems,
-  },
-}
+type PoolKey = `${MathOperation}-${QuizLevel}`
+const poolBuilders = {
+  'add-easy': () => addRangeProblems(1, 9),
+  'add-normal': () => addRangeProblems(1, 20).filter((problem) => problem.left >= 10 || problem.right >= 10),
+  'add-hard': () => addRangeProblems(10, 99),
+  'sub-easy': () => subRangeProblems(1, 9),
+  'sub-normal': () => subRangeProblems(1, 20).filter((problem) => problem.left >= 10 || problem.right >= 10),
+  'sub-hard': () => subRangeProblems(10, 99),
+  'mul-easy': () => mulSquareProblems(5),
+  'mul-normal': () => mulSquareProblems(9),
+  'mul-hard': mulHardProblems,
+  'div-easy': () => divSquareProblems(5),
+  'div-normal': () => divSquareProblems(9),
+  'div-hard': divHardProblems,
+} satisfies Record<PoolKey, () => MathProblem[]>
+const POOL_BUILDERS = new Map<string, () => MathProblem[]>(Object.entries(poolBuilders))
 
 /**
  * 一度作ったプールを使い回すためのキャッシュ。
@@ -121,7 +115,9 @@ export function problemsFor(operation: MathOperation, level: QuizLevel): readonl
   const cached = poolCache.get(key)
   if (cached) return cached
 
-  const built = POOL_BUILDERS[operation][level]()
+  const build = POOL_BUILDERS.get(key)
+  if (!build) throw new RangeError('Unknown math quiz operation or level')
+  const built = build()
   poolCache.set(key, built)
   return built
 }
