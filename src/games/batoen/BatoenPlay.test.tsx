@@ -81,7 +81,8 @@ describe('バトエンの画面', () => {
     expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toBeDisabled()
 
     await waitForPlay(700)
-    const turn = screen.getByText('CPU 1の ばん').closest('[role="status"]')!
+    const turn = screen.getByRole('status')
+    expect(within(turn).getByText('CPU 1の ばん')).toBeVisible()
     expect(within(turn).getByText('燈騎士')).toBeVisible()
     expect(screen.getByRole('button', { name: 'オートで すすむ' })).toBeDisabled()
     await waitForPlay(1000)
