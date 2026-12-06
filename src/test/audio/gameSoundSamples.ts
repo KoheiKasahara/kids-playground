@@ -1,3 +1,4 @@
+import { playBatoenSound, type BatoenSound } from '../../games/batoen/sounds'
 import { playBeeSound } from '../../games/bee-garden/sounds'
 /**
  * 音量をそろえるために測る、ゲームごとの「代表的な効果音」。
@@ -110,6 +111,8 @@ function pianoNotes(count: number): SoundSample['play'] {
 }
 
 export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSample[]>> = {
+  batoen: (['pick', 'start', 'roll', 'face', 'attack', 'heal', 'guard', 'transform', 'win', 'lose'] satisfies BatoenSound[])
+    .map(sound => sample(sound, () => playBatoenSound(sound))),
   'frog-chorus': [
     ...scale.map(({ id, note }) => sample(note + 'の かえる', () => playFrog(id))),
     sample('タップ', playPondTap),
