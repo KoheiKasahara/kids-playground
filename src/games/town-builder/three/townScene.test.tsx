@@ -5,7 +5,14 @@ import { applyTool, COLS, createEmptyTown, type Town } from '../town'
 import { createTownScene, pixelRatioFor } from './townScene'
 import { tileCenter } from './townLayout'
 
-const mock = vi.hoisted(() => ({ render: vi.fn(), dispose: vi.fn(), disconnect: vi.fn(), fail: false, resize: null as (() => void) | null }))
+const mock = vi.hoisted(() => ({
+  render: vi.fn(),
+  dispose: vi.fn(),
+  disconnect: vi.fn(),
+  fail: false,
+  resize: null as (() => void) | null,
+  shadowMap: null as { enabled: boolean; type: number; autoUpdate?: boolean; needsUpdate?: boolean } | null,
+}))
 
 vi.mock('three', async (importOriginal) => {
   const real = await importOriginal<typeof import('three')>()
@@ -13,10 +20,11 @@ vi.mock('three', async (importOriginal) => {
     ...real,
     WebGLRenderer: class {
       domElement = document.createElement('canvas')
-      shadowMap = { enabled: false, type: 0 }
+      shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false }
       outputColorSpace = ''
       constructor() {
         if (mock.fail) throw new Error('no webgl')
+        mock.shadowMap = this.shadowMap
       }
       setPixelRatio() {}
       setSize() {}
@@ -304,4 +312,21 @@ it('limits how finely it draws on phones and very large screens', () => {
   expect(pixelRatioFor(1280, 720, 1)).toBe(1)
   expect(pixelRatioFor(2560, 1440, 2)).toBeLessThan(1.3)
   expect(pixelRatioFor(3840, 2160, 1)).toBeCloseTo(Math.sqrt(2_500_000 / (3840 * 2160)))
+})
+
+it('throttles shadow map redraws instead of rebuilding shadows on every frame', () => {
+  const { scene } = setup(createEmptyTown())
+  expect(mock.shadowMap?.autoUpdate).toBe(false)
+  scene.setTour(false)
+  advance(2500)
+  // うごく ものが ない ときは、かげの こうしんを とめる。
+  mock.shadowMap!.needsUpdate = false
+  advance(32)
+  expect(mock.shadowMap!.needsUpdate).toBe(false)
+  // ズームして かげの はんいが かわると こうしんされる。
+  scene.zoom(1)
+  scene.zoom(1)
+  advance(500)
+  expect(mock.shadowMap!.needsUpdate).toBe(true)
+  scene.dispose()
 })

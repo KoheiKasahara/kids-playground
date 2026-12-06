@@ -36,8 +36,8 @@ function windowMat(f: Frame, c: BuildContext): THREE.Material {
 function frontWindows(f: Frame, c: BuildContext, depth: number, list: readonly Win[], z = 0, back = false): void {
   const material = windowMat(f, c)
   for (const [x, y, width, height] of list) {
-    f.box(material, [width, height, 0.02], [x, y - height / 2, z + depth / 2])
-    if (back) f.box(material, [width, height, 0.02], [x, y - height / 2, z - depth / 2])
+    f.flatBox(material, [width, height, 0.02], [x, y - height / 2, z + depth / 2])
+    if (back) f.flatBox(material, [width, height, 0.02], [x, y - height / 2, z - depth / 2])
   }
 }
 
@@ -45,12 +45,12 @@ function frontWindows(f: Frame, c: BuildContext, depth: number, list: readonly W
 function sideWindows(f: Frame, c: BuildContext, width: number, list: readonly Win[], x = 0): void {
   const material = windowMat(f, c)
   for (const [z, y, size, height] of list) {
-    for (const side of [-1, 1]) f.box(material, [0.02, height, size], [x + (side * width) / 2, y - height / 2, z])
+    for (const side of [-1, 1]) f.flatBox(material, [0.02, height, size], [x + (side * width) / 2, y - height / 2, z])
   }
 }
 
 function door(f: Frame, material: Mat, width: number, height: number, x: number, depth: number, z = 0): void {
-  f.box(material, [width, height, 0.02], [x, 0, z + depth / 2])
+  f.flatBox(material, [width, height, 0.02], [x, 0, z + depth / 2])
 }
 
 /** かべに はりつけた まるい とけい。 */
@@ -119,9 +119,9 @@ function setInstance(mesh: THREE.InstancedMesh, index: number, x: number, y: num
 }
 
 /** ジェットコースターの せんろ（0〜1 で 1しゅう）。 */
-function coasterPoint(t: number): THREE.Vector3 {
+function coasterPoint(t: number, out = new THREE.Vector3()): THREE.Vector3 {
   const angle = t * Math.PI * 2
-  return new THREE.Vector3(Math.cos(angle) * 0.7, 0.3 + 0.2 * Math.sin(angle * 2 + 0.6) + 0.12 * Math.sin(angle), Math.sin(angle) * 0.55)
+  return out.set(Math.cos(angle) * 0.7, 0.3 + 0.2 * Math.sin(angle * 2 + 0.6) + 0.12 * Math.sin(angle), Math.sin(angle) * 0.55)
 }
 
 const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
@@ -153,7 +153,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#4f78a8', [0.52, 0.08, 0.52], [0, 2, 0])
     f.box('#4f78a8', [0.22, 0.12, 0.22], [0, 2.08, 0])
     f.cyl('#7b8794', 0.012, 0.25, [0.13, 2.08, 0.13], 6)
-    f.ball(f.kit.glow('red'), 0.026, [0.13, 2.35, 0.13], 1)
+    f.flatBall(f.kit.glow('red'), 0.026, [0.13, 2.35, 0.13], 0)
     door(f, '#3f5f86', 0.14, 0.16, 0, 0.46)
     const rows = Array.from({ length: 11 }, (_, index) => 0.32 + index * 0.16)
     frontWindows(f, c, 0.46, grid([-0.1, 0.1], rows, 0.13, 0.07), 0, true)
@@ -179,10 +179,10 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   cake: (f, c) => {
     f.box('#ffe1ec', [0.62, 0.34, 0.52], [0, 0, 0])
     f.box('#f06d9b', [0.68, 0.06, 0.6], [0, 0.34, 0])
-    for (let n = 0; n < 6; n += 1) f.ball('#f06d9b', 0.036, [-0.27 + n * 0.108, 0.34, 0.3], 1)
-    f.cyl('#fff8f0', 0.16, 0.12, [0, 0.4, 0], 16)
-    f.cyl('#ff9ec0', 0.166, 0.035, [0, 0.5, 0], 16)
-    f.ball('#e53935', 0.045, [0, 0.58, 0], 1)
+    for (let n = 0; n < 6; n += 1) f.flatBall('#f06d9b', 0.036, [-0.27 + n * 0.108, 0.34, 0.3], 0)
+    f.cyl('#fff8f0', 0.16, 0.12, [0, 0.4, 0], 14)
+    f.cyl('#ff9ec0', 0.166, 0.035, [0, 0.5, 0], 14)
+    f.ball('#e53935', 0.045, [0, 0.58, 0], 0)
     door(f, '#b26a4a', 0.12, 0.22, 0.18, 0.52)
     frontWindows(f, c, 0.52, [[-0.12, 0.15, 0.24, 0.14]])
   },
@@ -233,7 +233,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     frontWindows(f, c, 0.62, [[-0.28, 0.18, 0.08, 0.06], [0.12, 0.18, 0.08, 0.06]])
     // えんとつの けむり。のぼりながら ふくらみ、きえて また でる。3つの たまを 1かいで えがく。
     const smoke = f.group([0.28, 0.92, -0.2])
-    const puffs = f.kit.instanced(f.kit.ball(1), f.kit.mat('#eef1f4', { opacity: 0.9, rough: 1 }), 3, false)
+    const puffs = f.kit.instanced(f.kit.ball(0), f.kit.mat('#eef1f4', { opacity: 0.9, rough: 1 }), 3, false)
     smoke.add(puffs)
     c.animate(smoke, (seconds) => {
       for (let index = 0; index < 3; index += 1) {
@@ -250,10 +250,10 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     for (let n = 0; n < 9; n += 1) f.box('#ffd8a8', [0.1, 0.06, 0.012], [-0.8 + n * 0.2, 0.33, 0.305])
     f.box('#ffd43b', [0.6, 0.18, 0.04], [0, 0.48, 0.24])
     f.box('#46404f', [0.12, 0.04, 0.01], [-0.12, 0.55, 0.262])
-    f.ball('#e03131', 0.035, [0.15, 0.57, 0.27], 1)
-    f.ball('#fd7e14', 0.032, [0.22, 0.57, 0.27], 1)
+    f.flatBall('#e03131', 0.035, [0.15, 0.57, 0.27], 0)
+    f.flatBall('#fd7e14', 0.032, [0.22, 0.57, 0.27], 0)
     f.box('#b9773f', [0.32, 0.1, 0.16], [-0.66, 0, 0.42])
-    for (const [x, color] of [[-0.76, '#e03131'], [-0.66, '#fd7e14'], [-0.56, '#82c91e']] as const) f.ball(color, 0.04, [x, 0.13, 0.42], 1)
+    for (const [x, color] of [[-0.76, '#e03131'], [-0.66, '#fd7e14'], [-0.56, '#82c91e']] as const) f.flatBall(color, 0.04, [x, 0.13, 0.42], 0)
     frontWindows(f, c, 0.6, [[-0.45, 0.24, 0.5, 0.16], [0.5, 0.24, 0.5, 0.16], [0, 0.15, 0.24, 0.3]])
   },
   school: (f, c) => {
@@ -288,13 +288,13 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     frontWindows(f, c, 0.56, grid([-0.22, 0, 0.22], [0.35], 0.12, 0.09))
     f.box('#e2483d', [0.14, 0.88, 0.14], [0.26, 0, -0.17])
     f.box('#9e2a22', [0.18, 0.05, 0.18], [0.26, 0.88, -0.17])
-    f.ball(f.kit.glow('red'), 0.032, [0.26, 0.96, -0.17], 1)
+    f.flatBall(f.kit.glow('red'), 0.032, [0.26, 0.96, -0.17], 0)
   },
   police: (f, c) => {
     f.box('#eef3fb', [0.68, 0.42, 0.52], [0, 0, 0])
     f.box('#2f4fa2', [0.72, 0.08, 0.56], [0, 0.42, 0])
     f.cyl('#46404f', 0.04, 0.03, [0, 0.5, 0], 10)
-    f.ball(f.kit.glow('red'), 0.045, [0, 0.55, 0], 1)
+    f.flatBall(f.kit.glow('red'), 0.045, [0, 0.55, 0], 0)
     f.cyl('#ffd43b', 0.05, 0.012, [0, 0.46, 0.28], 5, 1, [Math.PI / 2, 0, 0])
     door(f, '#6a7fb3', 0.13, 0.21, 0, 0.52)
     frontWindows(f, c, 0.52, grid([-0.2, 0.2], [0.13, 0.31], 0.13, 0.1))
@@ -393,7 +393,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#fff3bf', [0.56, 0.14, 0.04], [0, 0.46, 0.24])
     f.box('#46404f', [0.36, 0.07, 0.01], [0, 0.495, 0.262])
     for (let n = 0; n < 4; n += 1) f.box('#ffffff', [0.06, 0.045, 0.005], [-0.12 + n * 0.08, 0.507, 0.268])
-    for (let n = 0; n < 7; n += 1) f.ball(f.kit.glow('bulb'), 0.016, [-0.25 + (n * 0.5) / 6, 0.6, 0.26], 1)
+    for (let n = 0; n < 7; n += 1) f.flatBall(f.kit.glow('bulb'), 0.016, [-0.25 + (n * 0.5) / 6, 0.6, 0.26], 0)
     door(f, '#e03131', 0.2, 0.22, 0, 0.56, -0.02)
     f.box('#46404f', [0.008, 0.22, 0.022], [0, 0, 0.26])
     f.box('#e03131', [0.36, 0.02, 0.1], [0, 0.25, 0.31])
@@ -412,7 +412,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     for (const x of [-0.03, 0, 0.03]) f.box('#e03131', [0.012, 0.045, 0.005], [x, 0.345, 0.222])
     // やねの うえに ゆげが ふわふわ のぼる。3つの たまを 1かいで えがく。
     const steam = f.group([0, 0.5, -0.04])
-    const puffs = f.kit.instanced(f.kit.ball(1), f.kit.mat('#ffffff', { opacity: 0.8, rough: 1 }), 3, false)
+    const puffs = f.kit.instanced(f.kit.ball(0), f.kit.mat('#ffffff', { opacity: 0.8, rough: 1 }), 3, false)
     steam.add(puffs)
     c.animate(steam, (seconds) => {
       for (let index = 0; index < 3; index += 1) {
@@ -509,7 +509,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#e03131', [0.012, 0.08, 0.05], [0, 0.15, -0.29])
     for (const x of [-0.07, 0.07]) f.box('#46404f', [0.012, 0.012, 0.22], [x, 0.05, 0.03])
     f.box('#46404f', [0.02, 0.06, 0.02], [0, 0.22, 0.03])
-    for (const x of [-0.38, 0.38]) for (const z of [-0.38, 0.38]) f.ball(f.kit.glow('bulb'), 0.02, [x, 0.05, z], 1)
+    for (const x of [-0.38, 0.38]) for (const z of [-0.38, 0.38]) f.flatBall(f.kit.glow('bulb'), 0.02, [x, 0.05, z], 0)
     // くるくる まわる プロペラ。
     const holder = f.group([0, 0.28, 0.03])
     const { frame: m, cluster } = f.kit.moving()
@@ -565,7 +565,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.cyl('#eef3fb', 0.07, 0.8, [0.7, 0.02, 0.45], 10)
     f.cyl(windowMat(f, c), 0.13, 0.1, [0.7, 0.82, 0.45], 10)
     f.cyl('#4f78a8', 0.15, 0.04, [0.7, 0.92, 0.45], 10)
-    f.ball(f.kit.glow('red'), 0.025, [0.7, 0.99, 0.45], 1)
+    f.flatBall(f.kit.glow('red'), 0.025, [0.7, 0.99, 0.45], 0)
   },
   tree: (f, c) => grove(f, c, '#4caf50', '#7dd181'),
   sakura: (f, c) => grove(f, c, '#f8bbd0', '#ff86b0'),
@@ -577,8 +577,8 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       f.cyl('#4f9a3a', 0.008, 0.07, [x, 0.04, z], 4)
-      f.ball(color, 0.045, [x, 0.12, z], 1, 0.6)
-      f.ball('#fff6cc', 0.018, [x, 0.14, z], 0)
+      f.flatBall(color, 0.045, [x, 0.12, z], 0, 0.6)
+      f.flatBall('#fff6cc', 0.018, [x, 0.14, z], 0)
     })
   },
   farm: (f) => {
@@ -610,7 +610,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     const spray = f.group([0, 0.3, 0])
     const jet = f.kit.mesh(f.kit.cyl(8, 0.35), water, [0, 0, 0], [0.035, 0.2, 0.035], [0, 0, 0], false)
     spray.add(jet)
-    const drops = f.kit.instanced(f.kit.ball(1), water, 4, false)
+    const drops = f.kit.instanced(f.kit.ball(0), water, 4, false)
     spray.add(drops)
     c.animate(spray, (seconds) => {
       jet.scale.y = 0.2 * (1 + Math.sin(seconds * 5) * 0.2)
@@ -675,7 +675,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     }
     for (let n = 0; n < 8; n += 1) {
       const angle = ((n + 0.5) * Math.PI) / 4
-      flat.ball(kit.glow('bulb'), 0.022, [Math.cos(angle) * 0.42, Math.sin(angle) * 0.42, 0.02], 1)
+      flat.ball(kit.glow('bulb'), 0.022, [Math.cos(angle) * 0.42, Math.sin(angle) * 0.42, 0.02], 0)
     }
     m.ball('#ffffff', 0.045, [0, 0, 0], 0)
     const wheel = cluster.build()
@@ -696,7 +696,9 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
         setInstance(bodies, index, x, y - 0.12, 0, 0.09, 0.08, 0.09)
         setInstance(glass, index, x, y - 0.1, 0, 0.095, 0.03, 0.07)
       }
-      for (const mesh of [rods, bodies, glass]) mesh.instanceMatrix.needsUpdate = true
+      rods.instanceMatrix.needsUpdate = true
+      bodies.instanceMatrix.needsUpdate = true
+      glass.instanceMatrix.needsUpdate = true
     })
   },
   merry: (f, c) => {
@@ -719,7 +721,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     })
     for (let n = 0; n < 12; n += 1) {
       const angle = (n / 12) * Math.PI * 2
-      flat.ball(kit.glow('bulb'), 0.018, [Math.cos(angle) * 0.47, 0.42, Math.sin(angle) * 0.47], 1)
+      flat.ball(kit.glow('bulb'), 0.018, [Math.cos(angle) * 0.47, 0.42, Math.sin(angle) * 0.47], 0)
     }
     const top = cluster.build()
     holder.add(top)
@@ -737,7 +739,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#46404f', [0.14, 0.2, 0.02], [0, 0, 0.39])
     for (let n = 0; n < 10; n += 1) {
       const angle = (n / 10) * Math.PI * 2
-      f.ball(f.kit.glow('bulb'), 0.018, [Math.cos(angle) * 0.42, 0.31, Math.sin(angle) * 0.42], 1)
+      f.flatBall(f.kit.glow('bulb'), 0.018, [Math.cos(angle) * 0.42, 0.31, Math.sin(angle) * 0.42], 0)
     }
   },
   castle: (f, c) => {
@@ -763,7 +765,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.cyl(windowMat(f, c), 0.153, 0.04, [0, 0.99, 0], 14)
     f.cyl('#f76707', 0.06, 0.25, [0, 1.07, 0], 8, 0.5)
     f.cyl('#f76707', 0.012, 0.35, [0, 1.3, 0], 6)
-    f.ball(f.kit.glow('red'), 0.03, [0, 1.66, 0], 1)
+    f.flatBall(f.kit.glow('red'), 0.03, [0, 1.66, 0], 0)
   },
   windmill: (f, c) => {
     f.cyl('#f2e2c4', 0.19, 0.5, [0, 0, 0], 8, 0.72)
@@ -856,21 +858,22 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
       holder.add(car)
       return car
     })
+    const at = new THREE.Vector3()
     const heading = new THREE.Vector3()
     c.animate(holder, (seconds) => {
       cars.forEach((car, index) => {
         const t = (seconds * 0.11 + c.noise(7) - index * 0.03 + 1) % 1
-        const at = coasterPoint(t)
+        coasterPoint(t, at)
         car.position.copy(at)
-        car.quaternion.setFromUnitVectors(FORWARD, heading.copy(coasterPoint((t + 0.01) % 1)).sub(at).normalize())
+        car.quaternion.setFromUnitVectors(FORWARD, coasterPoint((t + 0.01) % 1, heading).sub(at).normalize())
       })
     })
   },
   stadium: (f) => {
-    f.cyl('#d0d7e2', 0.92, 0.22, [0, 0, 0], 32)
-    f.cyl('#4dabf7', 0.8, 0.004, [0, 0.22, 0], 32)
-    f.cyl('#a5d8ff', 0.7, 0.006, [0, 0.22, 0], 32)
-    f.cyl('#69c048', 0.6, 0.01, [0, 0.222, 0], 32)
+    f.cyl('#d0d7e2', 0.92, 0.22, [0, 0, 0], 24)
+    f.cyl('#4dabf7', 0.8, 0.004, [0, 0.22, 0], 24)
+    f.cyl('#a5d8ff', 0.7, 0.006, [0, 0.22, 0], 24)
+    f.cyl('#69c048', 0.6, 0.01, [0, 0.222, 0], 24)
     for (const x of [-0.42, 0, 0.42]) f.box('#ffffff', [0.012, 0.004, 0.62], [x, 0.232, 0])
     for (const z of [-0.31, 0.31]) f.box('#ffffff', [0.84, 0.004, 0.012], [0, 0.232, z])
     for (const x of [-0.4, 0.4]) f.box('#ffffff', [0.02, 0.06, 0.14], [x, 0.232, 0])
