@@ -5,7 +5,8 @@ import { ToolIcon } from './PartArt'
 import { partLabel } from './parts'
 import { playTownSound } from './sounds'
 import { GROUND_LABELS, type Town } from './town'
-import type { VehicleKind } from './vehicles'
+import { VEHICLE_NAMES, type VehicleKind } from './vehicles'
+import { WeatherButton, WeatherOverlay, type Weather } from './TownWeather'
 import { createTownScene, type TownPick, type TownSceneHandle, type VehicleCounts } from './three/townScene'
 import styles from './Town3D.module.css'
 
@@ -17,6 +18,9 @@ type Props = {
   focus: number
   night: boolean
   onToggleNight: () => void
+  weather: Weather
+  rainbow: boolean
+  onChangeWeather: (next: Weather) => void
   sound: boolean
   onToggleSound: () => void
   onClose: () => void
@@ -29,19 +33,19 @@ function prefersReducedMotion(): boolean {
 }
 
 function pickLabel(pick: TownPick): string {
-  if (pick.kind === 'vehicle') return pick.vehicle === 'car' ? 'くるま' : 'でんしゃ'
+  if (pick.kind === 'vehicle') return VEHICLE_NAMES[pick.vehicle][1]
   if (pick.kind === 'ground') return GROUND_LABELS[pick.ground]
   const name = partLabel(pick.part)
   return pick.bridge ? `${name}の はし` : name
 }
 
 function PickIcon({ pick }: { pick: TownPick }) {
-  if (pick.kind === 'vehicle') return <span className={styles.bubbleEmoji} aria-hidden="true">{pick.vehicle === 'car' ? '🚗' : '🚃'}</span>
+  if (pick.kind === 'vehicle') return <span className={styles.bubbleEmoji} aria-hidden="true">{VEHICLE_NAMES[pick.vehicle][0]}</span>
   if (pick.kind === 'ground') return pick.ground === 'grass' ? <span className={styles.bubbleEmoji} aria-hidden="true">🌱</span> : <ToolIcon tool={pick.ground} />
   return <ToolIcon tool={pick.part === 'crossing' ? 'rail' : pick.part} />
 }
 
-export default function Town3D({ town, focus, night, onToggleNight, sound, onToggleSound, onClose }: Props) {
+export default function Town3D({ town, focus, night, onToggleNight, weather, rainbow, onChangeWeather, sound, onToggleSound, onClose }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const handle = useRef<TownSceneHandle | null>(null)
   const initialNight = useRef(night)
@@ -77,7 +81,11 @@ export default function Town3D({ town, focus, night, onToggleNight, sound, onTog
 
   useEffect(() => {
     handle.current?.setNight(night)
-  }, [night])
+  }, [night, town])
+
+  useEffect(() => {
+    handle.current?.setWeather(weather)
+  }, [weather, town])
 
   useEffect(() => {
     if (!picked) return undefined
@@ -112,6 +120,12 @@ export default function Town3D({ town, focus, night, onToggleNight, sound, onTog
       handle.current?.land()
       setRiding(null)
       playTownSound('select')
+    })
+  }
+
+  function launchFireworks() {
+    press(() => {
+      if (handle.current?.fireworks()) playTownSound('grow')
     })
   }
 
@@ -159,6 +173,7 @@ export default function Town3D({ town, focus, night, onToggleNight, sound, onTog
       <button type="button" className={styles.iconButton} onClick={() => press(onToggleNight)} aria-label={night ? 'ひるに する' : 'よるに する'} aria-pressed={night}>
         <span aria-hidden="true">{night ? '☀️' : '🌙'}</span>
       </button>
+      <WeatherButton weather={weather} onClick={onChangeWeather} className={styles.iconButton} />
       <button type="button" className={styles.iconButton} onClick={onToggleSound} aria-label="おと" aria-pressed={sound}>
         <span aria-hidden="true">{sound ? '🔊' : '🔇'}</span>
       </button>
@@ -172,6 +187,10 @@ export default function Town3D({ town, focus, night, onToggleNight, sound, onTog
         tabIndex={0}
         aria-label="3Dの まち。ゆびで うごかすと まわるよ。2ほんゆびで ずらしたり ちかづいたり できるよ"
       />
+      {ready && <WeatherOverlay weather={weather} rainbow={rainbow && !night} />}
+      {ready && night && <button type="button" className={styles.fireworks} onClick={launchFireworks}>
+        <span aria-hidden="true">🎆 </span>はなび
+      </button>}
       {status === 'loading' && <p className={styles.message} role="status">じゅんびちゅう…</p>}
       {status === 'error' && <div className={styles.message} role="alert">
         <p>3Dで みられなかったよ</p>
@@ -197,14 +216,14 @@ export default function Town3D({ town, focus, night, onToggleNight, sound, onTog
         : <button type="button" className={styles.barButton} onClick={land} aria-label="そらから みる">
           <span aria-hidden="true">🎈</span>
         </button>}
-      <button type="button" className={styles.barButton} onClick={() => board('car')} disabled={!counts.car}
-        aria-label={riding === 'car' ? 'つぎの くるまに のる' : 'くるまに のる'} aria-pressed={riding === 'car'}>
-        <span aria-hidden="true">🚗</span>
-      </button>
-      <button type="button" className={styles.barButton} onClick={() => board('train')} disabled={!counts.train}
-        aria-label={riding === 'train' ? 'つぎの でんしゃに のる' : 'でんしゃに のる'} aria-pressed={riding === 'train'}>
-        <span aria-hidden="true">🚃</span>
-      </button>
+      {(Object.keys(VEHICLE_NAMES) as VehicleKind[]).map((kind) => {
+        if (!counts[kind] && kind !== 'car' && kind !== 'train') return null
+        const [icon, name] = VEHICLE_NAMES[kind]
+        return <button key={kind} type="button" className={styles.barButton} onClick={() => board(kind)} disabled={!counts[kind]}
+          aria-label={`${riding === kind ? 'つぎの ' : ''}${name}に のる`} aria-pressed={riding === kind}>
+          <span aria-hidden="true">{icon}</span>
+        </button>
+      })}
     </nav>}
   </div>
 }

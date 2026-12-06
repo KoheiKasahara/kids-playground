@@ -3,11 +3,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { observeGameActivity } from '../../../utils/gameActivity'
 import type { TilePart } from '../parts'
 import { COLS, ROWS, type Ground, type Town } from '../town'
+import { flightsOf } from '../airTraffic'
+import type { Weather } from '../TownWeather'
 import type { VehicleKind } from '../vehicles'
 import { buildTownModel, type TownModel } from './townModel'
 import { buildingCenter, farDistance, fitDistance, tileAt, tileCenter } from './townLayout'
-import { advanceTracks, startTracks, trackPoseInto, type Track, type TrackPose } from './vehicleTracks'
-import { RIDE_HEIGHT, vehicleModel } from './vehicleModels'
+import { advanceTracks, headingOf, startTracks, trackPoseInto, type Track, type TrackPose } from './vehicleTracks'
+import { surfaceHeight, vehicleModel } from './vehicleModels'
+import { createTownFireworks } from './townFireworks'
 
 // できた まちを 3D で ながめる がめん。three.js の OrbitControls で 1ぽんゆびで まわし、2ほんゆびで ずらす・ちかづく。
 // くるま・でんしゃは 2D と おなじ きまりで はしり、のって ながめる ことも できる。
@@ -17,7 +20,7 @@ export type TownPick =
   | { kind: 'ground'; ground: Ground }
   | { kind: 'vehicle'; vehicle: VehicleKind }
 
-export type VehicleCounts = Record<VehicleKind, number>
+export type VehicleCounts = { car: number; train: number } & Partial<Record<VehicleKind, number>>
 
 export type TownSceneCallbacks = {
   /** かけるように なった。はしって いる のりものの かずも しらせる。 */
@@ -31,6 +34,8 @@ export type TownSceneCallbacks = {
 
 export type TownSceneHandle = {
   setNight: (night: boolean) => void
+  setWeather: (weather: Weather) => void
+  fireworks: () => boolean
   setTour: (on: boolean) => void
   /** よこに まわす（1 で みぎへ）。 */
   turn: (step: number) => void
@@ -60,14 +65,19 @@ const TAP_PX = 8
 const SKY = { day: new THREE.Color('#bfe6ff'), night: new THREE.Color('#141c3a') }
 const HEMI = { day: new THREE.Color('#ffffff'), night: new THREE.Color('#8ea2ff'), groundDay: new THREE.Color('#9ccf73'), groundNight: new THREE.Color('#1d2540') }
 const SUN = { day: new THREE.Color('#fff4e0'), night: new THREE.Color('#a9bcff') }
+const WEATHER_SKY = { rain: new THREE.Color('#849cba'), snow: new THREE.Color('#d7e3f0') }
 const CLOUD = { day: new THREE.Color('#ffffff'), night: new THREE.Color('#5b6488') }
 /** のって いる ときの カメラ（のりものの うしろ・うえ と、みる さき）。 */
-const RIDE_CAMERA: Record<VehicleKind, { back: number; up: number; ahead: number; look: number }> = {
-  car: { back: 0.8, up: 0.36, ahead: 0.9, look: 0.08 },
+const ROAD_CAMERA = { back: 0.8, up: 0.36, ahead: 0.9, look: 0.08 }
+const RIDE_CAMERA: Partial<Record<VehicleKind, typeof ROAD_CAMERA>> = {
   train: { back: 1.45, up: 0.72, ahead: 1.1, look: 0 },
+  boat: { back: 0.92, up: 0.35, ahead: 1.35, look: 0.08 },
+  yacht: { back: 1.1, up: 0.53, ahead: 1.4, look: 0.09 },
+  plane: { back: 2.3, up: 1.25, ahead: 5.3, look: -3.25 },
+  helicopter: { back: 1.8, up: 1.05, ahead: 4.2, look: -2.05 },
 }
 const NOOP: TownSceneHandle = {
-  setNight: () => {}, setTour: () => {}, turn: () => {}, zoom: () => {}, ride: () => false, land: () => {}, dispose: () => {},
+  setNight: () => {}, setWeather: () => {}, fireworks: () => false, setTour: () => {}, turn: () => {}, zoom: () => {}, ride: () => false, land: () => {}, dispose: () => {},
 }
 
 /** これより せまい がめんは スマホと して かるく えがく。 */
@@ -190,19 +200,28 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   const sky = skyDecor()
   scene.add(sky.group)
 
-  // くるま・でんしゃ。
   const random = Math.random
   let tracks: Track[] = startTracks(town, random)
-  const vehicles = new Map<number, THREE.Group>()
+  const vehicles = new Map<number, { group: THREE.Group; kind: VehicleKind }>()
   const vehicleRoot = new THREE.Group()
   vehicleRoot.name = 'town-vehicles'
-  for (const track of tracks) {
-    const group = vehicleModel(model.kit, track.lead.kind, track.lead.variant)
-    group.userData.vehicleId = track.lead.id
-    vehicles.set(track.lead.id, group)
+
+  function addVehicle(id: number, kind: VehicleKind, variant: number) {
+    const group = vehicleModel(model.kit, kind, variant)
+    vehicles.set(id, { group, kind })
     vehicleRoot.add(group)
+    return group
   }
+
+  for (const { lead } of tracks) addVehicle(lead.id, lead.kind, lead.variant)
+  const flights = flightsOf(town).map((flight, index) => {
+    const group = addVehicle(-index - 1, flight.kind, 0)
+    return { flight, group, rotor: group.getObjectByName('helicopter-rotor') }
+  })
   scene.add(vehicleRoot)
+
+  const fireworkShow = createTownFireworks(reducedMotion)
+  scene.add(fireworkShow.root)
   let progress = 0
 
   // タップした ところの しるし。
@@ -236,6 +255,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   let fit = 24
   let nightness = night ? 1 : 0
   let nightTarget = nightness
+  let weather: Weather = 'sunny'
   let tourWanted = !reducedMotion
   let intro: { start: number } | null = reducedMotion ? null : { start: 0 }
   type Mode = { kind: 'sky' } | { kind: 'ride'; id: number } | { kind: 'return' }
@@ -264,14 +284,16 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   }
 
   function applyNight(amount: number) {
-    ;(scene.background as THREE.Color).copy(SKY.day).lerp(SKY.night, amount)
+    const overcast = weather !== 'sunny'
+    const background = scene.background as THREE.Color
+    background.copy(weather === 'sunny' ? SKY.day : WEATHER_SKY[weather]).lerp(SKY.night, amount)
     hemi.color.copy(HEMI.day).lerp(HEMI.night, amount)
     hemi.groundColor.copy(HEMI.groundDay).lerp(HEMI.groundNight, amount)
     hemi.intensity = 1.7 + (0.4 - 1.7) * amount
     sun.color.copy(SUN.day).lerp(SUN.night, amount)
-    sun.intensity = 2.4 + (0.5 - 2.4) * amount
-    sky.stars.opacity = amount
-    sky.moon.opacity = amount
+    sun.intensity = (2.4 + (0.5 - 2.4) * amount) * (overcast ? 0.65 : 1)
+    sky.stars.opacity = overcast ? 0 : amount
+    sky.moon.opacity = amount * (overcast ? 0.35 : 1)
     sky.cloud.color.copy(CLOUD.day).lerp(CLOUD.night, amount)
     model.setNight(amount)
   }
@@ -320,17 +342,26 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     }
   }
 
-  function trackOf(id: number): Track | undefined {
-    return tracks.find((track) => track.lead.id === id)
-  }
-
   function updateVehicles() {
     for (const track of tracks) {
-      const group = vehicles.get(track.lead.id)
+      const group = vehicles.get(track.lead.id)?.group
       if (!group) continue
       trackPoseInto(track, progress, poseScratch)
-      group.position.set(poseScratch.x, RIDE_HEIGHT[track.lead.kind], poseScratch.z)
+      group.position.set(poseScratch.x, surfaceHeight(track.lead.kind), poseScratch.z)
       group.rotation.y = poseScratch.heading
+    }
+    for (const { flight, group, rotor } of flights) {
+      const angle = flight.start * Math.PI / 180 + (seconds / flight.seconds) * Math.PI * 2
+      const sin = Math.sin(angle)
+      const cos = Math.cos(angle)
+      group.position.set(
+        flight.x + flight.radiusX * sin - COLS / 2,
+        flight.altitude + sin * 0.32,
+        flight.z - flight.radiusZ * cos - ROWS / 2,
+      )
+      group.rotation.y = headingOf(flight.radiusX * cos, flight.radiusZ * sin)
+      group.rotation.z = flight.kind === 'plane' ? -0.18 : -0.06
+      if (rotor && !reducedMotion) rotor.rotation.y = seconds * 26
     }
   }
 
@@ -341,7 +372,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
       let near = false
       for (const track of tracks) {
         if (track.lead.kind !== 'train') continue
-        const position = vehicles.get(track.lead.id)?.position
+        const position = vehicles.get(track.lead.id)?.group.position
         if (position && Math.hypot(position.x - crossing.center.x, position.z - crossing.center.z) < 1.4) {
           near = true
           break
@@ -370,13 +401,13 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
 
   function updateCamera(dt: number) {
     if (mode.kind === 'ride') {
-      const track = trackOf(mode.id)
-      const group = vehicles.get(mode.id)
-      if (!track || !group) {
+      const vehicle = vehicles.get(mode.id)
+      if (!vehicle) {
         land()
         return
       }
-      const setting = RIDE_CAMERA[track.lead.kind]
+      const { group, kind } = vehicle
+      const setting = RIDE_CAMERA[kind] ?? ROAD_CAMERA
       rideForward.set(-Math.sin(group.rotation.y), 0, -Math.cos(group.rotation.y))
       rideEye.copy(group.position).addScaledVector(rideForward, -setting.back).setY(group.position.y + setting.up)
       rideAhead.copy(group.position).addScaledVector(rideForward, setting.ahead).setY(group.position.y + setting.look)
@@ -435,6 +466,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     for (const tick of model.ticks) tick(reducedMotion ? 0 : seconds)
     sky.group.rotation.y = reducedMotion ? 0 : seconds * 0.01
     updateMarker()
+    fireworkShow.update(seconds)
     updateCamera(dt)
     updateShadow()
     renderer.render(scene, camera)
@@ -495,7 +527,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   }
 
   function ride(kind: VehicleKind): boolean {
-    const candidates = tracks.filter((track) => track.lead.kind === kind).map((track) => track.lead.id).sort((a, b) => a - b)
+    const candidates = [...vehicles].filter(([, vehicle]) => vehicle.kind === kind).map(([id]) => id)
     if (!candidates.length) return false
     const current = mode.kind === 'ride' ? mode.id : null
     const index = current === null ? -1 : candidates.indexOf(current)
@@ -599,17 +631,24 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     if (active) start()
     else stop()
   })
-  const count = (kind: VehicleKind) => tracks.filter((track) => track.lead.kind === kind).length
-  callbacks.ready({ car: count('car'), train: count('train') })
+  const counts: VehicleCounts = { car: 0, train: 0 }
+  for (const { kind } of vehicles.values()) counts[kind] = (counts[kind] ?? 0) + 1
+  callbacks.ready(counts)
 
   return {
     setNight(next) {
       nightTarget = next ? 1 : 0
+      if (!next) fireworkShow.stop()
       if (reducedMotion) {
         nightness = nightTarget
         applyNight(nightness)
       }
     },
+    setWeather(next) {
+      weather = next
+      applyNight(nightness)
+    },
+    fireworks: () => !disposed && !failed && nightTarget === 1 && fireworkShow.launch(camera, seconds),
     setTour(on) {
       tourWanted = on
       if (on) intro = null
@@ -633,6 +672,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
       canvas.removeEventListener('webglcontextlost', lost)
       scene.remove(vehicleRoot, sky.group, marker)
       vehicleRoot.clear()
+      fireworkShow.dispose()
       model.dispose()
       sky.dispose()
       markerGeometry.dispose()

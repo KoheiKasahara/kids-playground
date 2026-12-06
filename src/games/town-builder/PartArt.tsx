@@ -3,7 +3,7 @@ import { findPart, isBuilding, sizeOf, spanOf, type BuildingId, type CategoryId,
 import { COLS, colOf, rowOf, type Ground, type Town } from './town'
 import { artId, bodyKey, railKey, roadKey, windowKey } from './sharedArt'
 import { directions, pathOf, segmentsOf } from './trackGeometry'
-import { CAR_COLORS, TRAIN_COLORS } from './vehicles'
+import { CAR_COLORS, SERVICE_COLORS, TRAIN_COLORS, type VehicleKind } from './vehicles'
 import styles from './PartArt.module.css'
 
 // まちの え。どの マスも 0〜100 の viewBox に えがく。
@@ -1051,7 +1051,7 @@ export function ToolIcon({ tool }: { tool: ToolId }) {
 // ---- のりもの -----------------------------------------------------------
 
 /** うえ（きた）むきの くるま・でんしゃ。しゅるいと いろが おなじ あいだは かきなおさない。 */
-export const VehicleArt = memo(function VehicleArt({ kind, variant }: { kind: 'car' | 'train'; variant: number }) {
+export const VehicleArt = memo(function VehicleArt({ kind, variant }: { kind: VehicleKind; variant: number }) {
   if (kind === 'train') {
     const color = TRAIN_COLORS[variant % TRAIN_COLORS.length]
     return <svg viewBox="0 0 40 60" className={styles.vehicle} aria-hidden="true" focusable="false">
@@ -1061,11 +1061,41 @@ export const VehicleArt = memo(function VehicleArt({ kind, variant }: { kind: 'c
       <circle className={styles.headlight} cx="20" cy="4" r="2.5" />
     </svg>
   }
-  const color = CAR_COLORS[variant % CAR_COLORS.length]
+  if (kind === 'plane' || kind === 'helicopter' || kind === 'boat' || kind === 'yacht') {
+    return <svg viewBox="0 0 40 40" className={styles.vehicle} aria-hidden="true" focusable="false">
+      {kind === 'plane' && <>
+        <path d="M20 4l3 3v11l14 8v4l-14-3v5l5 4v2l-8-2-8 2v-2l5-4v-5L3 30v-4l14-8V7z" fill="#f4faff" {...LINE} />
+        <path d="M17 20h6M17 24h6" stroke="#4dabf7" strokeWidth="2" />
+      </>}
+      {kind === 'helicopter' && <>
+        <path d="M18 21v13l-5 3h14l-5-3V21" fill="#fab005" {...LINE} />
+        <rect x="13" y="5" width="14" height="22" rx="6" fill="#fab005" {...LINE} />
+        <path d="M16 12q4-6 8 0v4h-8z" fill="#bce9ff" />
+        <path d="M5 19h30" stroke="#46404f" strokeWidth="2.5" strokeLinecap="round" />
+      </>}
+      {(kind === 'boat' || kind === 'yacht') && <>
+        <path d="M12 31l-4 7M28 31l4 7" stroke="#e3faff" strokeWidth="2" strokeLinecap="round" />
+        <path d="M20 3q10 8 11 18l-3 13H12L9 21q1-10 11-18z" fill={kind === 'boat' ? '#1971c2' : '#f08c00'} {...LINE} />
+        {kind === 'boat'
+          ? <path d="M13 21q1-7 7-10 6 3 7 10z" fill="#e7f5ff" />
+          : <path d="M20 8l7 20H13z" fill="#fff7e6" {...LINE} strokeWidth="1.3" />}
+      </>}
+    </svg>
+  }
+  const color = SERVICE_COLORS.get(kind) ?? CAR_COLORS[variant % CAR_COLORS.length]
   return <svg viewBox="0 0 40 40" className={styles.vehicle} aria-hidden="true" focusable="false">
     <rect x="10" y="3" width="20" height="34" rx="7" fill={color} {...LINE} strokeWidth={2} />
     <rect x="13" y="10" width="14" height="7" rx="2" fill="#cfeefe" />
-    <rect x="13" y="27" width="14" height="5" rx="2" fill="#cfeefe" />
+    {kind === 'car' && <rect x="13" y="27" width="14" height="5" rx="2" fill="#cfeefe" />}
+    {kind === 'fire-engine' && <path d="M16 20v13m8-13v13m-8-10h8m-8 4h8m-8 4h8" stroke="#fff3bf" strokeWidth="1.8" />}
+    {kind === 'police-car' && <path d="M11 20h18v7H11z" fill="#243653" />}
+    {kind === 'ambulance' && <path d="M20 21v11m-5-5.5h10" stroke="#e03131" strokeWidth="3" />}
+    {kind === 'mail-van' && <>
+      <rect x="14" y="22" width="12" height="9" rx="1" fill="#fff7e6" />
+      <path d="M14 23l6 4 6-4" fill="none" stroke="#d9480f" />
+    </>}
+    {kind === 'bus' && <path d="M13 20h3v13h-3zm11 0h3v13h-3z" fill="#cfeefe" />}
+    {(kind === 'police-car' || kind === 'fire-engine' || kind === 'ambulance') && <rect x="15" y="17" width="10" height="3" rx="1" fill={kind === 'police-car' ? '#4dabf7' : '#ff6b6b'} />}
     <circle className={styles.headlight} cx="14" cy="5" r="2" />
     <circle className={styles.headlight} cx="26" cy="5" r="2" />
   </svg>

@@ -672,3 +672,58 @@
 @media (max-width: 480px) {
   .titleEmoji { display: none; }
 }
+
+.vehicle[data-kind='bus'],
+.vehicle[data-kind='boat'],
+.vehicle[data-kind='yacht'] {
+  width: calc(var(--tile) * 0.48);
+  height: calc(var(--tile) * 0.55);
+}
+
+.flight {
+  position: absolute;
+  left: calc(var(--x) * var(--tile));
+  top: calc(var(--y) * var(--tile));
+  width: 0;
+  height: 0;
+  --angle: calc(var(--start) + var(--town-flight-angle));
+  animation: fly-around var(--period) linear infinite;
+}
+
+.flight span {
+  display: block;
+  width: calc(var(--tile) * 0.72);
+  height: calc(var(--tile) * 0.72);
+  transform: translate(
+    calc(-50% + var(--tile) * var(--radius-x) * sin(var(--angle))),
+    calc(-50% - var(--tile) * var(--radius-z) * cos(var(--angle)))
+  ) rotate(calc(90deg + atan2(var(--radius-z) * sin(var(--angle)), var(--radius-x) * cos(var(--angle)))));
+  filter: drop-shadow(1px 4px 2px #19365666);
+}
+
+.flight[data-kind='helicopter'] span {
+  width: calc(var(--tile) * 0.59);
+  height: calc(var(--tile) * 0.59);
+}
+
+@property --town-flight-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@keyframes fly-around {
+  to { --town-flight-angle: 360deg; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .mapTools:not(.mapToolsLeft) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flight { animation: none; }
+}

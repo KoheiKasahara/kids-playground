@@ -22,7 +22,7 @@ const scene3d = vi.hoisted(() => ({
   fail: false,
   callbacks: null as TownSceneCallbacks | null,
   handle: {
-    setNight: () => {}, setTour: () => {}, turn: () => {}, zoom: () => {}, ride: () => true, land: () => {}, dispose: () => {},
+    setNight: () => {}, setWeather: () => {}, fireworks: () => true, setTour: () => {}, turn: () => {}, zoom: () => {}, ride: () => true, land: () => {}, dispose: () => {},
   } as Record<string, (...args: never[]) => unknown>,
 }))
 vi.mock('./three/townScene', () => ({
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.mocked(playTownSound).mockClear()
   vi.mocked(createTownScene).mockClear()
   scene3d.fail = false
-  for (const key of Object.keys(scene3d.handle)) scene3d.handle[key] = vi.fn(key === 'ride' ? () => true : () => {})
+  for (const key of Object.keys(scene3d.handle)) scene3d.handle[key] = vi.fn(key === 'ride' || key === 'fireworks' ? () => true : () => {})
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -538,6 +538,30 @@ it('opens the finished town in 3D, rides a car, and comes back to building', asy
   expect(createTownScene).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), createTown(), true, expect.anything(), CENTER_INDEX)
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+it('keeps the weather across views and offers fireworks at night', async () => {
+  const user = userEvent.setup()
+  const { container } = mount()
+  await open(user, 'starter')
+
+  await user.click(screen.getByRole('button', { name: /ゆきに する/ }))
+  expect(container.querySelector('[data-weather="snow"]')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /あめに する/ }))
+  expect(container.querySelector('[data-weather="rain"]')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '3Dで みる' }))
+  const dialog = await screen.findByRole('dialog', { name: '3Dで みる' })
+  expect(scene3d.handle.setWeather).toHaveBeenLastCalledWith('rain')
+  expect(dialog.querySelector('[data-weather="rain"]')).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: /はれに する/ }))
+  expect(dialog.querySelector('[data-weather="sunny"]')).toBeInTheDocument()
+
+  expect(within(dialog).queryByRole('button', { name: 'はなび' })).not.toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: 'よるに する' }))
+  await user.click(within(dialog).getByRole('button', { name: 'はなび' }))
+  expect(scene3d.handle.fireworks).toHaveBeenCalledOnce()
+  await user.click(within(dialog).getByRole('button', { name: 'まちづくりに もどる' }))
+  expect(screen.getByRole('button', { name: /おてんきは はれ/ })).toBeInTheDocument()
 })
 
 it('shows the town just built and explains when 3D cannot be shown', async () => {
