@@ -352,6 +352,17 @@ it('limits how finely it draws on phones and very large screens', () => {
   expect(pixelRatioFor(3840, 2160, 1)).toBeCloseTo(Math.sqrt(2_500_000 / (3840 * 2160)))
 })
 
+it('updates moving shadows when an airport is the only source of traffic', () => {
+  const town = applyTool(createEmptyTown(), 24 * COLS + 24, 'airport')
+  const { scene } = setup(town)
+  scene.setTour(false)
+  advance(2500)
+  mock.shadowMap!.needsUpdate = false
+  advance(100)
+  expect(mock.shadowMap!.needsUpdate).toBe(true)
+  scene.dispose()
+})
+
 it('throttles shadow map redraws instead of rebuilding shadows on every frame', () => {
   const { scene } = setup(createEmptyTown())
   expect(mock.shadowMap?.autoUpdate).toBe(false)

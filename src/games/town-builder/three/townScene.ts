@@ -271,7 +271,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
   const pickPoint = new THREE.Vector3()
   const lampOff = model.kit.resolve('#5a1d1d')
   const lampOn = model.crossings.length ? model.kit.resolve(model.kit.glow('red')) : lampOff
-  const hasMovingShadow = tracks.length > 0 || model.ticks.length > 0
+  const hasMovingShadow = vehicles.size > 0 || model.ticks.length > 0
 
   /** はじめの みかた（みなみ がわ から ななめに みおろす）。 */
   function homeSpherical(distance: number) {
