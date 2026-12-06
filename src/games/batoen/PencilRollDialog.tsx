@@ -9,12 +9,13 @@ type Props = {
   faceIndex: number
   turnLabel: string
   human: boolean
+  timeScale: number
   active: boolean
   reducedMotion: boolean
   onFinish: () => void
 }
 
-export default function PencilRollDialog({ character, faceIndex, turnLabel, human, active, reducedMotion, onFinish }: Props) {
+export default function PencilRollDialog({ character, faceIndex, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const elapsed = useRef(0)
@@ -47,7 +48,7 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
     let request = requestAnimationFrame(frame)
     function frame(now: number) {
       // Backgrounded tabs and layout changes never advance an unseen turn.
-      elapsed.current += previous === undefined ? 0 : now - previous
+      elapsed.current += previous === undefined ? 0 : (now - previous) / timeScale
       previous = now
       const progress = Math.min(1, elapsed.current / rollTime)
       const zoom = Math.max(0, Math.min(1, (elapsed.current - rollTime) / zoomTime))
@@ -57,7 +58,7 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
       else request = requestAnimationFrame(frame)
     }
     return () => cancelAnimationFrame(request)
-  }, [active, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, zoomTime])
+  }, [active, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, timeScale, zoomTime])
 
   function advance() {
     if (shown.current) {

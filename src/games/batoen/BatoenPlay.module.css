@@ -135,7 +135,7 @@
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: auto auto minmax(130px, 235px);
+  grid-template-columns: auto auto auto minmax(130px, 235px);
   align-items: end;
   justify-content: end;
   gap: 8px;
@@ -337,22 +337,22 @@
   font-size: clamp(23px, 5.5cqw, 42px);
   font-weight: 900;
   text-shadow: 0 3px #291829, 2px 0 #291829, -2px 0 #291829;
-  animation: float .54s steps(7) both;
+  animation: float calc(var(--effect-time) * .65) steps(7) both;
 }
 .damage[data-heal='true'] { color: #91ffe2; }
-.fighter[data-motion='strike'] img { animation: strike .52s steps(6) both; }
-.fighter[data-motion='hit'] img { animation: hit .51s steps(6) both; }
+.fighter[data-motion='strike'] img { animation: strike calc(var(--effect-time) * .6) ease-in-out both; }
+.fighter[data-motion='hit'] img { animation: hit calc(var(--effect-time) * .6) steps(8) both; }
 .fighter[data-motion='heal'] img { animation: heal .56s steps(6) both; }
 .fighter[data-motion='transform'] img { animation: transform .65s steps(7) both; }
 .fighter[data-motion='guard'] img { animation: guard .52s steps(5) both; }
 
 @keyframes idle { to { transform: translateY(-2px); } }
 @keyframes strike {
-  22% { transform: translateX(calc(var(--strike-x) * -.33)); }
-  56% { transform: translate(var(--strike-x), var(--strike-y)); filter: drop-shadow(0 0 9px #f5d698c1); }
+  20% { transform: translate(calc(var(--strike-x) * -.5), 3%) rotate(-6deg); }
+  42%, 55% { transform: translate(var(--strike-x), var(--strike-y)); filter: drop-shadow(0 0 9px #f5d698c1); }
 }
 @keyframes hit {
-  21% { transform: translateX(calc(var(--strike-x) * -.72)) rotate(6deg); filter: brightness(1.8) drop-shadow(0 0 8px #fff0bc); }
+  42%, 60% { transform: translateX(calc(var(--strike-x) * -.72)) rotate(6deg); filter: brightness(1.8) drop-shadow(0 0 8px #fff0bc); }
 }
 @keyframes heal { 52% { filter: drop-shadow(0 0 13px #86ffe0); transform: translateY(-5%); } }
 @keyframes transform { 32% { transform: scale(1.1); filter: brightness(2) drop-shadow(0 0 18px #caaaff); } }
@@ -361,6 +361,7 @@
 
 .dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: clamp(6px, 2vw, 16px);
@@ -484,7 +485,7 @@
 .facesBody li { padding: 3px 5px; font-size: 13px; background: #23324b; }
 
 @media (max-width: 570px) {
-  .selectionActions { justify-content: stretch; grid-template-columns: auto auto minmax(0, 1fr); }
+  .selectionActions { justify-content: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rollFooter output { text-align: start; }
 }
 
@@ -519,4 +520,53 @@
   .fighter[data-motion] img,
   .damage { animation: none; }
   .meter { transition: none; }
+}
+
+/* A lit platform and label identify the actor even with sound and motion off. */
+.turnBase {
+  position: absolute;
+  z-index: -1;
+  left: 4%;
+  right: 4%;
+  bottom: 17%;
+  height: 20%;
+  border-radius: 50%;
+  background: #10182799;
+  border: 2px solid #7a8aa766;
+  pointer-events: none;
+}
+.fighter[data-active='true'] .turnBase {
+  background: #ffc94fbb;
+  border: 3px solid #fff0aa;
+  box-shadow: 0 0 18px 5px #ffd451a6, inset 0 0 10px #fff3ba;
+}
+.turnTag {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  background: #ffe19a;
+  color: #261c15;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 11px;
+  font-weight: 900;
+}
+.attackFlash {
+  position: absolute;
+  inset: 15% 10% 30%;
+  pointer-events: none;
+  background: linear-gradient(135deg, transparent 42%, #fff9dd 45% 50%, #ffbd55 53%, transparent 57%);
+  filter: drop-shadow(0 0 8px #ffcc70);
+  animation: impact calc(var(--effect-time) * .6) ease-out both;
+}
+.attackFlash[data-blocked='true'] { background: radial-gradient(ellipse, transparent 45%, #a6e9ff 48% 55%, transparent 59%); }
+@keyframes impact {
+  0%, 30% { opacity: 0; transform: scale(.3) rotate(-20deg); }
+  45% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(1.5) rotate(12deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .attackFlash { animation: none; opacity: .65; }
 }

@@ -56,6 +56,22 @@ describe('バトエンのキャラと六面', () => {
 })
 
 describe('4人たいせん', () => {
+  it('最初の席から時計回りに一周し、倒れた席を飛ばす', () => {
+    for (const sample of [0, .25, .5, .75, .999]) {
+      const battle = createBattle('whelp', () => sample)
+      const effect = { kind: 'effect', effect: { move: { kind: 'miss' }, impacts: [] } } as const
+      let current: Battle = battle
+      for (let step = 1; step <= 4; step++) {
+        current = nextTurn({ ...current, phase: effect })
+        expect(current.turn).toBe((battle.turn + step) % 4)
+      }
+      const defeated = ((battle.turn + 1) % 4) as Seat
+      current = nextTurn({ ...condition(battle, defeated, { hp: 0 }), phase: effect })
+      if (defeated === 0) expect(current.phase).toEqual({ kind: 'finished', won: false })
+      else expect(current.turn).toBe((battle.turn + 2) % 4)
+    }
+  })
+
   it('○の複数の相手だけに当たり、使用者と異なる属性は外す', () => {
     const battle = encounter('whelp', 'knight', 'bard', 'automaton')
     const result = useFace(battle, 2)

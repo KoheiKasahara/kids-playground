@@ -40,8 +40,36 @@ describe('バトエンの画面', () => {
     Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
   })
 
+  it('最初はゆっくり進み、速度を変えても手番と攻撃結果を保つ', async () => {
+    openGame()
+    expect(screen.getByRole('button', { name: 'ゆっくり' })).toHaveAttribute('aria-pressed', 'true')
+    click('4人たいせん')
+    expect(screen.getAllByText('いまの ばん')).toHaveLength(1)
+    vi.mocked(Math.random).mockReturnValueOnce(.24)
+    click('えんぴつを ふる')
+    click('スキップ')
+    click('たいせんへ')
+    fireEvent.click(screen.getByRole('button', { name: /CPU 1.*HP 12\/12/ }))
+    const hit = screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })
+    expect(hit).toHaveAttribute('data-motion', 'hit')
+    await waitForPlay(700)
+    expect(screen.getByText('きみの ばん')).toBeVisible()
+    click('はやい')
+    expect(hit).toHaveAttribute('data-motion', 'hit')
+    await waitForPlay(690)
+    expect(screen.getByText('CPU 1の ばん')).toBeVisible()
+    expect(screen.getAllByText('いまの ばん')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toHaveAttribute('data-active', 'true')
+    click('ゆっくり')
+    await waitForPlay(1400)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitForPlay(1400)
+    expect(screen.getByRole('dialog')).toBeVisible()
+  })
+
   it('六面と変身後の技を確認し、4人戦からキャラ選択とホームへ戻る', () => {
     openGame()
+    click('はやい')
     click('6つのわざ')
     const details = screen.getByRole('dialog', { name: '月喰いの幼竜の 6つのわざ' })
     expect(within(details).getAllByRole('listitem')).toHaveLength(6)
@@ -63,6 +91,7 @@ describe('バトエンの画面', () => {
 
   it('ミュートで単体技を選び、オートでもCPUの手番を表示してから振る', async () => {
     openGame()
+    click('はやい')
     expect(screen.getByRole('button', { name: 'オート' })).toHaveAttribute('aria-pressed', 'true')
     click('おと')
     expect(screen.getByRole('button', { name: 'おと' })).toHaveAttribute('aria-pressed', 'false')
@@ -102,6 +131,7 @@ describe('バトエンの画面', () => {
 
   it('タップを選ぶとCPUごとに操作を待ち、対戦中の切り替えで自動の待ち時間も切り替わる', async () => {
     openGame()
+    click('はやい')
     click('タップ')
     vi.mocked(Math.random).mockReturnValue(0)
     click('4人たいせん')
