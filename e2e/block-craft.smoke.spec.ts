@@ -184,3 +184,38 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
     })
   })
 }
+
+test.describe('はしご', () => {
+  test.use({ viewport: { width: 320, height: 568 } })
+
+  test('壁の上からタッチで降りて、キーとタッチで登り直せる', async ({ page }) => {
+    const game = newGame('meadow', { size: 16, height: 12 }, 123456)
+    const wall = { x: 8, z: 8 }
+    const ground = game.world.topY(wall.x, wall.z, true)
+    // この地形には、降り口の頭上にれんがの張り出しがある。
+    editWorld(game.world, { x: 9, y: ground + 4, z: 8 }, 'brick', 'remove')
+    for (const y of [ground + 1, ground + 2]) {
+      expect(editWorld(game.world, { ...wall, y }, 'brick', 'place')).toHaveLength(1)
+      expect(editWorld(game.world, { x: 9, z: 8, y }, 'ladder_3', 'place')).toHaveLength(1)
+    }
+    await openSavedWorld(page, game)
+    const scene = page.getByRole('application')
+    await page.getByRole('button', { name: 'あるく' }).tap()
+    const up = page.getByRole('button', { name: 'のぼる' })
+    const down = page.getByRole('button', { name: 'おりる' })
+    await expect(down).toBeInViewport({ ratio: 1 })
+    await expect(up).toBeDisabled()
+    await down.tap()
+    await scene.press('PageDown')
+    await expect(down).toBeDisabled()
+    await scene.press('PageUp')
+    await expect(up).toBeInViewport({ ratio: 1 })
+    await up.tap()
+    await expect(up).toBeDisabled()
+    await page.getByRole('button', { name: /ほぞん/ }).tap()
+    await page.getByRole('button', { name: 'タイトルへ もどる' }).tap()
+    await page.getByRole('button', { name: /つづきから あそぶ/ }).tap()
+    await page.getByRole('button', { name: 'あるく' }).tap()
+    await expect(down).toBeEnabled()
+  })
+})

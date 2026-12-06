@@ -968,3 +968,17 @@ it('paints touched blocks in ぬる mode, also 3×3, and keeps painting after ch
   await user.click(screen.getByRole('button', { name: '↩ もどす' }))
   expect(blocks()).toEqual(initial)
 })
+
+it('attaches an unlocked ladder to the tapped wall face and saves its direction', async () => {
+  const user = await start()
+  await user.click(screen.getByRole('button', { name: 'れんが' }))
+  tap({ x: 8, y: 2, z: 8 })
+  const wall = { x: 8, y: 3, z: 8 }, rung = { ...wall, x: 9 }
+  await user.click(screen.getByRole('button', { name: 'はしご' }))
+  tap(wall)
+  expect(world().materialAt({ ...wall, y: 4 })).toBeUndefined()
+  tap(wall, { x: 1, y: 0, z: 0 })
+  expect(world().materialAt(rung)).toBe('ladder_3')
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.materialAt(rung)).toBe('ladder_3')
+})

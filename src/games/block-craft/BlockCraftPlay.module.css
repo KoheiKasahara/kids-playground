@@ -47,7 +47,7 @@
 
 /* あるく */
 .game .walkToggle { position: absolute; right: 8px; bottom: 8px; background: #fffef7e6; box-shadow: 0 2px 6px #0003; }
-.walkPad { position: absolute; left: 8px; bottom: 8px; display: grid; grid-template: "left forward right" 54px ". backward ." 54px / 54px 54px 54px; gap: 5px; }
+.walkPad { position: absolute; left: 8px; bottom: 8px; display: grid; grid-template: "left forward right" 54px "ascend backward descend" 54px / 54px 54px 54px; gap: 5px; }
 .game .walkPad button { min-height: 0; padding: 0; font-size: 26px; background: #fffef7d9; box-shadow: 0 2px 6px #0003; touch-action: none; -webkit-user-select: none; user-select: none; }
 .turnLeft { grid-area: left; }
 .forward { grid-area: forward; }
@@ -59,6 +59,7 @@
 .modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .game .modes button { white-space: nowrap; padding-inline: 1px; font-size: clamp(11px, 3.3vw, 16px); letter-spacing: -.03em; }
 .palette { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: 60px; gap: 5px; overflow-x: auto; overscroll-behavior: contain; padding: 3px 3px 6px; scrollbar-width: thin; }
+.palette .ladder { grid-row: 1 / -1; }
 .game .palette button { min-height: 0; padding: 4px 0; font-size: 11px; letter-spacing: -.04em; white-space: nowrap; overflow: hidden; border-radius: 10px; }
 .swatch { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; margin: 0 auto 2px; box-shadow: inset -5px -5px #0002; font-size: 17px; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -144,6 +145,7 @@
   .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .game .modes button, .game .actions button { font-size: 14px; }
   .palette { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); grid-auto-columns: auto; grid-auto-rows: max-content; overflow: hidden auto; align-content: start; }
+  .palette .ladder { grid-row: auto; }
   .game .mapButton { width: 72px; }
 }
 
@@ -159,3 +161,7 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .hero { padding: 14px 10px; font-size: 40px; }
 }
+
+.game .walkPad .ascend, .game .walkPad .descend { font-size: 14px; }
+.ascend { grid-area: ascend; }
+.descend { grid-area: descend; }

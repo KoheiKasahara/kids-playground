@@ -95,3 +95,13 @@ it('can see a block through diagonal gaps even when all six neighbors are opaque
     expect(hitBlock(world, origin, direction)?.position).toEqual(center)
   } finally { legacy.dispose() }
 })
+
+it('picks the ladder close to its wall and leaves space in front of it clear', () => {
+  const world = new World({ size: 16, height: 12 }, [
+    { x: 4, y: 2, z: 4, material: 'ladder_1' }, { x: 5, y: 2, z: 4, material: 'stone' },
+  ])
+  const front = hitBlock(world, { x: 2, y: 2, z: 4 }, { x: 1, y: 0, z: 0 })
+  expect(front?.position).toEqual({ x: 4, y: 2, z: 4 })
+  expect(front?.distance).toBeCloseTo(2.38)
+  expect(hitBlock(world, { x: 4, y: 5, z: 4 }, { x: 0, y: -1, z: 0 })).toBeNull()
+})
