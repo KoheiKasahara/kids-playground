@@ -7,13 +7,14 @@ import styles from './BatoenPlay.module.css'
 type Props = {
   character: Character
   faceIndex: number
+  turnLabel: string
   human: boolean
   active: boolean
   reducedMotion: boolean
   onFinish: () => void
 }
 
-export default function PencilRollDialog({ character, faceIndex, human, active, reducedMotion, onFinish }: Props) {
+export default function PencilRollDialog({ character, faceIndex, turnLabel, human, active, reducedMotion, onFinish }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const elapsed = useRef(0)
@@ -73,11 +74,15 @@ export default function PencilRollDialog({ character, faceIndex, human, active, 
       ref={dialog}
       className={styles.rollDialog}
       aria-labelledby="batoen-roll-title"
+      aria-describedby="batoen-roll-actor"
       onCancel={event => { event.preventDefault(); advance() }}
     >
       <header className={styles.dialogHeader}>
         <h2 id="batoen-roll-title">{revealed ? 'でた わざ' : 'えんぴつを ころがす'}</h2>
-        <span>{character.name}</span>
+        <span id="batoen-roll-actor" className={styles.rollActor}>
+          <strong>{turnLabel}</strong>
+          <span>{character.name}</span>
+        </span>
       </header>
       <div className={styles.rollTable} data-revealed={revealed}>
         <canvas ref={canvas} aria-hidden="true" />

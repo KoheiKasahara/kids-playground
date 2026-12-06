@@ -13,6 +13,9 @@ import { playBatoenSound } from './sounds'
 import styles from './BatoenPlay.module.css'
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+const CPU_TURN_NOTICE_MS = 1400
+type CpuMode = 'auto' | 'tap'
+
 const readMotion = () => window.matchMedia?.(MOTION_QUERY).matches ?? false
 function subscribeMotion(listener: () => void) {
   const query = window.matchMedia?.(MOTION_QUERY)
@@ -21,6 +24,19 @@ function subscribeMotion(listener: () => void) {
 }
 
 const seatLabel = (seat: Seat) => seat === 0 ? 'きみ' : `CPU ${seat}`
+const turnLabel = (seat: Seat) => `${seatLabel(seat)}の ばん`
+
+function CpuModePicker({ mode, onChange }: { mode: CpuMode; onChange: (mode: CpuMode) => void }) {
+  return (
+    <div className={styles.cpuMode} role="group" aria-labelledby="batoen-cpu-mode">
+      <span id="batoen-cpu-mode">CPUの すすみかた</span>
+      <div className={styles.cpuModeButtons}>
+        <button type="button" aria-pressed={mode === 'auto'} onClick={() => onChange('auto')}>オート</button>
+        <button type="button" aria-pressed={mode === 'tap'} onClick={() => onChange('tap')}>タップ</button>
+      </div>
+    </div>
+  )
+}
 
 function FighterStatus({ fighter }: { fighter: Fighter }) {
   return (
@@ -34,8 +50,7 @@ function FighterStatus({ fighter }: { fighter: Fighter }) {
   )
 }
 
-function notice(battle: Battle): string {
-  const { phase, turn } = battle
+function actionNotice(phase: Battle['phase']): string | undefined {
   if (phase.kind === 'targeting') return `${faceLabel(phase.roll.move)} ・ あいてを えらぶ`
   if (phase.kind === 'effect') {
     const { move, impacts } = phase.effect
@@ -43,15 +58,22 @@ function notice(battle: Battle): string {
     if (move.kind === 'heal' && impacts[0]?.delta === 0) return 'HPは まんたん'
     return faceLabel(move)
   }
-  return `${seatLabel(turn)}の ばん`
+  return undefined
 }
 
 function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) => void }) {
   const { phase } = battle
   const targets = phase.kind === 'targeting' ? targetsFor(battle, phase.roll.move) : []
   const effect = phase.kind === 'effect' ? phase.effect : null
+  const detail = actionNotice(phase)
   return (
     <div className={styles.arena} aria-label="たいせんの ば">
+      {phase.kind !== 'finished' && (
+        <div id="batoen-turn" className={styles.turnBanner} data-player={battle.turn === 0} role="status">
+          <strong>{turnLabel(battle.turn)}</strong>
+          <span>{CHARACTERS[battle.fighters[battle.turn].character].name}</span>
+        </div>
+      )}
       {battle.fighters.map(fighter => {
         const target = targets.includes(fighter.seat)
         const current = fighter.seat === battle.turn && phase.kind !== 'finished'
@@ -86,9 +108,8 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
           </button>
         )
       })}
-      {phase.kind === 'finished'
-        ? <h2 className={styles.result} role="status">{phase.won ? 'かち！' : 'まけ'}</h2>
-        : <p className={styles.notice} role="status">{notice(battle)}</p>}
+      {phase.kind === 'finished' && <h2 className={styles.result} role="status">{phase.won ? 'かち！' : 'まけ'}</h2>}
+      {detail && <p className={styles.notice} role="status">{detail}</p>}
     </div>
   )
 }
@@ -133,6 +154,7 @@ function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) 
 
 export default function BatoenPlay() {
   const [picked, setPicked] = useState<PickableCharacter>('whelp')
+  const [cpuMode, setCpuMode] = useState<CpuMode>('auto')
   const [battle, setBattle] = useState<Battle | null>(null)
   const [inspecting, setInspecting] = useState<CharacterId | null>(null)
   const [active, setActive] = useState(true)
@@ -140,23 +162,23 @@ export default function BatoenPlay() {
   const reducedMotion = useSyncExternalStore(subscribeMotion, readMotion, () => false)
   const game = useRef<HTMLElement>(null)
   const phase = battle?.phase
+  const playerTurn = battle?.turn === 0
+  const autoRoll = phase?.kind === 'ready' && !playerTurn && cpuMode === 'auto'
   const ongoing = battle !== null && phase?.kind !== 'finished'
   useGameIntroPlaying(battle !== null)
   useEffect(() => observeGameActivity(setActive), [])
 
   useEffect(() => {
     if (!battle || !active || inspecting) return
-    const { phase: current, turn } = battle
-    if (current.kind === 'ready' && turn === 0) return
-    if (current.kind !== 'ready' && current.kind !== 'effect') return
+    if (!autoRoll && battle.phase.kind !== 'effect') return
 
-    const delay = current.kind === 'ready' ? 430 : reducedMotion ? 220 : 690
+    const delay = autoRoll ? CPU_TURN_NOTICE_MS : reducedMotion ? 220 : 690
     const timer = window.setTimeout(() => {
-      const next = current.kind === 'ready' ? startRoll(battle, Math.random()) : nextTurn(battle)
+      const next = autoRoll ? startRoll(battle, Math.random()) : nextTurn(battle)
       setBattle(latest => latest === battle ? next : latest)
     }, delay)
     return () => window.clearTimeout(timer)
-  }, [active, battle, inspecting, reducedMotion])
+  }, [active, autoRoll, battle, inspecting, reducedMotion])
 
   useEffect(() => {
     if (phase?.kind === 'rolling' && !reducedMotion) playBatoenSound('roll')
@@ -183,7 +205,7 @@ export default function BatoenPlay() {
   function roll() {
     primeAudio()
     const sample = Math.random()
-    setBattle(current => current?.turn === 0 ? startRoll(current, sample) : current)
+    setBattle(current => current && (current.turn === 0 || cpuMode === 'tap') ? startRoll(current, sample) : current)
   }
 
   function selectTarget(seat: Seat) {
@@ -195,8 +217,8 @@ export default function BatoenPlay() {
     game.current?.scrollIntoView?.({ block: 'start' })
   }
 
-  const canRoll = battle?.turn === 0 && phase?.kind === 'ready'
-  const stopFocus = useRef<HTMLButtonElement>(null)
+  const canRoll = phase?.kind === 'ready' && (playerTurn || cpuMode === 'tap')
+  const rollButton = useRef<HTMLButtonElement>(null)
   const targetFocus = useRef(false)
   useEffect(() => {
     if (phase?.kind === 'targeting') {
@@ -204,7 +226,7 @@ export default function BatoenPlay() {
       targetFocus.current = true
     }
     if (canRoll && (targetFocus.current || document.activeElement === document.body)) {
-      stopFocus.current?.focus({ preventScroll: true })
+      rollButton.current?.focus({ preventScroll: true })
       targetFocus.current = false
     }
   }, [canRoll, phase?.kind])
@@ -220,9 +242,10 @@ export default function BatoenPlay() {
           </>
         ) : (
           <>
-            <span className={styles.pencil} aria-hidden="true" />
-            <button type="button" ref={stopFocus} className={styles.primary} onClick={roll} disabled={!canRoll}>
-              えんぴつを ふる
+            <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
+            <button type="button" ref={rollButton} className={styles.primary}
+              onClick={roll} disabled={!canRoll} aria-describedby="batoen-turn">
+              {playerTurn ? 'えんぴつを ふる' : cpuMode === 'tap' ? 'つぎへ' : 'オートで すすむ'}
             </button>
             <button type="button" className={styles.secondary} onClick={() => setInspecting(battle.fighters[battle.turn].character)}>
               6つのわざ
@@ -261,6 +284,7 @@ export default function BatoenPlay() {
             })}
           </div>
           <div className={styles.selectionActions}>
+            <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
             <button type="button" className={styles.secondary} onClick={() => setInspecting(picked)}>6つのわざ</button>
             <button type="button" className={styles.primary} onClick={begin}>4人たいせん</button>
           </div>
@@ -270,7 +294,8 @@ export default function BatoenPlay() {
       {battle && phase?.kind === 'rolling' && (
         <PencilRollDialog
           character={CHARACTERS[battle.fighters[battle.turn].character]} faceIndex={phase.roll.faceIndex}
-          human={battle.turn === 0} active={active} reducedMotion={reducedMotion} onFinish={finishRoll}
+          turnLabel={turnLabel(battle.turn)} human={playerTurn}
+          active={active} reducedMotion={reducedMotion} onFinish={finishRoll}
         />
       )}
     </main>

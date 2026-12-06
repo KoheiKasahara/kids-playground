@@ -135,7 +135,8 @@
   position: sticky;
   bottom: 0;
   display: grid;
-  grid-template-columns: auto minmax(130px, 235px);
+  grid-template-columns: auto auto minmax(130px, 235px);
+  align-items: end;
   justify-content: end;
   gap: 8px;
   padding: 10px 0 max(8px, var(--safe-bottom));
@@ -161,6 +162,7 @@
   image-rendering: pixelated;
 }
 
+.turnBanner,
 .notice,
 .result {
   position: absolute;
@@ -177,6 +179,30 @@
   text-align: center;
   font-weight: 800;
 }
+
+.turnBanner {
+  top: 3%;
+  display: flex;
+  width: max-content;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px clamp(8px, 2.3cqw, 16px);
+  flex-wrap: wrap;
+  padding: 6px clamp(10px, 3cqw, 20px);
+  border-color: #a9c6f2;
+  box-shadow: 0 3px 12px #060b14a0;
+  color: #e4f0ff;
+  line-height: 1.18;
+  pointer-events: none;
+}
+
+.turnBanner[data-player='true'] {
+  border-color: #ffe19a;
+  color: #ffedc6;
+}
+
+.turnBanner strong { font-size: clamp(19px, 4.5cqw, 32px); }
+.turnBanner span { font-size: clamp(12px, 2.8cqw, 17px); }
 
 .notice {
   bottom: 3%;
@@ -274,6 +300,18 @@
   border-color: #ffe19a;
   box-shadow: 0 0 13px #ffe5a282;
 }
+.fighter[data-active='true']::before {
+  content: '▼';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% -40%;
+  z-index: 2;
+  color: #ffe19a;
+  font-size: clamp(12px, 3cqw, 20px);
+  text-shadow: 0 2px 3px #070c16;
+  pointer-events: none;
+}
 .fighter[data-seat='0'] .seat { color: #ffe1a5; }
 .mark[data-mark='○'] { color: #98eee1; }
 .mark[data-mark='△'] { color: #ffcf81; }
@@ -331,14 +369,39 @@
   background: linear-gradient(#1a283e, #111b2c);
 }
 
-.dock .primary { width: min(245px, 60%); }
+.dock .primary { width: min(245px, 60%); min-width: 0; }
 
-.pencil {
-  flex: 0 1 clamp(27px, 9vw, 80px);
-  aspect-ratio: 5;
-  background: linear-gradient(90deg, #d9bb7d 0 21%, transparent 21% 85%, #d6b77d 85% 92%, #ae8094 92%),
-    linear-gradient(#c4ae80 0 17%, #687dbe 17% 72%, #36446b 72%);
-  clip-path: polygon(0 50%, 21% 0, 100% 0, 100% 100%, 21% 100%);
+.cpuMode {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: #d6e2f7;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.cpuModeButtons {
+  display: flex;
+  gap: 3px;
+}
+
+.cpuModeButtons button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid #72829f;
+  border-radius: 5px;
+  background: #18263d;
+  color: #dce8fa;
+  font-size: 12px;
+  touch-action: manipulation;
+}
+
+.cpuModeButtons button[aria-pressed='true'] {
+  border-color: #f1d39c;
+  background: #e6c693;
+  color: #261c15;
 }
 
 .rollDialog,
@@ -369,6 +432,8 @@
 }
 .dialogHeader h2 { margin: 0; font-size: clamp(13px, 3.4vw, 18px); }
 .dialogHeader > span { color: #e0ceae; font-size: 12px; }
+.rollActor { display: grid; gap: 2px; text-align: end; line-height: 1.2; }
+.rollActor strong { color: #f7e7c5; font-size: 13px; }
 
 .rollTable {
   position: relative;
@@ -419,7 +484,7 @@
 .facesBody li { padding: 3px 5px; font-size: 13px; background: #23324b; }
 
 @media (max-width: 570px) {
-  .selectionActions { justify-content: stretch; grid-template-columns: auto minmax(125px, 1fr); }
+  .selectionActions { justify-content: stretch; grid-template-columns: auto auto minmax(0, 1fr); }
   .rollFooter output { text-align: start; }
 }
 
@@ -445,8 +510,6 @@
     padding-inline: 6px;
   }
   .dock .primary { width: 100%; }
-  .dock .pencil { flex: none; width: min(65%, 68px); align-self: center; margin-bottom: 5px; }
-  .notice { top: 3%; bottom: auto; }
   .card img { width: min(100%, 62px); }
   .rollTable { height: min(50dvh, 204px); }
 }
