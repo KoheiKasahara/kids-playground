@@ -7,9 +7,8 @@ const initializer = (bytes: Buffer) => `async function init(){await wasmInit({mo
 it('emits a valid standalone WASM binary and retains the async initializer', async () => {
   const result = externalizeRapierWasm(initializer(binary), '/play/')
   expect(result.bytes).toEqual(binary)
-  expect(result.fileName).toMatch(/^assets\/rapier3d-[a-f0-9]{12}\.wasm$/)
-  const requestUrl = `/play/${result.fileName}`
-  expect(result.code).toBe(`async function init(){await wasmInit({module_or_path:fetch(${JSON.stringify(requestUrl)})})}`)
+  expect(result.fileName).toBe('assets/rapier3d-93a44bbb96c7.wasm')
+  expect(result.code).toBe('async function init(){await wasmInit({module_or_path:fetch("/play/assets/rapier3d-93a44bbb96c7.wasm")})}')
   expect(await WebAssembly.compile(new Uint8Array(result.bytes))).toBeInstanceOf(WebAssembly.Module)
 })
 

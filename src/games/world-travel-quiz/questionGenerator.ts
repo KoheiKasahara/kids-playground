@@ -5,7 +5,8 @@ import type { TravelCourse, TravelQuestion } from './types'
 import { CHOICE_COUNT, QUESTION_COUNT } from './types'
 
 export function sampleTravelRandom(): number {
-  return globalThis.crypto.getRandomValues(new Uint32Array(1))[0] / 0x1_0000_0000
+  // Scale each uint32 to an exactly representable value in [0, 1).
+  return globalThis.crypto.getRandomValues(new Uint32Array(1))[0] * 2 ** -32
 }
 
 /** 10問で正解の位置を均等に近くするための、非破壊の位置バッグ。 */
