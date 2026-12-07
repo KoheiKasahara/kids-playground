@@ -19,6 +19,7 @@ import { playJellySound } from '../../games/jelly-merge/sounds'
 import { playFishingSound } from '../../games/fishing-pond/sounds'
 import { scale } from '../../games/frog-chorus/music'
 import { playFrog, playPondTap } from '../../games/frog-chorus/sounds'
+import * as fukuwarai from '../../games/fukuwarai/sounds'
 import * as gochiso from '../../games/gochiso-race/sounds'
 import { playDerbySound } from '../../games/homerun-derby/sounds'
 import * as house from '../../games/house-builder/sounds'
@@ -113,6 +114,18 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   'frog-chorus': [
     ...scale.map(({ id, note }) => sample(note + 'の かえる', () => playFrog(id))),
     sample('タップ', playPondTap),
+  ],
+  fukuwarai: [
+    sample('ぺたっ', fukuwarai.playStick),
+    sample('ひとつ もどす', fukuwarai.playUndo),
+    sample('ぜんぶ おけた', fukuwarai.playReady),
+    sample('めかくしを とる', fukuwarai.playReveal),
+    sample('ぽん', () => fukuwarai.playPop(2)),
+    sample('えらぶ', fukuwarai.playSelect),
+    sample('そっくり', () => fukuwarai.playResult('perfect')),
+    sample('にてる', () => fukuwarai.playResult('good')),
+    sample('おもしろい かお', () => fukuwarai.playResult('funny')),
+    background('BGM', 6, fukuwarai.startBgm),
   ],
   'bee-garden': [sample('とぶ', () => playBeeSound()), sample('クリア', () => playBeeSound(true))],
   'block-craft': [
