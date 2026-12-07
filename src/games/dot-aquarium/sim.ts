@@ -16,7 +16,10 @@ export const DAY_SECONDS = 360
 
 export type CreatureState = 'swim' | 'rest' | 'eat' | 'flee' | 'hide' | 'puff' | 'breathe' | 'wave'
 
+export const MAX_NICKNAME_LENGTH = 16
+
 export type Creature = {
+  nickname?: string
   id: number
   species: SpeciesId
   x: number; y: number; z: number
@@ -105,6 +108,7 @@ export type World = {
   night: boolean
   time: number
   pearls: number
+  showNames: boolean
   /** のこった えさの よごれ（コケが はえやすく なる）。 */
   dirt: number
   mossTimer: number
@@ -115,7 +119,7 @@ export type World = {
 
 export function createWorld(seed = 1, W = 400, H = 225): World {
   return {
-    W, H, creatures: [], decor: [], foods: [], moss: [], clock: .2, night: false, time: 0, pearls: 0, dirt: 0,
+    W, H, creatures: [], decor: [], foods: [], moss: [], clock: .2, night: false, time: 0, pearls: 0, showNames: false, dirt: 0,
     mossTimer: 50, nextId: 1, rand: rng(seed), events: [],
   }
 }
@@ -186,10 +190,10 @@ export function checkCreature(world: World, id: SpeciesId, x: number, y: number)
   if (!capacity.ok) return capacity
   if (x < 0 || x > world.W || y > world.H) return { ok: false, reason: 'すいそうの なかを タップしてね' }
   if (y < SURFACE - 2) return { ok: false, reason: 'みずの なかを タップしてね' }
-  if (id === 'eel') {
+  if (speciesDef(id).zone === 'sand') {
     const z = depthAt(world, y)
-    const near = world.creatures.some(c => c.species === 'eel' && Math.abs(c.homeX - x) < 9 && Math.abs(c.z - z) < .35)
-    if (near) return { ok: false, reason: 'となりの チンアナゴと ちかすぎるよ' }
+    const near = world.creatures.some(c => speciesDef(c.species).zone === 'sand' && Math.abs(c.homeX - x) < 9 && Math.abs(c.z - z) < .35)
+    if (near) return { ok: false, reason: 'となりの あなと ちかすぎるよ' }
     if (x < 6 || x > world.W - 6) return { ok: false, reason: 'もうすこし まんなかに してね' }
   }
   return { ok: true }
@@ -218,9 +222,13 @@ export function checkDecor(world: World, kind: DecorKind, x: number, y: number):
   return { ok: true }
 }
 
+export function foodEaters(world: World, kind: FoodKind): Creature[] {
+  return world.creatures.filter(c => speciesDef(c.species).eats.includes(kind))
+}
+
 export function checkFood(world: World, kind: FoodKind): Check {
   const name = foodDef(kind).name
-  if (!world.creatures.some(c => speciesDef(c.species).eats.includes(kind))) return { ok: false, reason: `${name}を たべる いきものが いないよ` }
+  if (!foodEaters(world, kind).length) return { ok: false, reason: `${name}を たべる いきものが いないよ` }
   if (world.foods.length > 36) return { ok: false, reason: 'えさが いっぱい。たべおわるまで まってね' }
   return { ok: true }
 }
@@ -234,13 +242,13 @@ export function addCreature(world: World, id: SpeciesId, x: number, y: number, e
   const c: Creature = {
     id: world.nextId++, species: id, x, y, z, vx: 0, vy: 0, face: r() < .5 ? 1 : -1, turn: 1,
     tx: x, ty: y, tz: z, wait: .5 + r(), hunger: .35, mood: .6, state: 'swim', timer: 0, phase: r() * 10, puff: 0,
-    emerge: id === 'eel' ? 0 : 1, homeX: x, offset: [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1], full: false, near: null,
+    emerge: def.zone === 'sand' ? 0 : 1, homeX: x, offset: [r() * 2 - 1, r() * 2 - 1, r() * 2 - 1], full: false, near: null,
     seed: (r() * 65535) | 0, sleep: false,
     ...extra,
   }
   const b = bounds(world, c)
   c.x = clamp(c.x, b.x0, b.x1)
-  c.homeX = id === 'eel' ? clamp(c.homeX, 6, world.W - 6) : c.x
+  c.homeX = def.zone === 'sand' ? clamp(c.homeX, 6, world.W - 6) : c.x
   if (def.zone === 'floor') c.y = b.y1
   else if (def.zone === 'sand') c.y = floorY(world, c.z)
   else c.y = clamp(c.y, b.y0, b.y1)
@@ -288,9 +296,9 @@ export function dropFood(world: World, kind: FoodKind, x: number) {
 
 /** いきものの あたりの はこ（ゆびでも おしやすく すこし ひろい）。 */
 export function creatureBox(world: World, c: Creature) {
-  if (c.species === 'eel') {
+  if (speciesDef(c.species).zone === 'sand') {
     const base = floorY(world, c.z)
-    const top = base - speciesDef('eel').h * Math.max(.25, c.emerge)
+    const top = base - speciesDef(c.species).h * Math.max(.25, c.emerge)
     return { x0: c.homeX - 7, x1: c.homeX + 7, y0: top - 4, y1: base + 2 }
   }
   const { w, h } = bodySize(c)
@@ -338,9 +346,13 @@ export function poke(world: World, c: Creature) {
       c.state = 'puff'; c.timer = 3.2
       world.events.push({ type: 'puff', c })
       break
+    case 'splendidEel':
     case 'eel':
       c.state = 'hide'; c.timer = 3
       world.events.push({ type: 'hide', c })
+      break
+    case 'hermit':
+      c.state = 'hide'; c.timer = 2
       break
     case 'crab':
       c.state = 'wave'; c.timer = 1.4
@@ -367,10 +379,10 @@ export function poke(world: World, c: Creature) {
 export function startle(world: World, x: number, y: number) {
   let n = 0
   for (const c of world.creatures) {
-    const cx = c.species === 'eel' ? c.homeX : c.x
-    const cy = c.species === 'eel' ? floorY(world, c.z) - 10 : c.y
+    const cx = speciesDef(c.species).zone === 'sand' ? c.homeX : c.x
+    const cy = speciesDef(c.species).zone === 'sand' ? floorY(world, c.z) - 10 : c.y
     const d = Math.hypot(cx - x, cy - y)
-    if (c.species === 'eel') {
+    if (speciesDef(c.species).zone === 'sand') {
       if (Math.abs(cx - x) < 46) { c.state = 'hide'; c.timer = 2.5 + world.rand(); n++ }
       continue
     }
@@ -584,10 +596,10 @@ function stepEel(world: World, c: Creature, dt: number) {
   }
   c.emerge += clamp(want - c.emerge, -dt * 3, dt * .7)
   c.x = c.homeX
-  c.y = base - speciesDef('eel').h * c.emerge * .5
+  c.y = base - speciesDef(c.species).h * c.emerge * .5
   // ながれてくる フレークを ぱくっ。
   if (c.emerge > .5 && c.hunger > .12) {
-    const head = base - speciesDef('eel').h * c.emerge
+    const head = base - speciesDef(c.species).h * c.emerge
     for (const f of world.foods) {
       if (!eats(c, f)) continue
       if (Math.abs(f.x - c.homeX) < 14 && f.y > head - 12 && f.y < head + 8) { eatFood(world, c, f); break }
@@ -644,8 +656,7 @@ function stepSwimmer(world: World, c: Creature, dt: number, shark: Creature | un
   // ごはん。
   let food: Food | null = null
   if (c.hunger > .2 && c.state !== 'flee' && c.state !== 'puff') {
-    const floorOnly = def.zone === 'floor'
-    food = nearest(world.foods, c.x, c.y, f => eats(c, f) && (!floorOnly || f.settled || f.y > b.y1 - 16))
+    food = nearest(world.foods, c.x, c.y, f => eats(c, f))
   }
 
   if (c.state === 'puff') {
@@ -722,12 +733,12 @@ function stepSwimmer(world: World, c: Creature, dt: number, shark: Creature | un
   return scared
 }
 
-function stepCrab(world: World, c: Creature, dt: number) {
-  const def = speciesDef('crab')
+function stepFloorCreature(world: World, c: Creature, dt: number) {
+  const def = speciesDef(c.species)
   const b = bounds(world, c)
   let food: Food | null = null
   if (c.hunger > .2) food = nearest(world.foods, c.x, c.y, f => eats(c, f) && (f.settled || f.y > b.y1 - 14))
-  if (c.state === 'eat' || c.state === 'wave') {
+  if (c.state === 'eat' || c.state === 'wave' || c.state === 'hide') {
     c.timer -= dt
     c.vx = 0
     if (c.timer <= 0) c.state = 'swim'
@@ -761,6 +772,7 @@ function stepCrab(world: World, c: Creature, dt: number) {
   c.x = clamp(c.x + c.vx * dt, b.x0, b.x1)
   c.y = bounds(world, c).y1
   c.vy = 0
+  if (c.species !== 'crab') faceTo(c, c.vx)
 }
 
 function moodTarget(world: World, c: Creature, scared: boolean) {
@@ -809,8 +821,7 @@ export function stepWorld(world: World, dt: number) {
   world.dirt = Math.max(0, world.dirt - dt * .004)
 
   const shark = world.creatures.find(c => c.species === 'shark')
-  const neons = world.creatures.filter(c => c.species === 'neon')
-  const leader = neons.length > 1 ? neons[0] : undefined
+  const leaders = new Map<SpeciesId, Creature>()
 
   for (const c of world.creatures) {
     const def = speciesDef(c.species)
@@ -821,7 +832,7 @@ export function stepWorld(world: World, dt: number) {
     const sleepy = world.night && c.species !== 'jelly' && c.species !== 'shark'
     if (sleepy !== c.sleep && c.state === 'swim') { c.sleep = sleepy; c.wait = 0; c.timer = 99 }
     let scared = false
-    if (c.species === 'eel') stepEel(world, c, dt)
+    if (def.zone === 'sand') stepEel(world, c, dt)
     else if (c.species === 'jelly') {
       stepJelly(world, c, dt)
       c.x += c.vx * dt
@@ -829,8 +840,12 @@ export function stepWorld(world: World, dt: number) {
       const b = bounds(world, c)
       c.x = clamp(c.x, b.x0, b.x1)
       c.y = clamp(c.y, b.y0, b.y1)
-    } else if (c.species === 'crab') stepCrab(world, c, dt)
-    else scared = stepSwimmer(world, c, dt, shark, def.school && c !== leader && c.state !== 'flee' ? leader : undefined)
+    } else if (def.zone === 'floor') stepFloorCreature(world, c, dt)
+    else {
+      const leader = leaders.get(c.species)
+      if (def.school && !leader) leaders.set(c.species, c)
+      scared = stepSwimmer(world, c, dt, shark, c.state !== 'flee' ? leader : undefined)
+    }
     const target = moodTarget(world, c, scared)
     c.mood += (target - c.mood) * Math.min(1, dt * .06)
     if (!c.sleep && c.mood > .78 && c.state === 'swim' && world.rand() < dt / 40) world.events.push({ type: 'happy', c })
