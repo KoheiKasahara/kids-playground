@@ -966,6 +966,7 @@ it('opens the finished town in 3D, rides a car, and comes back to building', asy
   const openButton = screen.getByRole('button', { name: '3Dで みる' })
   await user.click(openButton)
   const dialog = await screen.findByRole('dialog', { name: '3Dで みる' })
+  await within(dialog).findByRole('button', { name: 'ちかづく' })
   expect(playTownSound).toHaveBeenCalledWith('view')
   // 2D で みて いた ばしょ（ちずの まんなか）から ながめはじめる。
   expect(createTownScene).toHaveBeenCalledWith(expect.any(HTMLDivElement), createTown(), false, expect.anything(), CENTER_INDEX)
@@ -1037,7 +1038,8 @@ it('opens the finished town in 3D, rides a car, and comes back to building', asy
   expect(screen.getByRole('button', { name: 'ひるに する' })).toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: '3Dで みる' }))
-  await screen.findByRole('dialog', { name: '3Dで みる' })
+  const reopened = await screen.findByRole('dialog', { name: '3Dで みる' })
+  await within(reopened).findByRole('button', { name: 'ちかづく' })
   expect(createTownScene).toHaveBeenLastCalledWith(expect.any(HTMLDivElement), createTown(), true, expect.anything(), CENTER_INDEX)
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
