@@ -317,8 +317,11 @@ it('boards aircraft, service vehicles and vessels from the same town and release
     plane: 1, helicopter: 1, boat: 1, yacht: 1, 'fire-engine': 1,
   }))
   advance(100)
+  const vehicles = lastScene().getObjectByName('town-vehicles')!
   for (const kind of ['plane', 'helicopter', 'boat', 'yacht', 'fire-engine'] as const) {
-    expect(scene.ride(kind)).toBe(true)
+    const vehicle = vehicles.children.find((group) => group.userData.vehicle === kind)!
+    expect(vehicle.userData.vehicleId).toEqual(expect.any(Number))
+    expect(scene.ride(kind, vehicle.userData.vehicleId)).toBe(true)
     advance(1500)
     expect(lastCamera().position.y).toBeGreaterThan(kind === 'plane' || kind === 'helicopter' ? 3 : 0)
   }

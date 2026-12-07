@@ -1070,7 +1070,7 @@ it.each(['music-shop', 'street-piano'] as const)('plays the %s melody on request
   act(() => scene3d.callbacks!.pick({ kind: 'part', part, bridge: false, scale: 1 }))
   const listen = view.getByRole('button', { name: 'メロディーを きく' })
   const highlight = vi.fn()
-  if (part === 'street-piano') view.getByRole('button', { name: 'ド', exact: true }).animate = highlight
+  if (part === 'street-piano') view.getByRole('button', { name: 'ド' }).animate = highlight
   await user.click(listen)
   if (part === 'street-piano') {
     expect(highlight.mock.calls.map(([, timing]) => timing.delay)).toEqual([0, 800])
@@ -1114,7 +1114,7 @@ it('keeps the optional score beside the piano keys while playing', async () => {
   })
   await user.click(view.getByRole('button', { name: 'ゆっくり きく' }))
   expect(highlights.map((highlight) => highlight.mock.calls[0][1].delay)).toEqual([0, 320, 640, 960, 1280, 1600])
-  await user.click(view.getByRole('button', { name: 'ミ', exact: true }))
+  await user.click(view.getByRole('button', { name: 'ミ' }))
   expect(playTownSound).toHaveBeenLastCalledWith('pianoE')
   expect(view.getByRole('list', { name: 'ピアノの おてほん' })).toBeInTheDocument()
   await user.click(view.getByRole('button', { name: 'がくふを とじる', expanded: true }))
@@ -1133,7 +1133,7 @@ it('plays individual street piano notes in the chosen order', async () => {
     ['ソ', 'pianoG'], ['ド', 'pianoC'], ['レ', 'pianoD'], ['高いド', 'pianoHighC'],
     ['ファ', 'pianoF'], ['ラ', 'pianoA'], ['ミ', 'pianoE'], ['シ', 'pianoB'],
   ]) {
-    await user.click(keyboard.getByRole('button', { name: label, exact: true }))
+    await user.click(keyboard.getByRole('button', { name: label }))
     expect(playTownSound).toHaveBeenLastCalledWith(note)
   }
   await user.click(view.getByRole('button', { name: 'おと' }))

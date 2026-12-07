@@ -208,6 +208,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
 
   function addVehicle(id: number, kind: VehicleKind, variant: number) {
     const group = vehicleModel(model.kit, kind, variant)
+    group.userData.vehicleId = id
     vehicles.set(id, { group, kind })
     vehicleRoot.add(group)
     return group
