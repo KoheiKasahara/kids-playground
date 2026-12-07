@@ -1,6 +1,8 @@
+import { lacquer } from './pencilColors'
+import { CHARACTERS, type CharacterId } from './characters'
+
 const faceAngle = Math.PI / 3
 const pencilRadius = 19
-const bodyColors = ['#304974', '#435986', '#624872', '#34566b', '#5a486f', '#354271']
 type Section = {
   from: number
   to: number
@@ -9,7 +11,7 @@ type Section = {
   color?: string
   printed?: boolean
   wood?: boolean
-  metal?: boolean
+  cap?: boolean
 }
 
 type Point = { x: number; y: number; depth: number }
@@ -21,17 +23,18 @@ type Polygon = {
   index: number
 }
 
-const eraser: Section = { from: 165, to: 185, fromRadius: pencilRadius, toRadius: 17, color: '#c9909a' }
+const cap: Section = { from: 159, to: 185, fromRadius: pencilRadius, toRadius: pencilRadius, cap: true }
 const pencilSections: readonly Section[] = [
   { from: -186, to: -168, fromRadius: 0, toRadius: 3.2, color: '#3c4050' },
   { from: -168, to: -121, fromRadius: 3.2, toRadius: pencilRadius, color: '#e4b981', wood: true },
-  { from: -121, to: 142, fromRadius: pencilRadius, toRadius: pencilRadius, printed: true },
-  { from: 142, to: 165, fromRadius: pencilRadius, toRadius: pencilRadius, color: '#c4ab76', metal: true },
-  eraser,
+  { from: -121, to: 159, fromRadius: pencilRadius, toRadius: pencilRadius, printed: true },
+  cap,
 ]
 
 export function drawPencil(
   canvas: HTMLCanvasElement,
+  characterId: CharacterId,
+  portrait: HTMLImageElement | null,
   labels: readonly string[],
   faceIndex: number,
   progress: number,
@@ -64,12 +67,12 @@ export function drawPencil(
   const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw)
   const sinPitch = Math.sin(pitch), cosPitch = Math.cos(pitch)
   const baseScale = Math.min(width * .86 / 372, height * .84 / (travel * Math.sin(.57) + 38))
-  const scale = baseScale * (1 + 1.24 * closeUp)
+  const scale = baseScale * (1 + .56 * closeUp)
   const centerX = width * .50
   const centerY = height * (.54 - .035 * closeUp)
   const rollingZ = pencilRadius * (flatFaces + .5 + Math.sin(pivot)) - travel * .5
   const cameraZ = travel * .5 * closeUp
-  const cameraX = 18 * closeUp
+  const cameraX = 40 * closeUp
   const support = pencilRadius * Math.cos(pivot)
 
   function project(x: number, y: number, z: number): Point {
@@ -116,14 +119,14 @@ export function drawPencil(
   }
 
   const endPoints = Array.from({ length: 6 }, (_, i) =>
-    edge(eraser.to, eraser.toRadius, rotation + (i - .5) * faceAngle))
+    edge(cap.to, cap.toRadius, rotation + (i - .5) * faceAngle))
   polygons.push({
     points: endPoints, depth: Math.max(...endPoints.map(point => point.depth)) + 1,
-    light: -.45, section: { ...eraser, color: '#a16b7a' }, index: -1,
+    light: -.45, section: { ...cap, color: lacquer[characterId][1] }, index: -1,
   })
   polygons.sort((a, b) => a.depth - b.depth)
   for (const polygon of polygons) {
-    drawPencilFace(ctx, polygon, closeUp, faceIndex, labels)
+    drawPencilFace(ctx, polygon, closeUp, faceIndex, characterId, portrait, labels)
   }
 }
 
@@ -132,6 +135,8 @@ function drawPencilFace(
   polygon: Polygon,
   closeUp: number,
   faceIndex: number,
+  characterId: CharacterId,
+  portrait: HTMLImageElement | null,
   labels: readonly string[],
 ): void {
   const { points, section, index, light } = polygon
@@ -143,7 +148,7 @@ function drawPencilFace(
     else ctx.lineTo(x, y)
   })
   ctx.closePath()
-  ctx.fillStyle = section.color ?? bodyColors[index]
+  ctx.fillStyle = section.color ?? lacquer[characterId][section.cap ? 1 : 0]
   ctx.fill()
   ctx.fillStyle = light > 0
     ? 'rgba(255,230,191,' + .19 * light + ')'
@@ -158,7 +163,7 @@ function drawPencilFace(
   ctx.lineWidth = selected && closeUp > .6 ? 1.15 : .65
   ctx.stroke()
 
-  if (section.printed || section.metal || section.wood) {
+  if (index >= 0 && (section.printed || section.cap || section.wood)) {
     const [topLeft, topRight, , bottomLeft] = points
     const length = section.to - section.from
     ctx.clip()
@@ -168,20 +173,48 @@ function drawPencilFace(
       topLeft.x, topLeft.y
     )
     if (section.printed) {
-      ctx.globalAlpha = selected ? 1 : 1 - .8 * closeUp
-      ctx.fillStyle = selected && closeUp > .6 ? '#ffdf95' : '#c5ab7b'
-      ctx.fillRect(8, 1.4, length - 16, .65)
-      ctx.fillRect(8, pencilRadius - 2.05, length - 16, .65)
-      ctx.fillRect(11, 4, .65, pencilRadius - 8)
-      ctx.fillRect(length - 12, 4, .65, pencilRadius - 8)
-      ctx.font = '750 11.7px system-ui, "Noto Sans CJK JP", sans-serif'
+      const character = CHARACTERS[characterId]
+      const foil = ctx.createLinearGradient(0, 0, 0, pencilRadius)
+      foil.addColorStop(0, '#a0a4af')
+      foil.addColorStop(.42, '#fffdf6')
+      foil.addColorStop(1, '#bdc5cf')
+      ctx.fillStyle = foil
+      ctx.fillRect(0, 0, 138, pencilRadius)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillStyle = '#ffe9bb'
-      ctx.fillText(labels[index], length * .52, pencilRadius * .54, length - 38)
-    } else if (section.metal) {
-      ctx.fillStyle = '#3b3b4a44'
-      for (const x of [4, 8, 14, 18]) ctx.fillRect(x, 0, 1, pencilRadius)
+      ctx.font = 'bold 12px system-ui, sans-serif'
+      ctx.fillStyle = '#151822'
+      ctx.fillText(labels[index], 71, 10, 124)
+
+      // Unwrap three facets into one print with the cap at the top.
+      const wrapWidth = 3 * pencilRadius
+      const strip = (index + 1) % 3
+      ctx.save()
+      ctx.translate(length, -strip * pencilRadius)
+      ctx.rotate(Math.PI / 2)
+      ctx.fillStyle = '#171820'
+      ctx.fillRect(0, 88, wrapWidth, 54)
+      ctx.fillStyle = '#fffdf3'
+      ctx.fillRect(0, 90, wrapWidth, 29)
+      ctx.fillStyle = '#181922'
+      ctx.font = 'bold 12px system-ui, sans-serif'
+      ctx.fillText(character.name, wrapWidth / 2, 105, wrapWidth - 3)
+      ctx.fillStyle = 'white'
+      ctx.font = 'bold 10px system-ui, sans-serif'
+      ctx.fillText(character.mark + ' HP ' + character.maxHp, wrapWidth / 2, 131, wrapWidth - 3)
+      if (portrait?.complete && portrait.naturalWidth > 0) {
+        ctx.drawImage(portrait, -4, 9, wrapWidth + 8, 72)
+      }
+      ctx.restore()
+      ctx.fillStyle = 'rgba(16,22,38,' + (.10 + .16 * (1 - light)) + ')'
+      ctx.fillRect(0, 0, length, pencilRadius)
+    } else if (section.cap && index >= 0) {
+      ctx.fillStyle = '#182137'
+      ctx.fillRect(1, 0, 1.5, pencilRadius)
+      ctx.font = 'bold 12px system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(CHARACTERS[characterId].mark, length / 2, pencilRadius / 2)
     } else {
       ctx.fillStyle = '#733f2042'
       ctx.fillRect(14, 5.2, length - 17, .45)

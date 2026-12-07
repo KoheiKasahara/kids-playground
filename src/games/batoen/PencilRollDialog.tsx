@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { faceLabel, type Character } from './characters'
+import { CHARACTERS, faceLabel, type CharacterId } from './characters'
+import { CHARACTER_ART } from './art'
 import { drawPencil } from './pencilRenderer'
 import { playBatoenSound } from './sounds'
 import styles from './BatoenPlay.module.css'
 
 type Props = {
-  character: Character
+  characterId: CharacterId
   faceIndex: number
   turnLabel: string
   human: boolean
@@ -15,7 +16,15 @@ type Props = {
   onFinish: () => void
 }
 
-export default function PencilRollDialog({ character, faceIndex, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
+export default function PencilRollDialog({ characterId, faceIndex, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
+  const character = CHARACTERS[characterId]
+  const portrait = useRef<HTMLImageElement | null>(null)
+  useEffect(() => {
+    const image = new Image()
+    image.src = CHARACTER_ART[characterId]
+    portrait.current = image
+    return () => { portrait.current = null }
+  }, [characterId])
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const elapsed = useRef(0)
@@ -52,13 +61,13 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
       previous = now
       const progress = Math.min(1, elapsed.current / rollTime)
       const zoom = Math.max(0, Math.min(1, (elapsed.current - rollTime) / zoomTime))
-      drawPencil(element, labels, faceIndex, 1 - (1 - progress) ** 2.35, zoom * zoom * (3 - 2 * zoom))
+      drawPencil(element, characterId, portrait.current, labels, faceIndex, 1 - (1 - progress) ** 2.35, zoom * zoom * (3 - 2 * zoom))
       if (zoom === 1) reveal()
       if (elapsed.current >= endTime) onFinish()
       else request = requestAnimationFrame(frame)
     }
     return () => cancelAnimationFrame(request)
-  }, [active, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, timeScale, zoomTime])
+  }, [active, characterId, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, timeScale, zoomTime])
 
   function advance() {
     if (shown.current) {
@@ -66,7 +75,7 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
       return
     }
     elapsed.current = motionTime
-    if (canvas.current) drawPencil(canvas.current, labels, faceIndex, 1, 1)
+    if (canvas.current) drawPencil(canvas.current, characterId, portrait.current, labels, faceIndex, 1, 1)
     reveal()
   }
 
