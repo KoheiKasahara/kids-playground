@@ -94,7 +94,7 @@ function StationStamp({ ticket, onStamp }: { ticket: string; onStamp: (stamp: st
   const [stamped, setStamped] = useState(false)
   const stop = ticketStops.find(({ name }) => name === ticket)
   if (stamped) return <span className={styles.trainTicket}>
-    {stop ? `${stop.name} ゆき　${stop.stamp}の スタンプ！` : '🚂 きねんきっぷに きしゃの スタンプ！'}
+    {stop ? `${stop.name} ゆき ${stop.stamp}の スタンプ！` : '🚂 きねんきっぷに きしゃの スタンプ！'}
   </span>
   return <button type="button" onClick={() => {
     primeAudio()
@@ -107,7 +107,7 @@ function StationStamp({ ticket, onStamp }: { ticket: string; onStamp: (stamp: st
 function TicketMachine({ stamps, onIssue }: { stamps: readonly string[]; onIssue: (stop: string) => void }) {
   const [destination, setDestination] = useState('')
   if (destination) return <>
-    <span className={styles.trainTicket}>🎫 {destination} ゆき　きっぷ 1まい</span>
+    <span className={styles.trainTicket}>🎫 {destination} ゆき きっぷ 1まい</span>
     <button type="button" onClick={() => setDestination('')}>ほかの きっぷを えらぶ</button>
   </>
   return <>
@@ -494,7 +494,7 @@ export default function Town3D({ town, focus, night, onToggleNight, weather, rai
           press(() => playTownSound('water'))
         }} />}
         {(building?.id === 'apple-tree' || building?.id === 'apple-basket') && <>
-          <span>かごの りんご　{apples} / {appleBasketCapacity}こ</span>
+          <span>かごの りんご {apples} / {appleBasketCapacity}こ</span>
           {building.id === 'apple-tree' && <button type="button" disabled={apples >= appleBasketCapacity}
             onClick={() => setApples((count) => Math.min(appleBasketCapacity, count + 1))}>りんごを つむ</button>}
           {apples === appleBasketCapacity && <button type="button"
