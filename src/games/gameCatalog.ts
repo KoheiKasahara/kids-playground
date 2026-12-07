@@ -1523,6 +1523,24 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
       ],
     },
   },
+  {
+    id: 'koro-mon-battle',
+    slug: 'koro-mon-battle',
+    title: 'コロコロ・モンバトル',
+    emoji: '🎲',
+    category: 'learning',
+    seo: {
+      headline: 'コロコロ・モンバトル｜モンスターのダイスをころがしてワザでたたかおう',
+      description: 'オリジナルのドット絵モンスターのダイスとエネルギーダイスをころがして、CPUとたたかうサイコロバトルです。ワザに必要なマークがそろうと成功し、モンスターの向きでおまけがつきます。しんかにもチャレンジできます。',
+    },
+    intro: {
+      howToPlay: [
+        'モンスターを えらんで、CPUと たたかおう',
+        'ワザを えらんで「ころがす！」、タップで ダイスを とめよう',
+        'マークが そろうと ワザが きまるよ。しんかにも チャレンジ！',
+      ],
+    },
+  },
 ]
 
 export function findGameBySlug(slug: string): GameCatalogEntry | undefined {

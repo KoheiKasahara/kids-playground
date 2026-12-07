@@ -130,6 +130,8 @@ export const routes: RouteObject[] = [
   { path: '/games/kabukuwa-battle', element: lazyRoute(() => import('../games/kabukuwa-battle/KabukuwaBattlePlay')) },
   // タイトル・プレイ画面が同一route内で切り替わるため、プレイ面はゲーム内で包む。
   { path: '/games/tsumiki-3d', element: lazyRoute(() => import('../games/tsumiki-3d/Tsumiki3dPlay')) },
+  // タイトル・モンスターえらび・バトル・けっかが同一route内で切り替わるため、プレイ面はゲーム内で包む。
+  { path: '/games/koro-mon-battle', element: lazyRoute(() => import('../games/koro-mon-battle/KoroMonBattlePlay')) },
   { path: '/', element: <Home /> },
   { path: '/games/puni-slime', element: playRoute(lazyRoute(() => import('../games/puni-slime/PuniSlimePlay'))) },
   { path: '/games/animal-bath', element: lazyRoute(() => import('../games/animal-bath/AnimalBathPlay')) },

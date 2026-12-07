@@ -48,6 +48,7 @@ import { playGlobeZoomSound } from '../../games/earth-globe/sounds'
 import { playDeliverySound } from '../../games/forest-delivery/sounds'
 import * as flagPuzzle from '../../games/flag-roll-puzzle/sounds'
 import * as hanabi from '../../games/hanabi-don/sounds'
+import * as koroMon from '../../games/koro-mon-battle/sounds'
 import * as hoshi from '../../games/hoshi-tsunagi/sounds'
 import * as starParade from '../../games/star-parade/sounds'
 import { fleetSound } from '../../games/sea-breeze-fleet/sounds'
@@ -628,4 +629,22 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     }),
   ],
   'onaji-pon': [sample('つなぐ', () => onaji.playConnectSound(1)), sample('ひく', onaji.playDrawSound), sample('だめ', onaji.playNopeSound), sample('クリア', onaji.playClearSound)],
+  'koro-mon-battle': [
+    sample('えらぶ', koroMon.playSelect),
+    sample('ころがす', koroMon.playThrow),
+    sample('まわる', () => koroMon.playSpinTick(1)),
+    sample('とめる', koroMon.playStop),
+    sample('はねる', () => koroMon.playBounce(1)),
+    sample('ドン', koroMon.playDon),
+    sample('きまった', koroMon.playSuccess),
+    sample('ざんねん', koroMon.playMiss),
+    sample('ダメージ', () => koroMon.playHit(false)),
+    sample('こうかばつぐん', () => koroMon.playHit(true)),
+    sample('かいふく', koroMon.playHeal),
+    sample('ガード', koroMon.playGuard),
+    sample('しんかチャレンジ', koroMon.playEvolveCharge),
+    sample('しんか', koroMon.playEvolve),
+    sample('かち', koroMon.playWin),
+    sample('まけ', koroMon.playLose),
+  ],
 }
