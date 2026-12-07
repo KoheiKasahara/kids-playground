@@ -94,6 +94,57 @@ export function playNoSound() {
 }
 
 /** タップ「ピッ」。 */
+export function playCicadaCall() {
+  const ctx = sfx()
+  if (!ctx) return
+  const output = getSoundOutput(ctx)
+  for (let i = 0; i < 3; i++) {
+    tone(ctx, output, 1850, ctx.currentTime + i * .15, .13, .018, 'sawtooth', .035, 1.12)
+  }
+}
+
+export function playSparrowChirp() {
+  const ctx = sfx()
+  if (!ctx) return
+  const output = getSoundOutput(ctx)
+  tone(ctx, output, 2250, ctx.currentTime, .075, .03, 'sine', .01, 1.32)
+  tone(ctx, output, 2700, ctx.currentTime + .11, .095, .025, 'sine', .01, .75)
+}
+
+export function playWoodpeckerDrum() {
+  const ctx = sfx()
+  if (!ctx) return
+  const output = getSoundOutput(ctx)
+  for (let i = 0; i < 5; i++) {
+    tone(ctx, output, 720, ctx.currentTime + i * .052, .027, .055 - i * .006, 'triangle', .002, .45)
+  }
+}
+
+export function playWhiteEyeSong() {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  const output = getSoundOutput(ctx)
+  tone(ctx, output, 1900, t, .09, .025, 'sine', .035, 1.35)
+  tone(ctx, output, 2450, t + .12, .08, .021, 'sine', .025, .82)
+  tone(ctx, output, 2150, t + .23, .13, .023, 'sine', .045, 1.18)
+}
+
+export function playKatydidCall() {
+  const ctx = sfx()
+  if (!ctx) return
+  for (let pulse = 0; pulse < 3; pulse++) noise(ctx, ctx.currentTime + pulse * .085, .045, .035, 4800)
+}
+
+export function playCricketChirp() {
+  const ctx = sfx()
+  if (!ctx) return
+  const output = getSoundOutput(ctx)
+  for (let i = 0; i < 3; i++) {
+    tone(ctx, output, 2900, ctx.currentTime + i * .095, .055, .025, 'triangle', .012, 1.06)
+  }
+}
+
 export function playTapSound() {
   const ctx = sfx()
   if (!ctx) return
@@ -199,10 +250,21 @@ export function playCry(id: SpeciesId) {
     case 'monkey':
       for (let i = 0; i < 3; i++) tone(ctx, d, 900 + i * 120, t + i * .09, .07, .05, 'square', .02, 1.4)
       break
+    case 'hamster':
+    case 'chipmunk':
+    case 'squirrel':
+      for (let i = 0; i < 2; i++) tone(ctx, d, 1250, t + i * .10, .06, .03, 'triangle', .02, 1.45)
+      break
+    case 'chameleon':
+    case 'seaTurtle':
     case 'tortoise': // しぐさに あわせた ちいさな おと。
     case 'rabbit':
       tone(ctx, d, 1400, t, .06, .03, 'sine', .02, 1.3)
       break
+    case 'reindeer':
+      tone(ctx, d, 190, t, .23, .035, 'triangle', .08, .68)
+      break
+    case 'goat':
     case 'sheep':
     case 'penguin':
       tone(ctx, d, 440, t, .12, .05, 'sawtooth', .04, 1.4)
@@ -223,10 +285,41 @@ export function playCry(id: SpeciesId) {
       tone(ctx, d, 620, t, .1, .04, 'square', .02, .85)
       tone(ctx, d, 560, t + .12, .14, .04, 'square', .02, .8)
       break
+    case 'macaw':
+      tone(ctx, d, 1000, t, .12, .035, 'triangle', .03, 1.4)
+      tone(ctx, d, 1350, t + .15, .1, .035, 'triangle', .03, .8)
+      break
     case 'eagle':
       tone(ctx, d, 1700, t, .22, .035, 'triangle', .05, 1.15)
       for (let i = 0; i < 3; i++) tone(ctx, d, 1500 - i * 120, t + .26 + i * .1, .09, .03, 'triangle', .03, .85)
       break
+    case 'hedgehog':
+      for (let i = 0; i < 3; i++) noise(ctx, t + i * .12, .075, .04, 1500)
+      break
+    case 'raccoon':
+      for (let i = 0; i < 3; i++) tone(ctx, d, 670 + 90 * i, t + i * .085, .065, .026, 'triangle', .025, .8)
+      break
+    case 'alpaca':
+      tone(ctx, d, 245, t, .32, .045, 'triangle', .09, .9)
+      break
+    case 'meerkat':
+      for (let i = 0; i < 2; i++) tone(ctx, d, 860, t + i * .11, .065, .03, 'triangle', .025, 1.35)
+      break
+    case 'frog':
+      for (let i = 0; i < 2; i++) tone(ctx, d, 620, t + i * .16, .095, .035, 'sawtooth', .035, .53)
+      break
+    case 'snowyOwl':
+    case 'owl':
+      for (let i = 0; i < 2; i++) tone(ctx, d, 350, t + i * .26, .19, .055, 'sine', .06, .85)
+      break
+    case 'swan':
+      tone(ctx, d, 490, t, .26, .034, 'triangle', .06, .78)
+      break
+    case 'duck':
+      for (let i = 0; i < 2; i++) tone(ctx, d, 470, t + i * .18, .12, .04, 'sawtooth', .03, .72)
+      break
+    case 'ostrich':
+    case 'camel':
     case 'koala':
       noise(ctx, t, .3, .06, 260)
       tone(ctx, d, 120, t, .3, .06, 'sawtooth', .1, .9)
@@ -235,6 +328,13 @@ export function playCry(id: SpeciesId) {
       noise(ctx, t, .25, .14, 220)
       tone(ctx, d, 75, t, .3, .1, 'square', .1, .7)
       break
+    case 'fennec':
+      tone(ctx, d, 930, t, .065, .036, 'triangle', .025, 1.32)
+      tone(ctx, d, 1080, t + .12, .11, .03, 'triangle', .04, .70)
+      break
+    case 'redPanda':
+    case 'beaver':
+    case 'otter':
     case 'fox':
     case 'capybara':
       for (let i = 0; i < 2; i++) tone(ctx, d, 820, t + i * .15, .08, .035, 'sine', .03, 1.2)
