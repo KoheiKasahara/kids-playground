@@ -8,6 +8,7 @@ import { observeGameActivity } from '../../utils/gameActivity'
 import { CHARACTER_ART } from './art'
 import { chooseTarget, createBattle, nextTurn, resolveRoll, startRoll, targetsFor, type Battle, type Fighter, type Seat } from './battle'
 import { CHARACTERS, faceLabel, PICKABLE_CHARACTERS, type CharacterId, type PickableCharacter } from './characters'
+import { lacquer } from './pencilColors'
 import PencilRollDialog from './PencilRollDialog'
 import { playBatoenSound } from './sounds'
 import styles from './BatoenPlay.module.css'
@@ -295,7 +296,13 @@ export default function BatoenPlay() {
                   key={id} type="button" className={styles.card} aria-pressed={id === picked}
                   onClick={() => { setPicked(id); playBatoenSound('pick') }}
                 >
-                  <img src={CHARACTER_ART[id]} width="140" height="140" alt="" />
+                  <span className={styles.pencilSample} aria-hidden="true" style={{
+                    '--barrel': lacquer[id][0], '--cap': lacquer[id][1],
+                  } as CSSProperties}>
+                    <i>{character.mark}</i>
+                    <img src={CHARACTER_ART[id]} alt="" />
+                    <b>{character.name}</b><small>HP {character.maxHp}</small>
+                  </span>
                   <strong>{character.name}</strong>
                   <span><b className={styles.mark} data-mark={character.mark}>{character.mark}</b> HP {character.maxHp}</span>
                 </button>
@@ -313,7 +320,7 @@ export default function BatoenPlay() {
       {inspecting && <FacesDialog id={inspecting} onClose={() => setInspecting(null)} />}
       {battle && phase?.kind === 'rolling' && (
         <PencilRollDialog
-          character={CHARACTERS[battle.fighters[battle.turn].character]} faceIndex={phase.roll.faceIndex}
+          characterId={battle.fighters[battle.turn].character} faceIndex={phase.roll.faceIndex}
           turnLabel={turnLabel(battle.turn)} human={playerTurn}
           active={active} timeScale={timeScale} reducedMotion={reducedMotion} onFinish={finishRoll}
         />

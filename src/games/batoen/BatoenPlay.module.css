@@ -118,12 +118,31 @@
   box-shadow: inset 0 0 0 1px #fbd99a, 0 0 13px #ffd78a30;
 }
 
-.card img {
-  display: block;
-  width: min(100%, 116px);
-  height: auto;
-  image-rendering: pixelated;
+.card { overflow: hidden; }
+.pencilSample {
+  position: relative;
+  display: grid;
+  justify-items: stretch;
+  width: 42px;
+  height: 112px;
+  transform: rotate(15deg);
+  margin: 1px 0 5px;
+  border-radius: 40% 40% 2px 2px / 4px 4px 1px 1px;
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--barrel) 0 76%, #cdd3dc 76%);
+  grid-template-rows: 15px 51px 12px 10px 1fr;
+  box-shadow: 2px 2px 4px #10162366;
 }
+.pencilSample::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #0004, transparent 22%, #fff3 23%, transparent 66%, #0002 67%, #0004);
+}
+.pencilSample i { background: var(--cap); color: #161927; font: bold 10px/15px system-ui; }
+.card .pencilSample img { width: 100%; height: 100%; object-fit: contain; }
+.pencilSample b { background: ivory; color: #161927; font: bold 7px/12px system-ui; }
+.pencilSample small { background: #1e2027; color: white; font: bold 7px/10px system-ui; }
 
 .card > span {
   color: #dfebff;
@@ -491,7 +510,7 @@
 
 @media (max-width: 630px) and (orientation: portrait) {
   .roster { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .card img { width: min(100%, 90px); }
+
   .arena { background-position: center 62%; }
   .fighter { width: min(29cqw, 22dvh); --strike-x: 0%; --strike-y: 16%; }
   .fighter[data-seat='0'] { --x: 50%; --y: 13%; --strike-x: 0%; --strike-y: -16%; width: min(44cqw, 27dvh); }
@@ -511,7 +530,7 @@
     padding-inline: 6px;
   }
   .dock .primary { width: 100%; }
-  .card img { width: min(100%, 62px); }
+  .pencilSample { height: 93px; }
   .rollTable { height: min(50dvh, 204px); }
 }
 
