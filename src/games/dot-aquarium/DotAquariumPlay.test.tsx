@@ -64,18 +64,24 @@ describe('dot-aquarium play', () => {
     expect(screen.getByRole('button', { name: /^サメ 1\/1 いっぱい/ })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'もの' }))
+    fireEvent.click(screen.getByRole('button', { name: /^つぼ/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('つぼが すきな こは まだ いないよ')
     fireEvent.click(screen.getByRole('button', { name: /^おしろ/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('おしろが すきな こは 1ぴき')
     tap(320, 340)
     expect(tank().decor.map(d => d.kind)).toEqual(['castle'])
+    expect(screen.getByRole('status')).toHaveTextContent('おしろを おいたよ。サメが よろこぶよ')
 
     fireEvent.click(screen.getByRole('button', { name: 'えさ' }))
     fireEvent.click(screen.getByRole('button', { name: 'フレーク' }))
+    expect(screen.getByRole('status')).toHaveTextContent('フレークを たべる いきものが いないよ')
     tap(320, 160)
     expect(screen.getByRole('status')).toHaveTextContent('フレークを たべる いきものが いないよ')
     expect(tank().foods).toHaveLength(0)
 
     tank().creatures[0].hunger = .9
     fireEvent.click(screen.getByRole('button', { name: 'エビ' }))
+    expect(screen.getByRole('status')).toHaveTextContent('エビを たべるのは 1ぴき')
     tap(320, 160)
     expect(tank().foods).toHaveLength(1)
     advance(30 * 20)
@@ -98,6 +104,10 @@ describe('dot-aquarium play', () => {
     fireEvent.click(screen.getByRole('button', { name: 'さがそう' }))
     expect(screen.getByText('イルカは どこ？')).toBeInTheDocument()
     const [dolphin, penguin] = tank().creatures
+    fireEvent.click(screen.getByRole('button', { name: 'ヒント' }))
+    expect(screen.getByText('いまは まんなかの うえの ほうに いるよ！')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'あわで ヒント' }))
+    expect(screen.getByText('まんなかの うえに あわが でたよ！')).toBeInTheDocument()
     tap(penguin.x * 2, penguin.y * 2)
     expect(screen.getByText('⭐ 0 みつけた')).toBeInTheDocument()
     tap(dolphin.x * 2, dolphin.y * 2)
@@ -105,10 +115,30 @@ describe('dot-aquarium play', () => {
     expect(screen.getByText('⭐ 1 みつけた')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'つぎへ' }))
     expect(screen.getByText('ペンギンは どこ？')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ヒント' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'かたづけ' }))
     tap(penguin.x * 2, penguin.y * 2)
     fireEvent.click(screen.getByRole('button', { name: 'さがそう' }))
     expect(screen.getByText('イルカは どこ？')).toBeInTheDocument()
+  })
+
+  test('名前のお題では同じ種類でも別の名前の子を区別する', () => {
+    store.set('dot-aquarium-v1', JSON.stringify({ c: [
+      { s: 'clown', nickname: 'しお', x: .25, y: .5, z: .5 },
+      { s: 'clown', nickname: 'なみ', x: .75, y: .5, z: .5 },
+    ] }))
+    render(<MemoryRouter><DotAquariumPlay /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /つづきから/ }))
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    fireEvent.click(screen.getByRole('button', { name: 'さがそう' }))
+    expect(screen.getByText('クマノミの「しお」は どこ？')).toBeInTheDocument()
+    const [shio, nami] = tank().creatures
+    tap(nami.x * 2, nami.y * 2)
+    expect(screen.getByText('⭐ 0 みつけた')).toBeInTheDocument()
+    tap(shio.x * 2, shio.y * 2)
+    expect(screen.getByText('⭐ 1 みつけた')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'つぎへ' }))
+    expect(screen.getByText('クマノミの「なみ」は どこ？')).toBeInTheDocument()
   })
 
   test('かたづけで いきものを もどせる', () => {
@@ -134,6 +164,70 @@ describe('dot-aquarium play', () => {
     tap(p.x * 2, p.y * 2)
     expect(screen.getByRole('complementary', { name: 'ハリセンボンの ようす' })).toBeInTheDocument()
     expect(p.state).toBe('puff')
+    fireEvent.click(screen.getByRole('button', { name: 'つぼ' }))
+    tap(320, 340)
+    expect(tank().decor.map(d => d.kind)).toEqual(['pot'])
+  })
+
+  test('すみかで絞ると該当する生き物だけ選べる', () => {
+    render(<MemoryRouter><DotAquariumPlay /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /からっぽから/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'いきもの' }))
+    const filter = screen.getByRole('combobox', { name: 'いきものを しぼりこむ' })
+    fireEvent.click(screen.getByRole('button', { name: /^マイワシ/ }))
+    fireEvent.change(filter, { target: { value: 'bottom' } })
+    expect(screen.queryByRole('button', { name: /^マイワシ/ })).toBeNull()
+    tap(320, 150)
+    expect(tank().creatures).toHaveLength(0)
+    expect(screen.getByRole('button', { name: /^ニシキアナゴ/ })).toBeInTheDocument()
+    fireEvent.change(filter, { target: { value: 'swim' } })
+    expect(screen.queryByRole('button', { name: /^ヤドカリ/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^マイワシ/ })).toBeInTheDocument()
+    fireEvent.change(filter, { target: { value: 'all' } })
+    expect(screen.getByRole('button', { name: /^ヤドカリ/ })).toBeInTheDocument()
+  })
+
+  test('水槽の仲間には飼っている種類だけを表示する', () => {
+    render(<MemoryRouter><DotAquariumPlay /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /からっぽから/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'いきもの' }))
+    const filter = screen.getByRole('combobox')
+    fireEvent.change(filter, { target: { value: 'residents' } })
+    expect(screen.getByText(/まだ からっぽだよ/)).toBeInTheDocument()
+    fireEvent.change(filter, { target: { value: 'all' } })
+    fireEvent.click(screen.getByRole('button', { name: /^クリオネ/ }))
+    tap(200, 120)
+    fireEvent.change(filter, { target: { value: 'residents' } })
+    expect(screen.getByRole('button', { name: /^クリオネ 1\/4/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^ヤドカリ/ })).toBeNull()
+  })
+
+  test('まだいない仲間を迎えると候補と選択から外れる', () => {
+    render(<MemoryRouter><DotAquariumPlay /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /からっぽから/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'いきもの' }))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'absent' } })
+    fireEvent.click(screen.getByRole('button', { name: /^オウムガイ/ }))
+    tap(200, 120)
+    expect(screen.queryByRole('button', { name: /^オウムガイ/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^クリオネ/ })).toBeInTheDocument()
+    tap(320, 150)
+    expect(tank().creatures).toHaveLength(1)
+  })
+
+  test('マイワシの観察カードに同じ種類の数を表示する', () => {
+    render(<MemoryRouter><DotAquariumPlay /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: /からっぽから/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'いきもの' }))
+    fireEvent.click(screen.getByRole('button', { name: /^マイワシ/ }))
+    tap(160, 100)
+    tap(400, 100)
+    fireEvent.click(screen.getByRole('button', { name: /^ネオンテトラ/ }))
+    tap(320, 180)
+    fireEvent.click(screen.getByRole('button', { name: 'いきもの' }))
+    const sardine = tank().creatures[0]
+    tap(sardine.x * 2, sardine.y * 2)
+    expect(screen.getByText('2ひきで いっしょに およぐよ')).toBeInTheDocument()
   })
 
   test('つづきから あそべて、もどると タイトル', () => {

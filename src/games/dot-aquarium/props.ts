@@ -251,8 +251,28 @@ function bubbler(): Model {
   }
 }
 
+function seashell(seed: number): Model {
+  const shellColor = seed % 2 ? R.cream : R.tan
+  const prims: Prim[] = [
+    { t: 'ell', x: 10, y: 9, rx: 8, ry: 7, ramp: shellColor, gloss: .3 },
+    { t: 'ell', x: 16, y: 11, rx: 5, ry: 4.5, ramp: shellColor },
+    { t: 'ell', x: 17, y: 12, rx: 3, ry: 2.5, ramp: R.brown },
+  ]
+  let x = 9, y = 8
+  for (let i = 1; i <= 16; i++) {
+    const angle = i * Math.PI / 6
+    const radius = i * .32
+    const nx = 9 + Math.cos(angle) * radius, ny = 8 + Math.sin(angle) * radius
+    prims.push({ t: 'cap', x1: x, y1: y, x2: nx, y2: ny, r1: .65, r2: .65, ramp: R.shellRim })
+    x = nx
+    y = ny
+  }
+  return { w: 23, h: 17, prims }
+}
+
 export function decorModel(kind: DecorKind, seed: number): Model {
   switch (kind) {
+    case 'seashell': return seashell(seed)
     case 'rock': return rock(seed)
     case 'wood': return wood(seed)
     case 'coral': return coral(seed)
