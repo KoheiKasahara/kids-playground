@@ -3,8 +3,8 @@ import { BIOMES } from './biomes'
 import { spawnHerd, walkable } from './animals'
 import { referenceEdit } from './referenceEdit.test-fixture'
 import {
-  brushCells, createWorld, editWorld, foundTreasures, growTree, key, materialCode, netMaterialChange, settleWalker,
-  surfaceOf, tendCrops, undoChanges, walk, World, type Block, type Material, type Position,
+  brushCells, createWorld, editWorld, fertilize, foundTreasures, growTree, key, materialCode, netMaterialChange, settleWalker,
+  surfaceOf, growCaneOvernight, tendCane, tendCrops, undoChanges, walk, World, type Block, type Material, type Position,
 } from './world'
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -42,6 +42,7 @@ it('produces the same edits as the full scan, including simultaneous and pre-exi
     [brushCells({ x: x + 3, y: 3, z }, { x: 0, y: 1, z: 0 }, true), 'seed', 'place'],
     [{ x, y: 2, z }, 'stone', 'remove'],
     [{ x, y: 4, z }, 'sand', 'place'],
+    [{ x, y: 7, z }, 'gravel', 'place'],
     [{ x: 17, y: 2, z: 3 }, 'lava', 'place'],
   ]
   const asMap = (blocks: Iterable<Block>) => new Map(Array.from(blocks, b => [key(b), b.material]))
@@ -128,4 +129,52 @@ it('keeps local edit, reverse edit and walking reads bounded without copying a c
   expect(work[0]).toBeLessThan(200)
   expect(typedCopies).not.toHaveBeenCalled()
   expect(arrays).not.toHaveBeenCalled()
+})
+
+it('fertilizes moss over open soil and grows an azalea into a tree without replacing structures', () => {
+  const world = createWorld(), p = { x: 8, y: 2, z: 8 }, above = { ...p, y: 3 }
+  world.change(write => {
+    write(p, materialCode('moss'))
+    write({ ...above, x: 7 }, materialCode('plank'))
+  })
+  const garden = fertilize(world, p)
+  expect(world.materialAt(above)).toBe('azalea')
+  expect(world.materialAt({ ...above, x: 9 })).toBe('moss_carpet')
+  expect(world.materialAt({ ...above, x: 7 })).toBe('plank')
+  expect(fertilize(world, p)).toHaveLength(0)
+  fertilize(world, above)
+  expect(world.materialAt(above)).toBe('flowering_azalea')
+  const blocked = world.change(write => write({ ...above, y: 4 }, materialCode('glass')))
+  expect(fertilize(world, above)).toHaveLength(0)
+  undoChanges(world, blocked)
+  const tree = fertilize(world, above)
+  expect(world.materialAt(above)).toBe('wood')
+  expect(world.materialAt({ ...above, y: 6 })).toBe('azalea_leaves')
+  undoChanges(world, tree)
+  undoChanges(world, garden)
+  expect(world.materialAt(above)).toBeUndefined()
+})
+
+
+it('grows irrigated cane one segment per night, leaves roots after harvest, and undoes a broken bank', () => {
+  const world = createWorld(), root = { x: 8, y: 3, z: 8 }
+  const bank = { ...root, y: 2 }, water = { ...bank, z: 9 }, tip = { ...root, y: 5 }
+  expect(editWorld(world, root, 'sugar_cane', 'place')).toHaveLength(0)
+  world.change(write => { write(water, materialCode('water')); write(bank, materialCode('sand')) })
+  expect(editWorld(world, root, 'sugar_cane', 'place')).toHaveLength(1)
+  expect(growCaneOvernight(world)).toHaveLength(1)
+  world.change(write => write(tip, materialCode('glass')))
+  expect(growCaneOvernight(world)).toHaveLength(0)
+  expect(tendCane(world, root)).toBeUndefined()
+  world.change(write => write(tip, 0))
+  expect(growCaneOvernight(world)).toHaveLength(1)
+  expect(growCaneOvernight(world)).toHaveLength(0)
+  const harvest = tendCane(world, tip)!
+  expect(harvest.cut).toBe(2)
+  expect(world.materialAt(root)).toBe('sugar_cane')
+  undoChanges(world, harvest.changes)
+  const cleared = editWorld(world, bank, 'stone', 'remove')
+  expect(Array.from(world.indicesOf('sugar_cane'))).toHaveLength(0)
+  undoChanges(world, cleared)
+  expect(Array.from(world.indicesOf('sugar_cane'))).toHaveLength(3)
 })

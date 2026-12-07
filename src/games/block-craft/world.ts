@@ -1,8 +1,28 @@
+import { FREIGHT_BLOCKS, STOCK_SENSOR_BLOCKS, type Stock } from './freight'
+import { COMPOST_BLOCKS } from './compost'
+import { cropStages, VEGETABLES, VEGETABLE_BLOCKS, type Vegetable } from './vegetables'
+import { BANNER_BLOCKS, type Banner } from './banners'
+import { CLASSIC_FLEECE, MORE_FLEECE, FLEECE, carpetMaterial, woolMaterial, type WoolColor } from './textiles'
+import { isRedstonePart, manualCopperDoor, updateRedstone } from './redstone'
+
+export const WAYMARKS = ['waymark_north', 'waymark_east', 'waymark_south', 'waymark_west'] as const
+const WAYMARK_LABELS = ['きた', 'ひがし', 'みなみ', 'にし'] as const
+const WAYMARK_ARROWS = ['↑', '→', '↓', '←'] as const
+
 export const DEFAULT_WORLD = { size: 16, height: 12 }
 export const MAX_WORLD = { size: 128, height: 64 }
 export type Dimensions = { readonly size: number; readonly height: number }
 
-export type WoolColor = 'white' | 'pink' | 'yellow' | 'blue'
+export const POT_FLOWERS = ['flower', 'poppy', 'cornflower', 'oxeye_daisy', 'sunflower'] as const
+type PotFlower = typeof POT_FLOWERS[number]
+const potLabels: Record<PotFlower, string> = {
+  flower: 'はなの はち', poppy: 'ポピーの はち', cornflower: 'ヤグルマギクの はち', oxeye_daisy: 'ヒナギクの はち', sunflower: 'ひまわりの はち',
+}
+export const isPotFlower = (material: Material | undefined): material is PotFlower =>
+  POT_FLOWERS.some(flower => flower === material)
+export const plantedPot = (flower: PotFlower) => `potted_${flower}` as const
+
+export { woolMaterial, type WoolColor } from './textiles'
 export type MaterialDef = {
   id: string; label: string; color: string; emoji: string
   opacity?: number; glow?: boolean; falls?: boolean
@@ -14,6 +34,19 @@ export type MaterialDef = {
   height?: number
   /** みえる はこの よこはば（ブロック 1つぶんが 1）。くさばなは 0.45、ほかは 1。 */
   width?: number
+  depth?: number
+  offsetX?: number
+  offsetZ?: number
+  climbable?: boolean
+  pot?: 'empty' | PotFlower
+  glass?: 'block' | 'pane'
+  compost?: number
+  banner?: Banner
+  rail?: boolean
+  cart?: boolean
+  stock?: Stock
+  nectar?: 0 | 1 | 2 | 3
+  aquarium?: 'empty' | 'cod' | 'salmon' | 'tropical_fish'
   /** さくのように すきまから むこうが みえる（もようの すきまは えがかない）。 */
   cutout?: boolean
   /** さく・ドアのように のりこえられない（うえに のれない）。 */
@@ -30,6 +63,22 @@ export type MaterialDef = {
   /** はしごを支える壁の向き（かいだんと同じ順）。 */
   ladder?: 0 | 1 | 2 | 3
 }
+type CopperDecoration = 'cut_copper' | 'chiseled_copper' | 'copper_grate'
+
+function decorativeFinishes<T extends CopperDecoration>(id: T, label: string, emoji: string, color: string) {
+  const finishes = [
+    ['waxed_', 'ろうびきの ', color],
+    ['exposed_', 'くすんだ ', '#a47f61'], ['waxed_exposed_', 'ろうびきの くすんだ ', '#a47f61'],
+    ['weathered_', 'まだらの ', '#708e73'], ['waxed_weathered_', 'ろうびきの まだらの ', '#708e73'],
+    ['oxidized_', 'あおさびの ', '#55a48c'], ['waxed_oxidized_', 'ろうびきの あおさびの ', '#55a48c'],
+  ] as const
+  return finishes.map(([prefix, text, tint]) => ({
+    id: `${prefix}${id}` as const, label: text + label, color: tint, emoji, hidden: true, pickAs: id, cutout: id === 'copper_grate',
+  }))
+}
+function woolBlock({ id, label, tint }: typeof FLEECE[number]) {
+  return { id: woolMaterial(id), label, color: tint, emoji: '🧶', wool: id }
+}
 export const MATERIALS = [
   { id: 'grass', label: 'くさ', color: '#78ba50', emoji: '🌱' },
   { id: 'dirt', label: 'つち', color: '#ae7950', emoji: '🟫' },
@@ -40,7 +89,7 @@ export const MATERIALS = [
   { id: 'brick', label: 'れんが', color: '#d46e59', emoji: '🧱' },
   { id: 'water', label: 'みず', color: '#53b9e4', emoji: '💧' },
   { id: 'plank', label: 'いた', color: '#e0b46c', emoji: '🪚' },
-  { id: 'glass', label: 'ガラス', color: '#d9f4ff', emoji: '🪟', opacity: 0.4 },
+  { id: 'glass', label: 'ガラス', color: '#d9f4ff', emoji: '🪟', opacity: 0.4, glass: 'block' },
   { id: 'snow', label: 'ゆき', color: '#f7fbff', emoji: '❄️' },
   { id: 'cactus', label: 'サボテン', color: '#4f9a3c', emoji: '🌵' },
   { id: 'pumpkin', label: 'かぼちゃ', color: '#ef8a1f', emoji: '🎃' },
@@ -63,10 +112,7 @@ export const MATERIALS = [
   { id: 'mushcap', label: 'あかきのこ', color: '#e2513f', emoji: '🔴' },
   { id: 'melon', label: 'すいか', color: '#58a845', emoji: '🍉' },
   { id: 'honey', label: 'はちみつ', color: '#f2a93b', emoji: '🍯', opacity: 0.8 },
-  { id: 'wool_white', label: 'しろ', color: '#f4f1ea', emoji: '🧶', wool: 'white' },
-  { id: 'wool_pink', label: 'ピンク', color: '#f5a8c8', emoji: '🧶', wool: 'pink' },
-  { id: 'wool_yellow', label: 'きいろ', color: '#f3d75e', emoji: '🧶', wool: 'yellow' },
-  { id: 'wool_blue', label: 'みずいろ', color: '#8fcdf2', emoji: '🧶', wool: 'blue' },
+  ...CLASSIC_FLEECE.map(woolBlock),
   { id: 'sprout', label: 'め', color: '#79c94c', emoji: '🌱', plant: true, cross: true, height: 0.5, hidden: true, pickAs: 'seed' },
   { id: 'wheat', label: 'こむぎ', color: '#e8c25a', emoji: '🌾', plant: true, cross: true, height: 0.85, hidden: true, pickAs: 'seed' },
   { id: 'farmland', label: 'はたけ', color: '#7b5233', emoji: '🟫', hidden: true, pickAs: 'dirt' },
@@ -107,10 +153,193 @@ export const MATERIALS = [
   { id: 'gift', label: 'プレゼント', color: '#e8505b', emoji: '🎁', width: 0.82, height: 0.82 },
   { id: 'candle', label: 'ろうそく', color: '#fbefd0', emoji: '🕯️', plant: true, glow: true, width: 0.26, height: 0.45 },
   { id: 'cookie', label: 'クッキー', color: '#d9a35f', emoji: '🍪', width: 0.72, height: 0.22 },
-  { id: 'ladder', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 0 },
+  { id: 'ladder', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, climbable: true, ladder: 0 },
   { id: 'ladder_1', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 1, hidden: true, pickAs: 'ladder' },
   { id: 'ladder_2', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 2, hidden: true, pickAs: 'ladder' },
   { id: 'ladder_3', label: 'はしご', color: '#b48149', emoji: '🪜', passable: true, ladder: 3, hidden: true, pickAs: 'ladder' },
+  { id: 'gate', label: 'さくの とびら', color: '#bd8b50', emoji: '🚧', cutout: true, tall: true },
+  { id: 'gate_open', label: 'ひらいた さくの とびら', color: '#bd8b50', emoji: '🚧', cutout: true, passable: true, hidden: true, pickAs: 'gate' },
+  { id: 'sea_lantern', label: 'うみの あかり', color: '#b9f5e5', emoji: '🐚', glow: true },
+  { id: 'basalt', label: 'げんぶがん', color: '#565764', emoji: '🪨' },
+  { id: 'prismarine', label: 'うみの れんが', color: '#58a99c', emoji: '🌊' },
+  { id: 'quartz', label: 'しろい はしら', color: '#e8dfd4', emoji: '🏛️' },
+  { id: 'gravel', label: 'じゃり', color: '#918783', emoji: '⛰️', falls: true },
+  { id: 'bread', label: 'パン', color: '#c58642', emoji: '🍞', width: 0.72, height: 0.36, hidden: true, pickAs: 'seed' },
+  { id: 'wood_x', label: 'き', color: '#bf894c', emoji: '🪵', hidden: true, pickAs: 'wood' },
+  { id: 'wood_z', label: 'き', color: '#bf894c', emoji: '🪵', hidden: true, pickAs: 'wood' },
+  { id: 'lamp_off', label: 'きえた ひかり', color: '#856540', emoji: '💡', hidden: true, pickAs: 'lamp' },
+  { id: 'furnace', label: 'かまど', color: '#73777a', emoji: '♨️' },
+  { id: 'clay', label: 'ねんど', color: '#a5b2c5', emoji: '🩶' },
+  { id: 'terracotta', label: 'テラコッタ', color: '#c27c58', emoji: '🏺' },
+  { id: 'smooth_stone', label: 'みがきいし', color: '#bdc2c4', emoji: '◻️' },
+  { id: 'cracked_brick', label: 'ひびれんが', color: '#9198a4', emoji: '🏚️' },
+  { id: 'charcoal', label: 'もくたん', color: '#3d3937', emoji: '⬛' },
+  { id: 'iron_ore', label: 'てっこうせき', color: '#c69e87', emoji: '⛏️' },
+  { id: 'copper_ore', label: 'どうこうせき', color: '#ce825e', emoji: '⛏️' },
+  { id: 'gold_ore', label: 'きんこうせき', color: '#f4c430', emoji: '⛏️' },
+  { id: 'diamond_ore', label: 'ダイヤの げんせき', color: '#5ee3e0', emoji: '💎' },
+  { id: 'iron_block', label: 'てつ', color: '#d2d8dd', emoji: '🔩' },
+  { id: 'copper_block', label: 'どう', color: '#bd7656', emoji: '🟠' },
+  { id: 'exposed_copper', label: 'くすんだ どう', color: '#a47f61', emoji: '🟤', hidden: true, pickAs: 'copper_block' },
+  { id: 'weathered_copper', label: 'まだらの どう', color: '#708e73', emoji: '🟢', hidden: true, pickAs: 'copper_block' },
+  { id: 'oxidized_copper', label: 'あおさびの どう', color: '#55a48c', emoji: '🟩', hidden: true, pickAs: 'copper_block' },
+  { id: 'home_bed', label: 'わがやの ベッド', color: '#cb4b49', emoji: '🛏️', height: 0.56, hidden: true, pickAs: 'bed' },
+  { id: 'ladder_east', label: 'はしご', color: '#be8b50', emoji: '🪜', width: 0.16, depth: 0.86, offsetX: -0.42, cutout: true, passable: true, climbable: true, hidden: true, pickAs: 'ladder' },
+  { id: 'ladder_west', label: 'はしご', color: '#be8b50', emoji: '🪜', width: 0.16, depth: 0.86, offsetX: 0.42, cutout: true, passable: true, climbable: true, hidden: true, pickAs: 'ladder' },
+  { id: 'ladder_north', label: 'はしご', color: '#be8b50', emoji: '🪜', width: 0.86, depth: 0.16, offsetZ: 0.42, cutout: true, passable: true, climbable: true, hidden: true, pickAs: 'ladder' },
+  { id: 'ladder_south', label: 'はしご', color: '#be8b50', emoji: '🪜', width: 0.86, depth: 0.16, offsetZ: -0.42, cutout: true, passable: true, climbable: true, hidden: true, pickAs: 'ladder' },
+  { id: 'scaffolding', label: 'あしば', color: '#d6b16b', emoji: '🎋', cutout: true, passable: true, climbable: true },
+  { id: 'chain', label: 'くさり', color: '#667382', emoji: '⛓️', width: 0.22, cutout: true, passable: true },
+  { id: 'iron_bars', label: 'てつごうし', color: '#a7b2bf', emoji: '🔩', cutout: true, tall: true },
+  { id: 'mossy_brick', label: 'こけれんが', color: '#799069', emoji: '🌿' },
+  { id: 'chiseled_brick', label: 'ほりいし', color: '#9398a3', emoji: '🗿' },
+  { id: 'redstone_wire', label: 'あかい こな', color: '#893032', emoji: '🔴', height: 0.06, passable: true },
+  { id: 'redstone_wire_on', label: 'ひかる こな', color: '#ff493d', emoji: '🔴', height: 0.06, passable: true, glow: true, hidden: true, pickAs: 'redstone_wire' },
+  { id: 'lever', label: 'レバー', color: '#967449', emoji: '🎚️', width: 0.44, height: 0.55, passable: true },
+  { id: 'lever_on', label: 'オンの レバー', color: '#bf955b', emoji: '🎚️', width: 0.44, height: 0.55, passable: true, hidden: true, pickAs: 'lever' },
+  { id: 'redstone_lamp', label: 'かいろランプ', color: '#8b6647', emoji: '💡' },
+  { id: 'redstone_lamp_on', label: 'ついた かいろランプ', color: '#ffc766', emoji: '💡', glow: true, hidden: true, pickAs: 'redstone_lamp' },
+  { id: 'redstone_block', label: 'レッドストーン', color: '#c33636', emoji: '🟥' },
+  { id: 'iron_door', label: 'てつの ドア', color: '#aeb9bf', emoji: '🚪', tall: true },
+  { id: 'iron_door_open', label: 'ひらいた てつの ドア', color: '#aeb9bf', emoji: '🚪', width: 0.15, depth: 1, offsetX: -0.42, passable: true, hidden: true, pickAs: 'iron_door' },
+  { id: 'iron_trapdoor', label: 'てつの はねぶた', color: '#8498a4', emoji: '🔩', height: 0.18, cutout: true },
+  { id: 'iron_trapdoor_open', label: 'ひらいた はねぶた', color: '#8498a4', emoji: '🔩', width: 0.16, depth: 1, offsetX: -0.42, cutout: true, passable: true, hidden: true, pickAs: 'iron_trapdoor' },
+  { id: 'note_on', label: 'しんごうの おんぷ', color: '#a16847', emoji: '🎵', hidden: true, pickAs: 'note' },
+  { id: 'waxed_copper', label: 'ろうびきの どう', color: '#bd7656', emoji: '🟠', hidden: true, pickAs: 'copper_block' },
+  { id: 'waxed_exposed_copper', label: 'ろうびきの くすんだ どう', color: '#a47f61', emoji: '🟤', hidden: true, pickAs: 'copper_block' },
+  { id: 'waxed_weathered_copper', label: 'ろうびきの まだらの どう', color: '#708e73', emoji: '🟢', hidden: true, pickAs: 'copper_block' },
+  { id: 'waxed_oxidized_copper', label: 'ろうびきの あおさびの どう', color: '#55a48c', emoji: '🟩', hidden: true, pickAs: 'copper_block' },
+  { id: 'cut_copper', label: 'きりだしどう', color: '#c67b5c', emoji: '🟧' },
+  { id: 'chiseled_copper', label: 'もようの どう', color: '#b97650', emoji: '🔶' },
+  { id: 'copper_grate', label: 'どうの あみ', color: '#bc795b', emoji: '🟫', cutout: true },
+  { id: 'copper_bulb', label: 'どうの でんきゅう', color: '#92674d', emoji: '💡' },
+  { id: 'copper_bulb_powered', label: 'しんごうの でんきゅう', color: '#92674d', emoji: '💡', hidden: true, pickAs: 'copper_bulb' },
+  { id: 'copper_bulb_lit', label: 'ついた どうの でんきゅう', color: '#ffd077', emoji: '💡', glow: true, hidden: true, pickAs: 'copper_bulb' },
+  { id: 'copper_bulb_lit_powered', label: 'しんごうで ひかる でんきゅう', color: '#ffd077', emoji: '💡', glow: true, hidden: true, pickAs: 'copper_bulb' },
+  { id: 'copper_door', label: 'どうの ドア', color: '#b77754', emoji: '🚪', cutout: true, tall: true },
+  { id: 'copper_door_open', label: 'ひらいた どうの ドア', color: '#b77754', emoji: '🚪', width: 0.15, depth: 1, offsetX: -0.42, cutout: true, passable: true, hidden: true, pickAs: 'copper_door' },
+  { id: 'copper_door_powered', label: 'しんごうの どうの ドア', color: '#b77754', emoji: '🚪', cutout: true, tall: true, hidden: true, pickAs: 'copper_door' },
+  { id: 'copper_door_open_powered', label: 'ひらいた どうの ドア', color: '#b77754', emoji: '🚪', width: 0.15, depth: 1, offsetX: -0.42, cutout: true, passable: true, hidden: true, pickAs: 'copper_door' },
+  { id: 'copper_trapdoor', label: 'どうの はねぶた', color: '#b37857', emoji: '🔩', height: 0.18, cutout: true },
+  { id: 'copper_trapdoor_open', label: 'ひらいた どうの はねぶた', color: '#b37857', emoji: '🔩', width: 0.16, depth: 1, offsetX: -0.42, cutout: true, passable: true, hidden: true, pickAs: 'copper_trapdoor' },
+  { id: 'copper_trapdoor_powered', label: 'しんごうの どうの はねぶた', color: '#b37857', emoji: '🔩', height: 0.18, cutout: true, hidden: true, pickAs: 'copper_trapdoor' },
+  { id: 'copper_trapdoor_open_powered', label: 'ひらいた どうの はねぶた', color: '#b37857', emoji: '🔩', width: 0.16, depth: 1, offsetX: -0.42, cutout: true, passable: true, hidden: true, pickAs: 'copper_trapdoor' },
+  ...decorativeFinishes('cut_copper', 'きりだしどう', '🟧', '#c67b5c'),
+  ...decorativeFinishes('chiseled_copper', 'もようの どう', '🔶', '#b97650'),
+  ...decorativeFinishes('copper_grate', 'どうの あみ', '🟫', '#bc795b'),
+  { id: 'rail', label: 'レール', color: '#898782', emoji: '🛤️', rail: true, height: 0.92 },
+  { id: 'station_rail', label: 'えきの レール', color: '#c39550', emoji: '🚉', rail: true, height: 0.92 },
+  { id: 'crossing_rail', label: 'こうさ レール', color: '#9c9290', emoji: '✚', rail: true, height: 0.92 },
+  { id: 'switch_rail', label: 'ぶんき レール', color: '#aa8053', emoji: '🔀', rail: true, height: 0.92 },
+  { id: 'switch_rail_on', label: 'きりかえた レール', color: '#dba859', emoji: '🔀', rail: true, height: 0.92, hidden: true, pickAs: 'switch_rail' },
+  { id: 'signal_rail', label: 'しんごう レール', color: '#99453c', emoji: '🚦', rail: true, height: 0.92 },
+  { id: 'signal_rail_on', label: 'あおの レール', color: '#53935c', emoji: '🚦', rail: true, height: 0.92, hidden: true, pickAs: 'signal_rail' },
+  { id: 'minecart', cart: true, label: 'トロッコ', color: '#757f8c', emoji: '🛒', width: 0.88, height: 0.62, passable: true },
+  { id: 'detector_rail', label: 'かんち レール', color: '#a06d55', emoji: '🔔', rail: true, height: 0.92, hidden: true, pickAs: 'rail' },
+  { id: 'detector_rail_on', label: 'かんちした レール', color: '#ec7058', emoji: '🔔', rail: true, height: 0.92, hidden: true, pickAs: 'rail' },
+  { id: 'powered_rail', label: 'かそく レール', color: '#af903f', emoji: '⚡', rail: true, height: 0.92, hidden: true, pickAs: 'rail' },
+  { id: 'powered_rail_on', label: 'つうでんした かそく レール', color: '#ffd858', emoji: '⚡', rail: true, height: 0.92, hidden: true, pickAs: 'rail' },
+  { id: 'detector_station_rail', label: 'かんちする えき', color: '#bb8756', emoji: '🚉', rail: true, height: 0.92, hidden: true, pickAs: 'station_rail' },
+  { id: 'detector_station_rail_on', label: 'ていしゃちゅうの えき', color: '#e88854', emoji: '🚉', rail: true, height: 0.92, hidden: true, pickAs: 'station_rail' },
+  { id: 'wet_sponge', label: 'ぬれた スポンジ', color: '#99973f', emoji: '🧽', hidden: true, pickAs: 'sponge' },
+  { id: 'prismarine_bricks', label: 'うみの タイル', color: '#5cae9c', emoji: '🟩' },
+  { id: 'dark_prismarine', label: 'こいろの うみいし', color: '#30645c', emoji: '🟢' },
+  { id: 'prismarine_slab', label: 'うみの ハーフ', color: '#65b5a7', emoji: '🧱', height: 0.5 },
+  { id: 'kelp', label: 'コンブ', color: '#4a8251', emoji: '🌿', plant: true, cross: true, height: 0.95 },
+  { id: 'sea_pickle', label: 'シーピクルス', color: '#bdd66b', emoji: '🪸', plant: true, cross: true, glow: true, height: 0.5 },
+  { id: 'conduit', label: 'コンジット', color: '#47a9a2', emoji: '🐚', glow: true },
+  { id: 'dried_kelp', label: 'ほしコンブ', color: '#535840', emoji: '🌿', height: 0.14, width: 0.8, passable: true, hidden: true, pickAs: 'kelp' },
+  { id: 'kelp_block', label: 'ほしコンブの たば', color: '#545a3e', emoji: '📦', hidden: true, pickAs: 'kelp' },
+  { id: 'kelp_block_two', label: 'コンブの たば（あと 2かい）', color: '#4c4f38', emoji: '📦', hidden: true, pickAs: 'kelp' },
+  { id: 'kelp_block_one', label: 'コンブの たば（あと 1かい）', color: '#434534', emoji: '📦', hidden: true, pickAs: 'kelp' },
+  { id: 'fishing_rod', label: 'つりざお', color: '#b68b54', emoji: '🎣', cross: true, passable: true, height: 1 },
+  { id: 'cod', label: 'タラ', color: '#c4a37e', emoji: '🐟', cross: true, passable: true, height: 0.62 },
+  { id: 'salmon', label: 'サケ', color: '#e07f69', emoji: '🐟', cross: true, passable: true, height: 0.62 },
+  { id: 'tropical_fish', label: 'ねったいぎょ', color: '#f7a64f', emoji: '🐠', cross: true, passable: true, height: 0.7 },
+  { id: 'cooked_cod', label: 'やきタラ', color: '#ddb781', emoji: '🍽️', cross: true, passable: true, height: 0.45 },
+  { id: 'cooked_salmon', label: 'やきザケ', color: '#f0a486', emoji: '🍽️', cross: true, passable: true, height: 0.45 },
+  { id: 'aquarium', label: 'すいそう', color: '#76cfdd', emoji: '🫧', opacity: 0.35, hidden: true, pickAs: 'glass', aquarium: 'empty' },
+  { id: 'cod_aquarium', label: 'タラの すいそう', color: '#76cfdd', emoji: '🐟', opacity: 0.35, hidden: true, pickAs: 'glass', aquarium: 'cod' },
+  { id: 'salmon_aquarium', label: 'サケの すいそう', color: '#76cfdd', emoji: '🐟', opacity: 0.35, hidden: true, pickAs: 'glass', aquarium: 'salmon' },
+  { id: 'tropical_aquarium', label: 'ねったいぎょの すいそう', color: '#76cfdd', emoji: '🐠', opacity: 0.35, hidden: true, pickAs: 'glass', aquarium: 'tropical_fish' },
+  { id: 'beehive', nectar: 0, label: 'ハチの すばこ', color: '#d3a357', emoji: '🐝' },
+  { id: 'honeycomb', label: 'ハニカム', color: '#f6b749', emoji: '🍯', height: 0.36, width: 0.72 },
+  { id: 'honeycomb_block', label: 'ハニカムブロック', color: '#e7a53c', emoji: '🟨' },
+  { id: 'poppy', label: 'ポピー', color: '#ef5446', emoji: '🌺', plant: true, cross: true },
+  { id: 'cornflower', label: 'ヤグルマギク', color: '#6697f3', emoji: '🪻', plant: true, cross: true },
+  { id: 'oxeye_daisy', label: 'ヒナギク', color: '#fff7d9', emoji: '🌼', plant: true, cross: true },
+  { id: 'beehive_one', nectar: 1, label: 'みつ 1の すばこ', color: '#dbab55', emoji: '🐝', hidden: true, pickAs: 'beehive' },
+  { id: 'beehive_two', nectar: 2, label: 'みつ 2の すばこ', color: '#e4b34d', emoji: '🐝', hidden: true, pickAs: 'beehive' },
+  { id: 'beehive_full', nectar: 3, label: 'みつ いっぱいの すばこ', color: '#edb844', emoji: '🍯', hidden: true, pickAs: 'beehive' },
+  { id: 'hive_sensor', label: 'みつセンサー', color: '#a9906b', emoji: '📶', height: 0.26, hidden: true, pickAs: 'quartz' },
+  { id: 'hive_sensor_on', label: 'ひかる みつセンサー', color: '#ffc351', emoji: '📶', height: 0.26, glow: true, hidden: true, pickAs: 'quartz' },
+  { id: 'pink_glass', label: 'ピンクの ガラス', color: '#ee80af', emoji: '🪟', opacity: 0.55, glass: 'block' },
+  { id: 'red_glass', label: 'あかの ガラス', color: '#dc5047', emoji: '🪟', opacity: 0.55, glass: 'block' },
+  { id: 'blue_glass', label: 'あおの ガラス', color: '#557fdb', emoji: '🪟', opacity: 0.55, glass: 'block' },
+  { id: 'white_glass', label: 'しろの ガラス', color: '#e9e7df', emoji: '🪟', opacity: 0.55, glass: 'block' },
+  { id: 'glass_pane', label: 'いたガラス', color: '#d9f4ff', emoji: '🪟', opacity: 0.4, glass: 'pane' },
+  { id: 'pink_glass_pane', label: 'ピンクの いたガラス', color: '#ee80af', emoji: '🪟', opacity: 0.55, glass: 'pane' },
+  { id: 'red_glass_pane', label: 'あかの いたガラス', color: '#dc5047', emoji: '🪟', opacity: 0.55, glass: 'pane' },
+  { id: 'blue_glass_pane', label: 'あおの いたガラス', color: '#557fdb', emoji: '🪟', opacity: 0.55, glass: 'pane' },
+  { id: 'white_glass_pane', label: 'しろの いたガラス', color: '#e9e7df', emoji: '🪟', opacity: 0.55, glass: 'pane' },
+  { id: 'sunflower', label: 'ひまわり', color: '#ffce3f', emoji: '🌻', plant: true, cross: true, height: 0.98 },
+  { id: 'yellow_glass', label: 'きいろの ガラス', color: '#edbf3e', emoji: '🪟', opacity: 0.55, glass: 'block' },
+  { id: 'yellow_glass_pane', label: 'きいろの いたガラス', color: '#edbf3e', emoji: '🪟', opacity: 0.55, glass: 'pane' },
+  { id: 'flower_pot', pot: 'empty', label: 'うえきばち', color: '#bb795c', emoji: '🪴', height: 0.38, width: 0.48, plant: true },
+  ...POT_FLOWERS.map(flower => ({
+    id: plantedPot(flower), pot: flower, label: potLabels[flower],
+    color: '#bb795c', emoji: '🪴', height: 0.38, width: 0.48, plant: true,
+  })),
+  { id: 'archaeology_brush', label: 'はっくつブラシ', color: '#ca986d', emoji: '🖌️', cross: true, passable: true, height: 0.75 },
+  { id: 'sun_sherd', label: 'たいようの かけら', color: '#cf794d', emoji: '🌞', cross: true, passable: true, height: 0.45 },
+  { id: 'wave_sherd', label: 'なみの かけら', color: '#ad674d', emoji: '🌊', cross: true, passable: true, height: 0.45 },
+  { id: 'clay_urn', label: 'おおきな つぼ', color: '#b76f52', emoji: '🏺', width: 0.78, height: 0.87 },
+  { id: 'sun_urn', label: 'たいようの つぼ', color: '#cb8056', emoji: '🌞', width: 0.78, height: 0.87 },
+  { id: 'wave_urn', label: 'なみの つぼ', color: '#ae684e', emoji: '🌊', width: 0.78, height: 0.87 },
+  { id: 'suspicious_sand', label: 'あやしい すな', color: '#dfbd80', emoji: '🏺', hidden: true, pickAs: 'sand' },
+  { id: 'brushed_sand', label: 'もようが みえる すな', color: '#dfbd80', emoji: '🏺', hidden: true, pickAs: 'sand' },
+  { id: 'etched_sand', label: 'かけらが みえる すな', color: '#dfbd80', emoji: '🏺', hidden: true, pickAs: 'sand' },
+  { id: 'suspicious_gravel', label: 'あやしい じゃり', color: '#938b86', emoji: '🏺', hidden: true, pickAs: 'gravel' },
+  { id: 'brushed_gravel', label: 'もようが みえる じゃり', color: '#938b86', emoji: '🏺', hidden: true, pickAs: 'gravel' },
+  { id: 'etched_gravel', label: 'かけらが みえる じゃり', color: '#938b86', emoji: '🏺', hidden: true, pickAs: 'gravel' },
+  ...MORE_FLEECE.map(woolBlock),
+  ...FLEECE.map(({ id, label, tint }) => ({
+    id: carpetMaterial(id), label: label + 'の カーペット', color: tint, emoji: '🟫', height: 0.07, passable: true,
+  })),
+  { id: 'lapis', label: 'ラピスラズリ', color: '#3b63bd', emoji: '🔷' },
+  { id: 'ink_sac', label: 'イカスミ', color: '#45404c', emoji: '🦑', cross: true, passable: true, height: 0.45 },
+  { id: 'loom', label: 'はたおりき', color: '#b68a58', emoji: '🧵' },
+  ...BANNER_BLOCKS,
+  ...VEGETABLE_BLOCKS,
+  ...COMPOST_BLOCKS,
+  { id: 'moss', label: 'こけブロック', color: '#64893d', emoji: '🌿' },
+  { id: 'moss_carpet', label: 'こけの カーペット', color: '#739943', emoji: '🌱', height: 0.07, passable: true },
+  { id: 'azalea', label: 'ツツジ', color: '#59934c', emoji: '🌳', cross: true, plant: true, width: 0.83, height: 0.7 },
+  { id: 'flowering_azalea', label: 'はなさく ツツジ', color: '#6d995b', emoji: '🌸', cross: true, plant: true, width: 0.83, height: 0.7 },
+  { id: 'azalea_leaves', label: 'ツツジの はっぱ', color: '#67884e', emoji: '🌸', hidden: true, pickAs: 'leaf' },
+  { id: 'bone_meal', label: 'こっぷん', color: '#ece8d5', emoji: '🦴', height: 0.36, cross: true, passable: true },
+  { id: 'beetroot_soup', label: 'ビートスープ', color: '#b64254', emoji: '🥣', width: 0.6, height: 0.32, passable: true, hidden: true, pickAs: 'beetroot_start' },
+  { id: 'baked_potato', label: 'ベイクドポテト', color: '#dca667', emoji: '🥔', width: 0.72, height: 0.5, passable: true, cross: true, hidden: true, pickAs: 'potato' },
+  ...FREIGHT_BLOCKS,
+  ...STOCK_SENSOR_BLOCKS,
+  { id: 'sugar_cane', label: 'サトウキビ', color: '#92b950', emoji: '🎋', plant: true, cross: true, height: 1, width: 0.74 },
+  { id: 'paper', label: 'かみ', color: '#ede4ca', emoji: '📄', height: 0.06, width: 0.7, depth: 0.84, passable: true },
+  { id: 'sugar', label: 'さとう', color: '#f1ecdb', emoji: '🧂', width: 0.6, height: 0.35, passable: true, cross: true },
+  { id: 'cartography_table', label: 'せいずだい', color: '#aa845a', emoji: '🗺️' },
+  { id: 'map_sheet', label: 'ちずの かみ', color: '#bcc891', emoji: '🗺️', height: 0.07, width: 0.85, passable: true },
+  { id: 'pumpkin_pie', label: 'かぼちゃパイ', color: '#d78a42', emoji: '🥧', height: 0.28, width: 0.74 },
+  { id: 'compass', label: 'コンパス', emoji: '🧭', color: '#986751', height: 0.15, width: 0.63, depth: 0.63, passable: true },
+  { id: 'lodestone', label: 'ロードストーン', emoji: '🧲', color: '#91959c' },
+  { id: 'smooth_basalt', label: 'なめらかな げんぶがん', color: '#50505a', emoji: '🌑' },
+  { id: 'calcite', label: 'ほうかいせき', color: '#e0dfd5', emoji: '🤍' },
+  { id: 'amethyst_block', label: 'アメジストブロック', color: '#8966af', emoji: '🟪' },
+  { id: 'budding_amethyst', label: 'めばえた アメジスト', color: '#9679ba', emoji: '🔮' },
+  { id: 'amethyst_bud', label: 'アメジストの め', color: '#ae91d4', emoji: '🔹', cross: true, plant: true, width: 0.5, height: 0.35, hidden: true, pickAs: 'budding_amethyst' },
+  { id: 'amethyst_sprout', label: 'そだつ アメジスト', color: '#9e77c8', emoji: '🔹', cross: true, plant: true, width: 0.72, height: 0.57, hidden: true, pickAs: 'budding_amethyst' },
+  { id: 'amethyst_cluster', label: 'アメジストの けっしょう', color: '#a57ad5', emoji: '💎', cross: true, plant: true, glow: true, width: 0.9, height: 0.85, hidden: true, pickAs: 'budding_amethyst' },
+  { id: 'amethyst_shard', label: 'アメジストの かけら', color: '#b591db', emoji: '💜', cross: true, passable: true, height: 0.47, width: 0.48 },
+  { id: 'spyglass', label: 'ぼうえんきょう', color: '#c98556', emoji: '🔭', cross: true, passable: true, width: 0.85, height: 0.75 },
+  ...WAYMARKS.map((id, i) => ({ id, label: WAYMARK_LABELS[i] + 'の みちしるべ', emoji: WAYMARK_ARROWS[i], color: '#c59961', height: 0.09, width: 0.9, depth: 0.9, passable: true })),
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -151,12 +380,33 @@ export type BlockCategory = {
 }
 /** ブロックいちらんの カテゴリ（ぜんぶの PALETTE ブロックを 1つずつ ふくむ）。 */
 export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
-  { id: 'nature', label: 'しぜん', emoji: '🌱', items: ['grass', 'dirt', 'stone', 'sand', 'sandstone', 'snow', 'ice', 'water', 'lava', 'obsidian', 'cloud', 'sponge'] },
-  { id: 'plants', label: 'き・はな', emoji: '🌳', items: ['wood', 'leaf', 'sakura', 'bamboo', 'cactus', 'sapling', 'flower', 'tallgrass', 'seed', 'mushroom', 'mushcap', 'hay', 'coral', 'shell'] },
-  { id: 'build', label: 'たてもの', emoji: '🧱', items: ['plank', 'brick', 'stonebrick', 'glass', 'slab', 'stairs', 'ladder', 'fence', 'door', 'bookshelf', 'carpet'] },
-  { id: 'decor', label: 'かざり', emoji: '💡', items: ['lamp', 'torch', 'jack', 'candle', 'bed', 'gold', 'diamond', 'emerald', 'crystal', 'rainbow', 'wool_white', 'wool_pink', 'wool_yellow', 'wool_blue', 'snowman'] },
-  { id: 'food', label: 'たべもの', emoji: '🎂', items: ['pumpkin', 'melon', 'honey', 'cake', 'chocolate', 'cookie'] },
-  { id: 'gadgets', label: 'しかけ', emoji: '✨', items: ['workbench', 'note', 'musicbox', 'bell', 'bomb', 'fireworks', 'portal', 'gift', 'dragon_egg'] },
+  { id: 'nature', label: 'しぜん', emoji: '🌱', items: ['grass', 'dirt', 'stone', 'sand', 'sandstone', 'snow', 'ice', 'water', 'lava', 'obsidian', 'cloud', 'sponge',
+    'basalt', 'prismarine', 'quartz', 'gravel', 'clay', 'iron_ore', 'copper_ore', 'gold_ore',
+    'diamond_ore', 'lapis', 'moss', 'smooth_basalt', 'calcite', 'amethyst_block', 'budding_amethyst', 'amethyst_shard'] },
+  { id: 'plants', label: 'き・はな', emoji: '🌳', items: ['wood', 'leaf', 'sakura', 'bamboo', 'cactus', 'sapling', 'flower', 'tallgrass', 'seed', 'mushroom', 'mushcap', 'hay', 'coral', 'shell',
+    'kelp', 'sea_pickle', 'beehive', 'poppy', 'cornflower', 'oxeye_daisy', 'sunflower', 'carrot_start',
+    'potato_start', 'beetroot_start', 'composter', 'azalea', 'flowering_azalea', 'bone_meal', 'sugar_cane'] },
+  { id: 'build', label: 'たてもの', emoji: '🧱', items: ['plank', 'brick', 'stonebrick', 'glass', 'slab', 'stairs', 'ladder', 'fence', 'door', 'bookshelf', 'carpet',
+    'gate', 'terracotta', 'smooth_stone', 'cracked_brick', 'iron_block', 'copper_block', 'scaffolding', 'chain',
+    'iron_bars', 'mossy_brick', 'chiseled_brick', 'iron_door', 'iron_trapdoor', 'cut_copper', 'chiseled_copper', 'copper_grate',
+    'copper_door', 'copper_trapdoor', 'prismarine_bricks', 'dark_prismarine', 'prismarine_slab', 'pink_glass', 'red_glass', 'blue_glass',
+    'white_glass', 'glass_pane', 'pink_glass_pane', 'red_glass_pane', 'blue_glass_pane', 'white_glass_pane', 'yellow_glass', 'yellow_glass_pane'] },
+  { id: 'decor', label: 'かざり', emoji: '💡', items: ['lamp', 'torch', 'jack', 'candle', 'bed', 'gold', 'diamond', 'emerald', 'crystal', 'rainbow', 'wool_white', 'wool_pink', 'wool_yellow', 'wool_blue', 'snowman',
+    'sea_lantern', 'honeycomb_block', 'flower_pot', 'potted_flower', 'potted_poppy', 'potted_cornflower', 'potted_oxeye_daisy', 'potted_sunflower',
+    'sun_sherd', 'wave_sherd', 'clay_urn', 'sun_urn', 'wave_urn', 'wool_red', 'wool_orange', 'wool_magenta',
+    'wool_purple', 'wool_navy', 'wool_cyan', 'wool_green', 'wool_lime', 'wool_brown', 'wool_black', 'wool_gray',
+    'wool_light_gray', 'carpet_white', 'carpet_pink', 'carpet_yellow', 'carpet_blue', 'carpet_red', 'carpet_orange', 'carpet_magenta',
+    'carpet_purple', 'carpet_navy', 'carpet_cyan', 'carpet_green', 'carpet_lime', 'carpet_brown', 'carpet_black', 'carpet_gray',
+    'carpet_light_gray', 'banner_plain', 'banner_stripe', 'banner_cross', 'banner_diamond', 'banner_flower', 'moss_carpet'] },
+  { id: 'food', label: 'たべもの', emoji: '🎂', items: ['pumpkin', 'melon', 'honey', 'cake', 'chocolate', 'cookie',
+    'cod', 'salmon', 'tropical_fish', 'cooked_cod', 'cooked_salmon', 'honeycomb', 'carrot', 'potato',
+    'beetroot', 'sugar', 'pumpkin_pie'] },
+  { id: 'gadgets', label: 'しかけ', emoji: '✨', items: ['workbench', 'note', 'musicbox', 'bell', 'bomb', 'fireworks', 'portal', 'gift', 'dragon_egg',
+    'furnace', 'charcoal', 'redstone_wire', 'lever', 'redstone_lamp', 'redstone_block', 'copper_bulb', 'rail',
+    'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
+    'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
+    'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
+    'waymark_south', 'waymark_west'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10
@@ -171,6 +421,12 @@ export function pushQuickMaterial(current: readonly Material[], picked: Material
 }
 /** ながおしで えらぶ ざいりょう（そだつ とちゅうの さくもつは たね、はたけは つち）。 */
 export const pickAs = (id: Material): Material => (materialDef(id).pickAs ?? id) as Material
+export function ladderOnFace(normal: { x: number; z: number }, support?: Material): Material {
+  if (normal.x) return normal.x > 0 ? 'ladder_east' : 'ladder_west'
+  if (normal.z) return normal.z > 0 ? 'ladder_south' : 'ladder_north'
+  return support && pickAs(support) === 'ladder' ? support : 'ladder'
+}
+
 /** みている ほうへ のぼる かいだん（てまえが ひくく、おくが たかい）。 */
 export function stairsToward(direction: { x: number; z: number }): Material {
   const facing = Math.abs(direction.x) > Math.abs(direction.z) ? (direction.x > 0 ? 1 : 3) : direction.z >= 0 ? 0 : 2
@@ -187,10 +443,37 @@ function supportsLadder(code: number) {
   return !!def && !isPassable(code) && def.id !== 'water' && def.id !== 'lava' && !def.tall
     && def.width === undefined && def.height === undefined && def.stairs === undefined
 }
-export const woolMaterial = (color: WoolColor): Material => MATERIALS.find(m => 'wool' in m && m.wool === color)!.id
 /** たね → め → こむぎ。タッチするたびに そだち、こむぎは とれて また たねに なる。 */
 export const CROP_STAGES = ['seed', 'sprout', 'wheat'] as const satisfies readonly Material[]
-export const isCrop = (material: Material) => (CROP_STAGES as readonly Material[]).includes(material)
+const crops = new Map<Material, { stages: readonly Material[]; stage: number; harvest: Vegetable | 'wheat' }>()
+for (const [harvest, stages] of [['wheat', CROP_STAGES], ...VEGETABLES.map(v => [v.id, cropStages(v.id)] as const)] as const) {
+  stages.forEach((id, stage) => crops.set(id, { stages, stage, harvest }))
+}
+export const isCrop = (material: Material) => crops.has(material)
+export function fertilize(world: World, p: Position): Changes {
+  const material = world.materialAt(p)
+  if (material === 'sapling' || material === 'flowering_azalea') return growTree(world, p)
+  if (material === 'azalea') return world.change(write => write(p, materialCode('flowering_azalea')))
+  if (material === 'moss') {
+    return world.change(write => {
+      for (const d of [{ x: 0, z: 0 }, ...SIDES]) {
+        const floor = { x: p.x + d.x, y: p.y, z: p.z + d.z }, above = { ...floor, y: floor.y + 1 }
+        if (!inside(world, above) || world.materialAt(above)) continue
+        const ground = world.materialAt(floor)
+        if (ground !== 'moss' && ground !== 'grass' && ground !== 'dirt') continue
+        write(floor, materialCode('moss'))
+        write(above, materialCode(d.x || d.z ? 'moss_carpet' : 'azalea'))
+      }
+    })
+  }
+  const crop = material && crops.get(material)
+  if (!crop || crop.stage === crop.stages.length - 1) return []
+  return world.change(write => write(p, materialCode(crop.stages[crop.stages.length - 1])))
+}
+export function pollenGrowth(id: Material | undefined) {
+  const crop = id && crops.get(id)
+  return crop?.stages[crop.stage + 1]
+}
 /** たねを うえられる じめん（うえると はたけに なる）。 */
 const TILLABLE: readonly Material[] = ['dirt', 'grass', 'farmland']
 
@@ -271,7 +554,12 @@ export function treeBlocks({ x, y, z }: Position): Block[] {
 
 const SIDES = [{ x: 1, y: 0, z: 0 }, { x: -1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: -1 }] as const
 const AROUND = [...SIDES, { x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }]
-const sand = materialCode('sand')
+const FALLS = Uint8Array.from([0, ...MATERIAL_DEFS.map(m => Number(!!m.falls))])
+const CART = Uint8Array.from([0, ...MATERIAL_DEFS.map(m => Number(!!m.cart))])
+const STOCK = Uint8Array.from([0, ...MATERIAL_DEFS.map(m => m.stock?.count ?? 0)])
+const NECTAR = Int8Array.from([-1, ...MATERIAL_DEFS.map(def => def.nectar ?? -1)])
+const DETECTOR_CODES = new Set(['detector_rail', 'detector_rail_on', 'detector_station_rail', 'detector_station_rail_on'].map(materialCode))
+const CIRCUIT = Uint8Array.from([0, ...MATERIALS.map(m => Number(isRedstonePart(m.id)))])
 const water = materialCode('water')
 const lava = materialCode('lava')
 const snow = materialCode('snow')
@@ -290,13 +578,14 @@ export class World implements Dimensions {
   readonly area: number
   readonly volume: number
   readonly treasures: readonly Block[]
-  readonly #cells: Uint8Array
+  readonly #cells: Uint16Array
   readonly #tops: Int8Array
   readonly #surfaces: Int8Array
   readonly #treasureByIndex = new Map<number, Block>()
   readonly #missing = new Set<Block>()
   readonly #reactions = new Map<number, number>()
   readonly #falling = new Set<number>()
+  readonly #carts = new Set<number>()
   readonly #listeners = new Set<ChangeListener>()
 
   constructor(dimensions: Dimensions, blocks: Iterable<Block> = []) {
@@ -305,23 +594,27 @@ export class World implements Dimensions {
     this.height = dimensions.height
     this.area = this.size ** 2
     this.volume = this.area * this.height
-    this.#cells = new Uint8Array(this.volume)
+    this.#cells = new Uint16Array(this.volume)
     this.#tops = new Int8Array(this.area).fill(-1)
     this.#surfaces = new Int8Array(this.area).fill(-1)
     this.treasures = treasuresFor(this.size)
     for (const t of this.treasures) this.#treasureByIndex.set(this.index(t), t)
+    const circuits: number[] = []
     for (const block of blocks) {
       const index = this.index(block)
       const code = materialCode(block.material)
       if (index < 0 || !code || this.#cells[index]) throw new RangeError('Invalid or duplicate block')
       this.#cells[index] = code
+      if (CIRCUIT[code]) circuits.push(index)
     }
+    if (circuits.length) updateRedstone(this, circuits, (p, material) => { this.#cells[this.index(p)] = materialCode(material) })
     // Initial generation and decoding are the only operations that build the indexes from scratch.
     for (let column = 0; column < this.area; column++) this.updateHeight(column)
     for (let i = 0; i < this.volume; i++) {
       const code = this.#cells[i]
       if (code === water || code === ice || code === lava) this.updateReaction(this.position(i))
-      if (code === sand) this.updateFalling(i)
+      if (FALLS[code]) this.updateFalling(i)
+      if (CART[code]) this.#carts.add(i)
     }
     for (const [i, t] of this.#treasureByIndex) if (this.#cells[i] !== materialCode(t.material)) this.#missing.add(t)
   }
@@ -341,7 +634,21 @@ export class World implements Dimensions {
   }
 
   codeAtIndex(index: number) { return this.#cells[index] ?? 0 }
+  cartIndices() { return this.#carts.values() }
+  hasCart(index: number) { return CART[this.codeAtIndex(index)] === 1 }
+  stockAt(index: number) { return STOCK[this.codeAtIndex(index)] }
+  nectarAt(index: number) { return NECTAR[this.codeAtIndex(index)] }
   materialAt(p: Position) { return materialId(this.codeAtIndex(this.index(p))) }
+
+  *indicesOf(material: Material): IterableIterator<number> {
+    const code = materialCode(material)
+    for (let i = this.#cells.indexOf(code); i >= 0; i = this.#cells.indexOf(code, i + 1)) yield i
+  }
+
+  homeBed(): Position | null {
+    const index = this.#cells.indexOf(materialCode('home_bed'))
+    return index < 0 ? null : this.position(index)
+  }
 
   *blocks(): IterableIterator<Block> {
     for (let i = 0; i < this.volume; i++) {
@@ -400,7 +707,7 @@ export class World implements Dimensions {
   }
 
   private updateFalling(index: number) {
-    if (index >= 2 * this.area && this.codeAtIndex(index) === sand && !this.codeAtIndex(index - this.area)) this.#falling.add(index)
+    if (index >= 2 * this.area && FALLS[this.codeAtIndex(index)] && !this.codeAtIndex(index - this.area)) this.#falling.add(index)
     else this.#falling.delete(index)
   }
 
@@ -432,10 +739,10 @@ export class World implements Dimensions {
         for (let index = destination; index < this.volume; index += this.area) {
           const code = this.codeAtIndex(index)
           if (!code) continue
-          if (code !== sand) destination = index
+          if (!FALLS[code]) destination = index
           else if (destination !== index) {
             write(this.position(index), 0)
-            write(this.position(destination), sand)
+            write(this.position(destination), code)
           }
           destination += this.area
         }
@@ -450,11 +757,22 @@ export class World implements Dimensions {
         if (definitionAt(this.codeAt(x, wall.y, z))?.ladder === facing) write({ x, y: wall.y, z }, 0)
       }
     }
+    const circuits: number[] = []
+    for (const [index, original] of before) {
+      const current = this.#cells[index]
+      if (CIRCUIT[original] || CIRCUIT[current] || NECTAR[original] !== NECTAR[current] || STOCK[original] !== STOCK[current]) circuits.push(index)
+      if ((CART[original] !== CART[current]) && DETECTOR_CODES.has(this.codeAtIndex(index - this.area))) {
+        circuits.push(index - this.area)
+      }
+    }
+    if (circuits.length) updateRedstone(this, circuits, (p, material) => write(p, materialCode(material)))
     for (const column of columns) this.updateHeight(column)
     const changes: CellChange[] = []
     for (const [index, previous] of before) {
       const after = this.#cells[index]
       if (previous === after) continue
+      if (CART[after]) this.#carts.add(index)
+      else if (CART[previous]) this.#carts.delete(index)
       const treasure = this.#treasureByIndex.get(index)
       if (treasure) {
         if (after === materialCode(treasure.material)) this.#missing.delete(treasure)
@@ -511,6 +829,14 @@ function flow(world: World, write: WriteCell, sources: readonly Position[]) {
       if (added < FLOW_LIMIT && open(next)) fill(next, reach + 1)
     }
   }
+  // 今回の水の流れが届いた乾いたスポンジは、一度だけ水を吸う。
+  for (const { p } of queue) {
+    if (world.codeAt(p.x, p.y, p.z) !== water) continue
+    for (const d of AROUND) {
+      const neighbor = { x: p.x + d.x, y: p.y + d.y, z: p.z + d.z }
+      if (world.materialAt(neighbor) === 'sponge') absorb(world, write, neighbor)
+    }
+  }
 }
 
 /** 「ひろく」の ときは、さわった めんに そった 3×3 を まとめて おく・こわす。 */
@@ -531,7 +857,10 @@ export type EditMode = 'place' | 'remove' | 'paint'
 
 export function editWorld(world: World, target: Position | readonly Position[], material: Material, mode: EditMode): Changes {
   const targets: readonly Position[] = Array.isArray(target) ? target : [target as Position]
-  const valid = targets.filter(p => inside(world, p) && p.y > 0)
+  const cart = materialDef(material).cart
+  const valid = targets.filter(p => inside(world, p) && p.y > 0
+    && (mode === 'place' || !definitionAt(world.codeAt(p.x, p.y, p.z))?.stock?.count)
+    && (!cart || mode === 'remove' || definitionAt(world.codeAt(p.x, p.y - 1, p.z))?.rail))
   const get = (p: Position) => world.codeAt(p.x, p.y, p.z)
   return world.change(write => {
     if (mode === 'remove') {
@@ -544,7 +873,9 @@ export function editWorld(world: World, target: Position | readonly Position[], 
       // じめんが なくなった くさばなは いっしょに なくなる
       for (const p of removed) {
         const above = { ...p, y: p.y + 1 }
-        if (definitionAt(get(above))?.plant) write(above, 0)
+        if (get(above) === materialCode('sugar_cane')) {
+          for (let y = above.y; world.codeAt(p.x, y, p.z) === materialCode('sugar_cane'); y++) write({ ...p, y }, 0)
+        } else if (definitionAt(get(above))?.plant) write(above, 0)
       }
       return
     }
@@ -563,6 +894,7 @@ export function editWorld(world: World, target: Position | readonly Position[], 
       return
     }
     const placed: Position[] = []
+    const fired = SMELTED[material]
     for (const p of valid) {
       const existing = get(p)
       if (existing && (existing !== water || code === water)) continue
@@ -572,18 +904,68 @@ export function editWorld(world: World, target: Position | readonly Position[], 
         const wall = LADDER_WALLS[facing]
         if (!supportsLadder(world.codeAt(p.x + wall.x, p.y, p.z + wall.z))) continue
       }
-      if (material === 'seed') {
+      if (definitionAt(code).pot) {
+        const support = definitionAt(world.codeAt(p.x, p.y - 1, p.z))
+        if (!support || support.plant || support.passable || support.id === 'water' || support.id === 'lava') continue
+      }
+      if (material === 'sugar_cane' && !caneSoil(world, { ...p, y: p.y - 1 })) continue
+      if (crops.get(material)?.stage === 0) {
         const ground = { ...p, y: p.y - 1 }
         const soil = world.materialAt(ground)
         if (!soil || !TILLABLE.includes(soil)) continue
         write(ground, materialCode('farmland'))
       }
-      write(p, code)
+      const fuel = fired && p.y > 2 && world.codeAt(p.x, p.y - 1, p.z) === materialCode('furnace')
+        ? FUEL_REMAINDER.get(world.codeAt(p.x, p.y - 2, p.z)) : undefined
+      if (fired && fuel !== undefined) {
+        write({ ...p, y: p.y - 2 }, fuel)
+        write(p, materialCode(fired))
+      } else {
+        write(p, existing === water && material === 'sponge' ? materialCode('wet_sponge') : code)
+      }
       placed.push(p)
     }
     if (code === water) flow(world, write, placed)
     if (material === 'sponge') for (const p of placed) absorb(world, write, p)
   }, true)
+}
+
+/** 根元の土か砂の横に水があると、最大3段まで伸びる。 */
+function caneSoil(world: World, p: Position) {
+  const soil = world.materialAt(p)
+  return !!soil && (TILLABLE.includes(soil) || soil === 'sand') && SIDES.some(d => world.codeAt(p.x + d.x, p.y, p.z + d.z) === water)
+}
+export function tendCane(world: World, at: Position) {
+  if (at.y <= 0 || world.materialAt(at) !== 'sugar_cane') return
+  let bottom = at.y, top = at.y
+  const cane = materialCode('sugar_cane')
+  while (bottom > 1 && world.codeAt(at.x, bottom - 1, at.z) === cane) bottom--
+  while (world.codeAt(at.x, top + 1, at.z) === cane) top++
+  if (top - bottom >= 2) {
+    const changes = world.change(write => {
+      for (let y = bottom + 1; y <= top; y++) write({ ...at, y }, 0)
+    })
+    return { changes, cut: top - bottom }
+  }
+  const bud = { ...at, y: top + 1 }
+  if (!caneSoil(world, { ...at, y: bottom - 1 }) || !inside(world, bud) || world.materialAt(bud)) return
+  return { changes: world.change(write => write(bud, cane)), cut: 0 }
+}
+
+/** 一晩に一段だけ伸びる。育った茎は収穫するまでそのまま残る。 */
+export function growCaneOvernight(world: World) {
+  const shoots: Position[] = []
+  const cane = materialCode('sugar_cane')
+  for (const index of world.indicesOf('sugar_cane')) {
+    const root = world.position(index)
+    if (!caneSoil(world, { ...root, y: root.y - 1 })) continue
+    const bud = { ...root, y: root.y + 1 }
+    if (world.codeAt(bud.x, bud.y, bud.z) === cane) bud.y++
+    if (inside(world, bud) && !world.materialAt(bud)) shoots.push(bud)
+  }
+  return world.change(write => {
+    for (const bud of shoots) write(bud, cane)
+  })
 }
 
 /** スポンジが すいとる みずの かずと、とどく きょり。 */
@@ -607,23 +989,35 @@ function absorb(world: World, write: WriteCell, sponge: Position) {
       if (++absorbed >= SPONGE_LIMIT) break
     }
   }
+  if (absorbed) write(sponge, materialCode('wet_sponge'))
 }
 
-const DOORS: readonly number[] = [materialCode('door'), materialCode('door_open')]
 /** ドアを ひらく・しめる。かさねた ドアは いっしょに うごく。 */
 export function toggleDoor(world: World, p: Position): Changes {
-  const code = world.codeAt(p.x, p.y, p.z)
-  if (!DOORS.includes(code)) return []
-  const next = code === DOORS[0] ? DOORS[1] : DOORS[0]
+  const clicked = world.materialAt(p)
+  if (!clicked) return []
+  const kind = pickAs(clicked)
+  const open = !materialDef(clicked).passable
+  if (kind === 'gate') return world.change(write => write(p, materialCode(open ? 'gate_open' : 'gate')))
+  if (kind === 'copper_trapdoor') return world.change(write => write(p, materialCode(manualCopperDoor(clicked, open))))
+  if (kind !== 'door' && kind !== 'copper_door') return []
+  const matches = (y: number) => {
+    const material = world.materialAt({ ...p, y })
+    return material && pickAs(material) === kind
+  }
   return world.change(write => {
     let bottom = p.y
-    while (DOORS.includes(world.codeAt(p.x, bottom - 1, p.z))) bottom--
-    for (let y = bottom; DOORS.includes(world.codeAt(p.x, y, p.z)); y++) write({ ...p, y }, next)
+    while (matches(bottom - 1)) bottom--
+    for (let y = bottom; matches(y); y++) {
+      const cell = { ...p, y }
+      const next = kind === 'door' ? (open ? 'door_open' : 'door') : manualCopperDoor(world.materialAt(cell)!, open)
+      write(cell, materialCode(next))
+    }
   })
 }
 
 /** たべた あとに のこる もの（ケーキは 2かい、クッキーは 1かいで なくなる）。 */
-const BITES: Partial<Record<Material, number>> = { cake: materialCode('cake_half'), cake_half: 0, cookie: 0 }
+const BITES: Partial<Record<Material, number>> = { cake: materialCode('cake_half'), cake_half: 0, cookie: 0, bread: 0, dried_kelp: 0, cooked_cod: 0, cooked_salmon: 0, carrot: 0, potato: 0, beetroot: 0, baked_potato: 0, beetroot_soup: 0, pumpkin_pie: 0 }
 /** ケーキや クッキーを ひとくち たべる。 */
 export function eatFood(world: World, p: Position): Changes {
   const left = BITES[world.materialAt(p) as Material]
@@ -631,12 +1025,136 @@ export function eatFood(world: World, p: Position): Changes {
   return world.change(write => write(p, left), true)
 }
 
-const SLAB = materialCode('slab'), STONE = materialCode('stone')
-/** はんぶんの うえに はんぶんを かさねると、ぴったり 1つの いしに なる（ひろく でも はんぶんの ところだけ）。 */
-export function stackSlabs(world: World, cells: readonly Position[]): Changes {
-  const slabs = cells.filter(p => world.codeAt(p.x, p.y, p.z) === SLAB)
-  if (!slabs.length) return []
-  return world.change(write => { for (const p of slabs) write(p, STONE) }, true)
+export function toggleLever(world: World, at: Position): Changes {
+  const material = world.materialAt(at)
+  if (material !== 'lever' && material !== 'lever_on') return []
+  return world.change(write => write(at, materialCode(material === 'lever' ? 'lever_on' : 'lever')))
+}
+
+export function extendScaffold(world: World, base: Position): Changes {
+  if (world.materialAt(base) !== 'scaffolding') return []
+  let y = base.y + 1
+  while (world.codeAt(base.x, y, base.z) === materialCode('scaffolding')) y++
+  const top = { ...base, y }
+  if (y >= world.height || world.materialAt(top)) return []
+  return world.change(write => write(top, materialCode('scaffolding')))
+}
+
+export function markHomeBed(world: World, at: Position): Changes {
+  if (world.materialAt(at) !== 'bed') return []
+  const old = world.homeBed()
+  return world.change(write => {
+    if (old) write(old, materialCode('bed'))
+    write(at, materialCode('home_bed'))
+  })
+}
+
+function decorativeStages<T extends CopperDecoration>(id: T) {
+  return [
+    [id, `waxed_${id}`], [`exposed_${id}`, `waxed_exposed_${id}`],
+    [`weathered_${id}`, `waxed_weathered_${id}`], [`oxidized_${id}`, `waxed_oxidized_${id}`],
+  ] as const
+}
+const copperFamilies = [
+  [['copper_block', 'waxed_copper'], ['exposed_copper', 'waxed_exposed_copper'],
+    ['weathered_copper', 'waxed_weathered_copper'], ['oxidized_copper', 'waxed_oxidized_copper']],
+  decorativeStages('cut_copper'), decorativeStages('chiseled_copper'), decorativeStages('copper_grate'),
+] as const satisfies readonly (readonly (readonly [Material, Material])[])[]
+
+const stages = new Map<Material, number>()
+const unwaxed = new Map<Material, Material>()
+export const copperStage = (material: Material) => stages.get(material)
+export const unwaxedCopper = (material: Material) => unwaxed.get(material)
+
+const copperBrushes = {
+  honey: new Map<Material, Material>(),
+  water: new Map<Material, Material>(),
+  sponge: new Map<Material, Material>(),
+}
+for (const family of copperFamilies) {
+  family.forEach(([bare, waxed], stage) => {
+    stages.set(bare, stage)
+    stages.set(waxed, stage)
+    unwaxed.set(waxed, bare)
+    copperBrushes.honey.set(bare, waxed)
+    copperBrushes.sponge.set(waxed, bare)
+    if (stage > 0) {
+      const previous = family[stage - 1][0]
+      copperBrushes.water.set(previous, bare)
+      copperBrushes.sponge.set(bare, previous)
+    }
+  })
+}
+
+/** はちみつで今の色を保護する。スポンジはまずろうを外し、その後は一段ずつ磨く。 */
+export function brushCopper(world: World, cells: readonly Position[], brush: keyof typeof copperBrushes): Changes {
+  return world.change(write => {
+    for (const p of cells) {
+      if (p.y <= 0) continue
+      const material = world.materialAt(p)
+      const next = material && copperBrushes[brush].get(material)
+      if (next) write(p, materialCode(next))
+    }
+  })
+}
+
+/** 一晩で、屋根におおわれていない銅だけ一段階変色する。 */
+export function weatherOutdoorCopper(world: World): Changes {
+  const exposed: Position[] = []
+  for (let z = 0; z < world.size; z++) for (let x = 0; x < world.size; x++) {
+    const y = world.topY(x, z)
+    if (y <= 0) continue
+    const material = materialId(world.codeAt(x, y, z))
+    if (material && copperBrushes.water.has(material)) exposed.push({ x, y, z })
+  }
+  return brushCopper(world, exposed, 'water')
+}
+
+export const SMELTING_RECIPES = [
+  ['sand', 'glass'], ['clay', 'terracotta'], ['stone', 'smooth_stone'],
+  ['stonebrick', 'cracked_brick'], ['wood', 'charcoal'],
+  ['iron_ore', 'iron_block'], ['copper_ore', 'copper_block'], ['gold_ore', 'gold'], ['diamond_ore', 'diamond'], ['wet_sponge', 'sponge'], ['kelp', 'dried_kelp'], ['cod', 'cooked_cod'], ['salmon', 'cooked_salmon'], ['potato', 'baked_potato'],
+] as const satisfies readonly (readonly [Material, Material])[]
+const FUEL_REMAINDER = new Map([
+  [materialCode('charcoal'), 0], [materialCode('kelp_block'), materialCode('kelp_block_two')],
+  [materialCode('kelp_block_two'), materialCode('kelp_block_one')], [materialCode('kelp_block_one'), 0],
+])
+
+export function firingMessage(changes: Changes): string | undefined {
+  const fuel = changes.find(c => FUEL_REMAINDER.get(c.before) === c.after)
+  if (!fuel) return
+  if (fuel.before === materialCode('charcoal')) return '♨️ もくたんで やけたよ！'
+  const left = fuel.after === materialCode('kelp_block_two') ? 2 : fuel.after ? 1 : 0
+  return left ? `♨️ コンブで やけたよ！ あと ${left}かい` : '♨️ コンブを つかいきったよ！'
+}
+const SMELTED: Partial<Record<Material, Material>> = {
+  ...Object.fromEntries(SMELTING_RECIPES), wood_x: 'charcoal', wood_z: 'charcoal',
+}
+
+/** かまどの上の素材を、その場で焼き上げる。横向きの丸太も木炭になる。 */
+export function smeltBlock(world: World, at: Position): Changes {
+  const input = world.materialAt(at)
+  if (!input || world.materialAt({ ...at, y: at.y - 1 }) !== 'furnace') return []
+  const result = SMELTED[input]
+  if (!result) return []
+  return world.change(write => write(at, materialCode(result)))
+}
+
+/** 同じ種類のハーフを二つ重ねて、もとの石材のブロックにする。 */
+export function stackSlabs(world: World, cells: readonly Position[], material: 'slab' | 'prismarine_slab' = 'slab'): Changes {
+  const full = materialCode(material === 'slab' ? 'stone' : 'prismarine_bricks')
+  return world.change(write => {
+    for (const cell of cells) if (world.materialAt(cell) === material) write(cell, full)
+  }, true)
+}
+
+export function nearestConduit(world: World, from: Position): Position | null {
+  let nearest: Position | null = null, distance = Infinity
+  for (const index of world.indicesOf('conduit')) {
+    const at = world.position(index), d = (at.x - from.x) ** 2 + (at.z - from.z) ** 2
+    if (d < distance) { nearest = at; distance = d }
+  }
+  return nearest
 }
 
 /** プレゼントを あけると でてくる ブロック（クラフトで つくる ものは でない）。 */
@@ -648,19 +1166,36 @@ export function openGift(world: World, p: Position, surprise: Material): Changes
 }
 
 const portal = materialCode('portal')
-/** start から つながっている ワープブロックを ぜんぶ group に いれる。 */
-function joinPortals(world: World, start: number, group: Set<number>) {
+const isPortal = (code: number) => code === portal
+/** 面でつながった対象ブロックを group に集める。 */
+function collectConnected(world: World, start: number, group: Set<number>, accepts: (code: number) => boolean) {
   group.add(start)
   const queue = [start]
   for (let i = 0; i < queue.length; i++) {
     const p = world.position(queue[i])
     for (const d of AROUND) {
       const index = world.index({ x: p.x + d.x, y: p.y + d.y, z: p.z + d.z })
-      if (index < 0 || group.has(index) || world.codeAtIndex(index) !== portal) continue
+      if (index < 0 || group.has(index) || !accepts(world.codeAtIndex(index))) continue
       group.add(index)
       queue.push(index)
     }
   }
+}
+
+const lampOn = materialCode('lamp'), lampOff = materialCode('lamp_off')
+const isLamp = (code: number) => code === lampOn || code === lampOff
+
+/** たいまつで タッチした あかりに あわせて、つながった あかりを まとめて きりかえる。 */
+export function toggleLamps(world: World, at: Position): Changes {
+  const start = world.index(at)
+  const code = world.codeAtIndex(start)
+  if (!isLamp(code)) return []
+  const group = new Set<number>()
+  collectConnected(world, start, group, isLamp)
+  const next = code === lampOn ? lampOff : lampOn
+  return world.change(write => {
+    for (const index of group) write(world.position(index), next)
+  })
 }
 
 /**
@@ -673,19 +1208,29 @@ export function portalGates(world: World): Position[] {
   for (let index = 0; index < world.volume; index++) {
     if (world.codeAtIndex(index) !== portal || seen.has(index)) continue
     gates.push(world.position(index))
-    joinPortals(world, index, seen)
+    collectConnected(world, index, seen, isPortal)
   }
   return gates
 }
 
-/** さわった ワープの つぎの ゲート（ばしょの じゅんに めぐる）。ほかに ゲートが なければ null。 */
+export function portalColor(world: World, gate: Position) {
+  return definitionAt(world.codeAt(gate.x, gate.y - 1, gate.z))?.wool
+}
+
+/** ゲートの底のけいとが同じ色のワープを順にめぐる。けいとがなければ、印のないゲート同士をつなぐ。 */
 export function nextPortal(world: World, from: Position): Position | null {
   if (world.codeAt(from.x, from.y, from.z) !== portal) return null
   const gates = portalGates(world)
   if (gates.length < 2) return null
   const here = new Set<number>()
-  joinPortals(world, world.index(from), here)
-  return gates[(gates.findIndex(gate => here.has(world.index(gate))) + 1) % gates.length]
+  collectConnected(world, world.index(from), here, isPortal)
+  const origin = gates.findIndex(gate => here.has(world.index(gate)))
+  const color = portalColor(world, gates[origin])
+  for (let step = 1; step < gates.length; step++) {
+    const next = gates[(origin + step) % gates.length]
+    if (portalColor(world, next) === color) return next
+  }
+  return null
 }
 
 /** ワープした さきで、ゲートの うえに たつ。 */
@@ -732,16 +1277,21 @@ export function explode(world: World, center: Position): { changes: Changes; bom
 /** さくもつを タッチすると 1だん そだち、こむぎは とれて たねに もどる。 */
 export function tendCrops(world: World, targets: readonly Position[]) {
   let harvested = 0
+  const vegetables: Vegetable[] = []
   const changes = world.change(write => {
     for (const p of targets) {
-      const material = world.materialAt(p)
-      if (!material || !isCrop(material)) continue
-      const stage = (CROP_STAGES as readonly Material[]).indexOf(material)
-      if (material === 'wheat') harvested++
-      write(p, materialCode(CROP_STAGES[(stage + 1) % CROP_STAGES.length]))
+      const material = world.materialAt(p), crop = material && crops.get(material)
+      if (!crop) continue
+      const { stage, stages, harvest } = crop
+      if (stage === stages.length - 1) {
+        if (harvest === 'wheat') harvested++
+        else vegetables.push(harvest)
+      }
+      const irrigated = stage === 0 && SIDES.some(d => world.codeAt(p.x + d.x, p.y - 1, p.z + d.z) === water)
+      write(p, materialCode(irrigated ? stages[stages.length - 1] : stages[(stage + 1) % stages.length]))
     }
   })
-  return { changes, harvested }
+  return { changes, harvested, vegetables }
 }
 
 /** こわすと とれる こむぎの かず。足場がなくなって消えたものは含めない。 */
@@ -751,13 +1301,16 @@ export function wheatAt(world: World, targets: readonly Position[]) {
 }
 
 export function growTree(world: World, sapling: Position): Changes {
-  if (world.materialAt(sapling) !== 'sapling') return []
+  const tree = world.materialAt(sapling)
+  if (tree !== 'sapling' && tree !== 'flowering_azalea') return []
   const trunk = [1, 2].map(dy => ({ ...sapling, y: sapling.y + dy }))
   if (!trunk.every(p => inside(world, p) && !world.materialAt(p))) return []
   return world.change(write => {
     for (const block of treeBlocks(sapling)) {
       const existing = world.materialAt(block)
-      if (!existing || existing === 'sapling') write(block, materialCode(block.material))
+      if (!existing || (block.x === sapling.x && block.y === sapling.y && block.z === sapling.z) || existing === 'sapling') {
+        write(block, materialCode(tree === 'flowering_azalea' && block.material === 'leaf' ? 'azalea_leaves' : block.material))
+      }
     }
   })
 }
@@ -767,9 +1320,13 @@ const solidAt = (world: World, x: number, y: number, z: number) => {
   return code !== 0 && code !== water && !isPassable(code)
 }
 
+const CLIMBABLE = Uint8Array.from([0, ...MATERIAL_DEFS.map(m => Number(!!m.climbable))])
+const rungAt = (world: World, x: number, y: number, z: number) => !!CLIMBABLE[world.codeAt(x, y, z)]
+
 function fall(world: World, p: Position): Position {
   let y = p.y
-  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && !solidAt(world, p.x, y - 1, p.z)) y--
+  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && !solidAt(world, p.x, y - 1, p.z)
+    && !rungAt(world, p.x, y, p.z) && !rungAt(world, p.x, y - 1, p.z)) y--
   return { ...p, y }
 }
 
@@ -808,6 +1365,30 @@ export function ladderStep(world: World, from: Position, dy: 1 | -1): Position |
           bodyFree(world, rung) && !solidAt(world, rung.x, y + 1, rung.z)) return rung
     }
   }
+}
+
+export function climb(world: World, at: Position, dy: 1 | -1): Position | null {
+  const next = { ...at, y: at.y + dy }
+  if (!inside(world, next) || !rungAt(world, at.x, Math.min(at.y, next.y), at.z) || !bodyFree(world, next)) return null
+  return next
+}
+
+export function bedArrival(world: World, bed: Position): Position | null {
+  return world.materialAt(bed) === 'home_bed' ? landingNear(world, bed) : null
+}
+
+/** 目印の上か周囲から、足場と頭上の空間がある場所を選ぶ。 */
+export function landingNear(world: World, anchor: Position, beside = false): Position | null {
+  const center = { x: 0, z: 0 }
+  for (const dir of beside ? [...SIDES, center] : [center, ...SIDES]) {
+    for (const y of [anchor.y + 1, anchor.y]) {
+      const at = { x: anchor.x + dir.x, y, z: anchor.z + dir.z }
+      const ground = world.codeAt(at.x, y - 1, at.z)
+      if (inside(world, at) && bodyFree(world, at) && solidAt(world, at.x, y - 1, at.z)
+        && ground !== lava && !isTall(ground)) return at
+    }
+  }
+  return null
 }
 
 export function settleWalker(world: World, walker: Position): Position {

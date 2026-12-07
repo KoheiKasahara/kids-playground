@@ -1,6 +1,6 @@
 import type { AnimalKind } from './animals'
 import {
-  arch, cabin, castle, farm, generate, giantMushroom, giantTree, igloo, lampPost, lighthouse, NEW_WORLD, oak, palm, pyramid,
+  amethystGeode, apiary, arch, cabin, castle, crystalMine, farm, farmRailway, generate, giantMushroom, giantTree, igloo, lampPost, lighthouse, NEW_WORLD, oak, oceanRuin, palm, pyramid,
   ruin, SEA, ship, snowman, spires, spruce, volcano, type Column, type Gen, type Spot,
 } from './terrain'
 import type { Dimensions, Material, WoolColor, World } from './world'
@@ -39,6 +39,10 @@ const homeCabin = (g: Gen) => {
   lampPost(g.d, house.x - 4, house.z + 2)
   const field = near(g, 5, 4)
   farm(g.d, field.x, field.z, 4, 3, g.rng)
+  if (g.size >= 32) {
+    apiary(g.d, g.c - 6, g.c + 3)
+    farmRailway(g.d, field.x, field.z + 4)
+  }
 }
 
 /** くさはら：おか・かわ・ゆきを かぶった やま・はなばたけ。 */
@@ -52,7 +56,9 @@ const createMeadow = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, 
       const mountain = Math.max(0, 1 - distance(x, z, peak) / radius)
       const h = SEA + Math.max(0, hills - 0.42) * 16 * g.lift + mountain * 18 * g.lift
       const river = Math.abs(g.n(x, z, 70, 7) - 0.5)
-      if (h < SEA + 2.5 && (river < 0.028 || hills < 0.27)) return sea
+      if (h < SEA + 2.5 && (river < 0.028 || hills < 0.27)) {
+        return g.n(x, z, 8, 12) > 0.55 ? { ...sea, top: 'clay' } : sea
+      }
       if (h < SEA + 1.5 && (river < 0.04 || hills < 0.3)) return { h, top: 'sand' }
       return h >= 14 ? { h, top: 'snow', mid: 'stone' } : h >= 10 ? { h, top: 'stone', mid: 'stone' } : { h, top: 'grass' }
     },
@@ -175,6 +181,18 @@ const createIsland = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, 
       const tower = isles[1]
       if (tower) lighthouse(g.d, tower.x, tower.z)
       seaDecor(g, 520)
+      // 海床に両脚が届き、船やサンゴと重ならない場所に灯り付きのアーチを建てる。
+      for (const { x, z } of g.spots(24, 0.4, 0.9, 5)) {
+        if (![0, 1, 2, 3, 4].every(dx => g.d.topMaterial(x + dx, z) === 'water')) continue
+        arch(g.d, x, z, 'prismarine')
+        for (const dx of [0, 4]) g.d.set(x + dx, SEA, z, 'prismarine')
+        g.d.set(x + 2, SEA + 5, z, 'sea_lantern')
+        break
+      }
+      if (g.spots(16, 0.45, 0.95).some(p => oceanRuin(g.d, p.x, p.z))) return
+      for (let z = 3; z < g.size - 5; z++) for (let x = 3; x < g.size - 3; x++) {
+        if (oceanRuin(g.d, x, z)) return
+      }
     },
   }
 })
@@ -193,6 +211,14 @@ const forestDecor = (g: Gen, scale: number, allowed: (x: number, z: number) => b
     else if (roll < 0.75) g.d.put(x, top + 1, z, 'mushroom')
     else if (roll < 0.85) g.d.put(x, top + 1, z, 'flower')
     else if (roll < 0.88) g.d.put(x, top + 1, z, g.rng() < 0.5 ? 'pumpkin' : 'melon')
+  })
+  g.scatter(g.count(80 * scale), (x, z, top, material) => {
+    if (material !== 'grass' || g.far(x, z) < 10) return
+    const alongX = g.n(x, z, 12, 14) > 0.5
+    const trunk = [0, 1, 2, 3].map(i => ({ x: x + (alongX ? i : 0), z: z + (alongX ? 0 : i) }))
+    if (!trunk.every(p => allowed(p.x, p.z) && g.d.top(p.x, p.z) === top && g.d.topMaterial(p.x, p.z) === 'grass')) return
+    for (const p of trunk) g.d.put(p.x, top + 1, p.z, alongX ? 'wood_x' : 'wood_z')
+    g.d.put(trunk[1].x, top + 2, trunk[1].z, 'mushroom')
   })
 }
 
@@ -218,10 +244,11 @@ const createVolcano = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions,
   return {
     homeTop: 'grass',
     shape(x, z) {
-      if (springs.some(spot => distance(x, z, spot) < 3)) return { h: 1, top: 'stone', mid: 'stone', water: SEA }
+      if (springs.some(spot => distance(x, z, spot) < 3)) return { h: 1, top: 'gravel', mid: 'stone', water: SEA }
       const h = SEA + g.n(x, z, 20) * 3 * g.lift
-      if (g.n(x, z, 26, 8) < 0.3 && g.far(x, z) > 14) return { h: SEA, top: 'lava', mid: 'stone' }
+      if (g.n(x, z, 26, 8) < 0.3 && g.far(x, z) > 14) return { h: SEA, top: 'lava', mid: 'basalt' }
       const ground = g.n(x, z, 9, 2)
+      if (ground > 0.72) return { h, top: 'basalt', mid: 'basalt' }
       return { h, top: ground > 0.62 ? 'obsidian' : ground < 0.4 ? 'dirt' : 'stone', mid: 'stone' }
     },
     decorate() {
@@ -343,7 +370,9 @@ const createCastle = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, 
       plants(g, 30, 'pumpkin')
       plants(g, 20, 'melon')
       for (const [dx, dz, door] of [[-8, -7, 1], [8, -7, -1], [-9, 4, 1], [9, 5, -1]] as const) {
-        const house = near(g, dx, dz)
+        // 小さめの世界でも、家の土台や屋根がお堀と中庭の回路に重ならないようにする。
+        let house = near(g, dx, dz)
+        if (hasCastle && chebyshev(house.x, house.z, keep) <= 14) house = near(g, Math.sign(dx) * 15, dz)
         cabin(g.d, house.x, house.z, { x: door, z: 0 })
       }
       for (let z = g.c - 6; z > keep.z + 13; z -= 6) for (const dx of [-3, 3]) lampPost(g.d, g.c + dx, z)
@@ -383,6 +412,22 @@ const createCrystal = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions,
     }
     for (const spot of g.spots(g.count(4), 0.25, 0.9, 14)) arch(d, spot.x, spot.z, 'crystal', g.rng() < 0.5)
     g.scatter(g.count(1800), (x, z, top, material) => { if (material === 'grass' && g.far(x, z) < 12) d.put(x, top + 1, z, 'flower') })
+    const geode = near(g, -Math.round(g.size * 0.32), -Math.round(g.size * 0.27))
+    amethystGeode(d, geode.x, geode.z)
+    const mouths: { x: number; z: number }[] = []
+    const tryMine = (spot: { x: number; z: number }) =>
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => crystalMine(d, spot, dx, dz))
+    for (const spot of g.spots(g.count(320), 0.42, 0.88)) {
+      if (mouths.some(m => Math.hypot(spot.x - m.x, spot.z - m.z) < 20)) continue
+      if (tryMine(spot)) mouths.push(spot)
+      if (mouths.length >= g.count(3)) break
+    }
+    // 候補の少ない谷でも、広場の外の斜面に駅を作れる場所を探す。
+    if (!mouths.length && d.size >= 32) {
+      for (let z = 2; z < d.size - 2; z++) for (let x = 2; x < d.size - 2; x++) {
+        if (g.far(x, z) >= 12 && tryMine({ x, z })) return
+      }
+    }
   },
 }))
 
@@ -447,17 +492,18 @@ const createAdventure = (dimensions = NEW_WORLD, seed = 0) => generate(dimension
 })
 
 const sheep = (wool: WoolColor): AnimalSpec => ({ kind: 'sheep', wool })
+const cat: AnimalSpec = { kind: 'cat' }
 const chicken: AnimalSpec = { kind: 'chicken' }, rabbit: AnimalSpec = { kind: 'rabbit' }
 
 export const BIOMES: readonly Biome[] = [
-  { id: 'meadow', label: 'くさはら', emoji: '🌳', sky: '#c6eafa', create: createMeadow, animals: [sheep('white'), sheep('pink'), sheep('white'), chicken, chicken, rabbit, rabbit, sheep('pink')] },
+  { id: 'meadow', label: 'くさはら', emoji: '🌳', sky: '#c6eafa', create: createMeadow, animals: [sheep('white'), sheep('pink'), sheep('white'), chicken, chicken, rabbit, rabbit, sheep('pink'), cat] },
   { id: 'desert', label: 'さばく', emoji: '🏜️', sky: '#f4dfae', create: createDesert, animals: [sheep('yellow'), sheep('yellow'), rabbit, rabbit, chicken, chicken, sheep('yellow'), rabbit] },
   { id: 'snow', label: 'ゆきやま', emoji: '🏔️', sky: '#dbe7f3', create: createSnow, animals: [sheep('blue'), sheep('blue'), sheep('white'), rabbit, rabbit, sheep('white'), rabbit, sheep('blue')] },
   { id: 'island', label: 'しま', emoji: '🏝️', sky: '#a5e0f8', create: createIsland, animals: [chicken, chicken, sheep('white'), sheep('white'), chicken, rabbit, rabbit, chicken] },
   { id: 'forest', label: 'もり', emoji: '🌲', sky: '#cdebc6', create: createForest, animals: [rabbit, rabbit, rabbit, chicken, chicken, sheep('pink'), sheep('pink'), rabbit] },
   { id: 'volcano', label: 'かざん', emoji: '🌋', sky: '#f3cdb0', create: createVolcano, animals: [rabbit, rabbit, chicken, chicken, sheep('yellow'), sheep('yellow')] },
   { id: 'sky', label: 'そらの しま', emoji: '☁️', sky: '#b7dcff', create: createSky, animals: [sheep('white'), sheep('blue'), sheep('white'), sheep('blue'), chicken, chicken, rabbit, rabbit] },
-  { id: 'castle', label: 'おしろ', emoji: '🏰', sky: '#d3ecf6', create: createCastle, animals: [sheep('white'), sheep('pink'), chicken, chicken, chicken, rabbit, rabbit, sheep('white')] },
+  { id: 'castle', label: 'おしろ', emoji: '🏰', sky: '#d3ecf6', create: createCastle, animals: [sheep('white'), sheep('pink'), chicken, chicken, chicken, rabbit, rabbit, sheep('white'), cat] },
   { id: 'crystal', label: 'クリスタル', emoji: '🔮', sky: '#ddd2f6', create: createCrystal, animals: [sheep('blue'), sheep('pink'), sheep('blue'), sheep('pink'), rabbit, rabbit] },
   { id: 'adventure', label: 'だいぼうけん', emoji: '🗺️', sky: '#bfe6f2', create: createAdventure, animals: [sheep('white'), sheep('pink'), sheep('yellow'), sheep('blue'), chicken, chicken, rabbit, rabbit] },
 ]

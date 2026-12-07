@@ -9,12 +9,13 @@ it('makes each crafted block from one recipe of palette blocks, in any order', (
   const palette = new Set<Material>(PALETTE.map(m => m.id))
   for (const [index, { result, ingredients }] of RECIPES.entries()) {
     expect(palette.has(result)).toBe(true)
-    expect(ingredients.length).toBeGreaterThanOrEqual(2)
+    expect(ingredients.length).toBeGreaterThanOrEqual(result === 'sugar' ? 1 : 2)
     expect(ingredients.length).toBeLessThanOrEqual(CRAFT_SLOTS)
     for (const ingredient of ingredients) {
       expect(palette.has(ingredient)).toBe(true)
-      // けいとは ひつじ しだいなので つかわない。つくった ブロックは まえの レシピで つくれる
-      expect(materialDef(ingredient).wool).toBeUndefined()
+      // 毛糸を使う床材は、対応する色を刈ってから作れる。
+      const wool = materialDef(ingredient).wool
+      if (wool && result !== 'banner_plain') expect(result).toBe(`carpet_${wool}`)
       if (isCrafted(ingredient)) expect(RECIPES.slice(0, index).some(r => r.result === ingredient)).toBe(true)
     }
     expect(craftResult([...ingredients])).toBe(result)

@@ -96,6 +96,7 @@ it('draws flowers as two crossed planes, stairs as two steps turned to face thei
   const materials = MATERIALS.map(() => new THREE.MeshBasicMaterial())
   const terrain = createTerrainMeshes(scene, geometries.forMaterial, materials)
   terrain.update(new World({ size: 16, height: 12 }, [
+    { x: 2, y: 1, z: 4, material: 'wood_x' }, { x: 3, y: 1, z: 4, material: 'wood_z' },
     { x: 4, y: 1, z: 4, material: 'stairs' }, { x: 6, y: 1, z: 4, material: 'stairs_1' }, { x: 8, y: 1, z: 4, material: 'slab' },
   ]))
   const matrixOf = (id: Material) => {
@@ -106,6 +107,9 @@ it('draws flowers as two crossed planes, stairs as two steps turned to face thei
     return matrix
   }
   // たかい ほう（+z）が むきに あわせて まわる
+  const endGrain = (id: Material) => new THREE.Vector3(0, 1, 0).transformDirection(matrixOf(id))
+  expect(endGrain('wood_x').x).toBeCloseTo(1)
+  expect(endGrain('wood_z').z).toBeCloseTo(1)
   const back = (id: Material) => new THREE.Vector3(0, 0, 1).transformDirection(matrixOf(id)).toArray().map(Math.round)
   expect(back('stairs')).toEqual([0, 0, 1])
   expect(back('stairs_1')).toEqual([1, 0, 0])
@@ -117,4 +121,94 @@ it('draws flowers as two crossed planes, stairs as two steps turned to face thei
   terrain.dispose()
   geometries.dispose()
   for (const material of materials) material.dispose()
+})
+
+it('draws wire branches toward circuit parts and removes a cut across a chunk boundary', () => {
+  const grid = new World({ size: 64, height: 12 }, [
+    { x: 15, y: 2, z: 4, material: 'redstone_wire' },
+    { x: 16, y: 2, z: 4, material: 'redstone_wire' },
+    { x: 15, y: 2, z: 5, material: 'lever' },
+    { x: 15, y: 3, z: 4, material: 'redstone_lamp' },
+    { x: 14, y: 2, z: 4, material: 'stone' },
+  ])
+  const scene = new THREE.Scene(), geometries = createBlockGeometries()
+  const materials = MATERIALS.map(() => new THREE.MeshBasicMaterial())
+  const terrain = createTerrainMeshes(scene, geometries.forMaterial, materials)
+  const pieces = (chunk: number) => {
+    const material = materials[materialCode('redstone_wire') - 1]
+    const mesh = scene.children[chunk].children.find(m => (m as THREE.InstancedMesh).material === material) as THREE.InstancedMesh
+    return Array.from({ length: mesh.count }, (_, i) => {
+      const matrix = new THREE.Matrix4()
+      mesh.getMatrixAt(i, matrix)
+      return new THREE.Vector3().setFromMatrixPosition(matrix)
+    })
+  }
+  terrain.update(grid)
+  const branches = pieces(0)
+  expect(branches).toHaveLength(4)
+  expect(branches.some(p => p.x > 15 && p.z === 4)).toBe(true)
+  expect(branches.some(p => p.z > 4 && p.x === 15)).toBe(true)
+  expect(branches.some(p => p.x === 15 && p.z === 4 && p.y > 2)).toBe(true)
+  expect(pieces(1)).toHaveLength(2)
+  const cut = editWorld(grid, { x: 16, y: 2, z: 4 }, 'stone', 'remove')
+  terrain.update(grid)
+  expect(pieces(0).map(p => p.x)).toEqual([15, 15, 15])
+  undoChanges(grid, cut)
+  terrain.update(grid)
+  expect(pieces(0)).toEqual(branches)
+  terrain.dispose()
+  geometries.dispose()
+  for (const material of materials) material.dispose()
+})
+
+it('draws a fish and kelp inside each stocked aquarium and removes both when it is drained', () => {
+  const at = { x: 4, y: 2, z: 4 }
+  const world = new World({ size: 16, height: 12 }, [{ ...at, material: 'cod_aquarium' }, { ...at, x: 5, material: 'salmon_aquarium' }])
+  const scene = new THREE.Scene(), geometry = createBlockGeometries()
+  const materials = MATERIALS.map(() => new THREE.MeshBasicMaterial())
+  const terrain = createTerrainMeshes(scene, geometry.forMaterial, materials)
+  const instances = (material: Material) => (scene.children[0].children as THREE.InstancedMesh[]).find(mesh => mesh.material === materials[materialCode(material) - 1])?.count ?? 0
+  terrain.update(world)
+  expect([instances('cod'), instances('salmon'), instances('kelp')]).toEqual([1, 1, 2])
+  const drain = editWorld(world, at, 'glass', 'paint')
+  terrain.update(world)
+  expect([instances('cod'), instances('salmon'), instances('kelp')]).toEqual([0, 1, 1])
+  undoChanges(world, drain)
+  terrain.update(world)
+  expect(instances('cod')).toBe(1)
+  terrain.dispose()
+  geometry.dispose()
+  materials.forEach(m => m.dispose())
+})
+
+it('rebuilds a colored window across a chunk boundary when its two side walls change', () => {
+  const at = { x: 15, y: 6, z: 8 }
+  const grid = new World({ size: 32, height: 12 }, [{ ...at, material: 'blue_glass_pane' }])
+  const scene = new THREE.Scene(), box = new THREE.BoxGeometry(BLOCK_WIDTH, BLOCK_WIDTH, BLOCK_WIDTH)
+  const materials = MATERIALS.map(() => new THREE.MeshBasicMaterial())
+  const terrain = createTerrainMeshes(scene, MATERIALS.map(() => box), materials)
+  const readWindow = () => {
+    terrain.update(grid)
+    const mesh = scene.children.flatMap(group => group.children as THREE.InstancedMesh[])
+      .find(m => m.material === materials[materialCode('blue_glass_pane') - 1])!
+    const matrix = new THREE.Matrix4()
+    mesh.getMatrixAt(0, matrix)
+    return { parts: mesh.count, width: BLOCK_WIDTH * matrix.elements[0] }
+  }
+  try {
+    expect(readWindow().width).toBeCloseTo(0.14)
+    const turns = grid.change(write => {
+      write({ ...at, x: 16 }, materialCode('red_glass_pane'))
+      write({ ...at, z: 9 }, materialCode('brick'))
+    })
+    expect(readWindow().parts).toBe(2)
+    expect(readWindow().width).toBeCloseTo(0.57)
+    undoChanges(grid, turns)
+    expect(readWindow().parts).toBe(1)
+    expect(readWindow().width).toBeCloseTo(0.14)
+  } finally {
+    terrain.dispose()
+    box.dispose()
+    for (const material of materials) material.dispose()
+  }
 })

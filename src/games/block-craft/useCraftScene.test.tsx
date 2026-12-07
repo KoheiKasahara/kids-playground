@@ -1,3 +1,5 @@
+import { COMPOST } from './compost'
+import { FISH_MATERIALS } from './fishing'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
@@ -48,6 +50,60 @@ function stubFrames() {
   return { run, pending: () => callbacks.size }
 }
 
+it('reuses a moving nameplate and disposes its texture when renaming or leaving the world', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const canvas = { measureText: () => ({ width: 60 }), fillRect: vi.fn(), fillText: vi.fn() }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvas as unknown as CanvasRenderingContext2D)
+  const cat = { kind: 'cat' as const, id: 4, x: 5, z: 5, collar: 'red' as const, name: 'みかん' }
+  const props = options({ herd: [cat] })
+  const view = renderHook(useCraftScene, { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const plate = scene.getObjectByName('みかん') as THREE.Sprite
+  const oldTexture = vi.spyOn(plate.material.map!, 'dispose')
+  view.rerender({ ...props, herd: [{ ...cat, x: 6 }] })
+  expect(scene.getObjectByName('みかん')).toBe(plate)
+  view.rerender({ ...props, herd: [{ ...cat, name: 'ゆず' }] })
+  expect(oldTexture).toHaveBeenCalledOnce()
+  expect(scene.getObjectByName('みかん')).toBeUndefined()
+  const renamed = scene.getObjectByName('ゆず') as THREE.Sprite
+  const texture = vi.spyOn(renamed.material.map!, 'dispose')
+  view.unmount()
+  expect(texture).toHaveBeenCalledOnce()
+})
+
+it('magnifies the projection through a spyglass and restores the current camera on closing it', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const props = options()
+  const view = renderHook(useCraftScene, { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const camera = resources.orbit!.camera as THREE.PerspectiveCamera
+  const wide = camera.projectionMatrix.elements[0]
+  view.rerender({ ...props, viewing: true })
+  expect(camera.projectionMatrix.elements[0]).toBeCloseTo(wide * 3)
+  const walker = startWalker(props.world, 8, 8)
+  view.rerender({ ...props, viewing: true, walker })
+  const narrow = camera.projectionMatrix.elements[0]
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  expect(scene.fog).toBeNull()
+  // 地面まで10マス離れた位置から同じ光線を当てる。望遠鏡の観察では手の届く範囲を越えられる。
+  const pointAtGround = () => {
+    camera.position.set(8, 12, 8)
+    camera.lookAt(8, 2, 8)
+    view.result.current.api.current!.actAtCenter('pick')
+  }
+  pointAtGround()
+  expect(props.onPick).toHaveBeenCalledTimes(1)
+  view.rerender({ ...props, viewing: false, walker })
+  expect(scene.fog).toBeInstanceOf(THREE.Fog)
+  pointAtGround()
+  expect(props.onPick).toHaveBeenCalledTimes(1)
+  expect(camera.projectionMatrix.elements[0]).toBeCloseTo(narrow / 3)
+  view.unmount()
+})
+
 it('disposes GPU resources, observer, timers and input handlers on exit and can enter again', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect = resources.disconnect })
   stubFrames()
@@ -77,8 +133,11 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   }
   // はこ・ばってん・かいだん・どうぶつ・わく。わくの もとの はこと、ばってんの いた 2まい・かいだんの だん 2つは つくる ときに すてる。
   // ばくだんの ひかり・かけら・ひかる つぶは どうぶつの はこを つかう
-  // はしご本体と、組み立てに使った支柱2本・横木3本も解放する。
-  expect(geometryDispose).toHaveBeenCalledTimes((5 + 1 + 4 + 1 + 5) * 2)
+  // トロッコ本体の合成メッシュ1個と、底・側板・車輪の元のはこ9個も解放する。
+  // 生魚と焼き魚の輪郭にも個別の立体がある。
+  // 各コンポスターにつき木の板5枚と合成した箱1個、空の箱以外に土の面を1個。
+  const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
+  expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
   // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ
   expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 5) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)
@@ -108,6 +167,22 @@ it('animates only while the game is visible and stops the loop on blur, context 
   expect(frames.pending()).toBe(0)
 })
 
+it('pauses background WebGL animation in a menu and resumes after closing it on an active page', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames(), props = options()
+  const view = renderHook(next => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  view.rerender({ ...props, panelOpen: true })
+  expect(frames.pending()).toBe(0)
+  act(() => window.dispatchEvent(new Event('blur')))
+  view.rerender({ ...props, panelOpen: false })
+  expect(frames.pending()).toBe(0)
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(frames.pending()).toBe(1)
+  view.unmount()
+  expect(frames.pending()).toBe(0)
+})
+
 it('draws slowly for visible water alone and redraws immediately after an edit', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const frames = stubFrames()
@@ -133,13 +208,19 @@ it('switches to walking, turns, and keeps animating animals without errors', () 
   const view = renderHook(props => useCraftScene(props), { initialProps: options({ world }) })
   act(() => view.result.current.setContainer(container))
   view.rerender(options({ world, walker: startWalker(world, 8, 8), night: true }))
+  view.rerender(options({ world, walker: startWalker(world, 8, 8), night: true, holdingTorch: true }))
+  const [scene, camera] = resources.render.mock.lastCall as [THREE.Scene, THREE.Camera]
+  const light = scene.children.find(child => child instanceof THREE.PointLight)!
+  expect(light.visible).toBe(true)
+  expect(light.position.toArray()).toEqual(camera.position.toArray())
   const api = view.result.current.api.current!
   const facing = api.heading()
   expect(Math.abs(facing.x) + Math.abs(facing.z)).toBe(1)
   act(() => { api.turn('left'); api.turn('left') })
   expect(api.heading()).toEqual({ x: -facing.x || 0, z: -facing.z || 0 })
   for (let time = 16; time < 5000; time += 16) frames.run(time)
-  view.rerender(options({ world, walker: null }))
+  view.rerender(options({ world, walker: null, holdingTorch: true }))
+  expect(light.visible).toBe(false)
   expect(resources.render).toHaveBeenCalled()
   view.unmount()
 })
