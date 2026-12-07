@@ -10,7 +10,7 @@ import { flightsOf } from './airTraffic'
 import { WeatherButton, WeatherOverlay, type Weather } from './TownWeather'
 import { SharedTileArt, TileArt, ToolIcon, TownPreview, VehicleArt } from './PartArt'
 import {
-  CATEGORIES, ERASE_LABEL, PARTS, findPart, fitScale, isBuilding, isBuildingTool, isGroundTool, isLarge, isWaterPart, partLabel, partsInCategory, scaleLabel, SCALES, scalesOf, spanOf,
+  CATEGORIES, ERASE_LABEL, findPart, fitScale, isBuilding, isBuildingTool, isGroundTool, isLarge, isWaterPart, partLabel, partsInCategory, scaleLabel, SCALES, scalesOf, spanOf,
   type CategoryId, type Scale, type ToolId,
 } from './parts'
 import { createMapTown, findMap, MAPS, type MapId } from './maps'
@@ -179,8 +179,6 @@ function searchableName(value: string): string {
   return value.normalize('NFKC').replace(/\s/g, '').replace(/[ァ-ヶ]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0x60))
 }
 
-const categorySearchNames = new Map(CATEGORIES.map(({ id, label }) => [id, new Set([searchableName(label), ...searchWords(label)])]))
-
 function searchWords(query: string): string[] {
   return query.trim().split(/\s+/).map(searchableName)
 }
@@ -318,34 +316,19 @@ type PaletteProps = {
   tool: ToolId
   chosenScale: Scale
   onCategory: (category: CategoryId) => void
-  onFocusMap: () => void
   onTool: (tool: ToolId) => void
   onScale: (scale: Scale) => void
 }
 
 /** おく もの を えらぶ ところ。ちずを タップしても かわらないので かきなおさない。 */
-const Palette = memo(function Palette({ category, tool, chosenScale, onCategory, onTool, onScale, onFocusMap }: PaletteProps) {
+const Palette = memo(function Palette({ category, tool, chosenScale, onCategory, onTool, onScale }: PaletteProps) {
   const scale = fitScale(tool, chosenScale)
-  const searchInput = useRef<HTMLInputElement>(null)
-  const results = useRef<HTMLDivElement>(null)
-  const [query, setQuery] = useState('')
-  const search = searchableName(query)
-  const words = searchWords(query)
-  const visibleParts = search ? PARTS.filter((part) => {
-    const name = searchableName(part.label)
-    const categoryWords = categorySearchNames.get(part.category)
-    const themeWords = partThemeWords(part.id)
-    return words.every((word) => name.includes(word) || categoryWords?.has(word)
-      || themeWords.includes(word))
-  }) : partsInCategory(category)
-  const exact = search ? visibleParts.findIndex((part) => searchableName(part.label) === search) : -1
-  if (exact > 0) visibleParts.unshift(...visibleParts.splice(exact, 1))
   const toolScales = scalesOf(tool)
   return <nav className={styles.palette} aria-label="おく もの">
     <div className={styles.tabs} role="group" aria-label="しゅるい">
       {CATEGORIES.map((item) => <button key={item.id} type="button" className={styles.tab}
         aria-pressed={tool !== 'erase' && category === item.id} aria-label={item.label} title={item.label}
-        onClick={() => { setQuery(''); onCategory(item.id) }}>
+        onClick={() => onCategory(item.id)}>
         <ToolIcon tool={item.icon} />
       </button>)}
       <button type="button" className={`${styles.tab} ${styles.erase}`} aria-pressed={tool === 'erase'} aria-label={ERASE_LABEL} title={ERASE_LABEL}
@@ -361,25 +344,10 @@ const Palette = memo(function Palette({ category, tool, chosenScale, onCategory,
         <span>{item.label}</span>
       </button>)}
     </div>
-    <input ref={searchInput} className={styles.partSearch} type="search" aria-label="パーツを さがす" placeholder="パーツを さがす"
-      value={query} onChange={(event) => setQuery(event.target.value)}
-      onKeyDown={(event) => handleSearchKey(event, search, results.current, visibleParts.length, () => {
-        onTool(visibleParts[0].id)
-        setQuery('')
-        onFocusMap()
-      }, exact >= 0)} />
-    <div ref={results} onKeyDown={(event) => handleResultKey(event, search, searchInput.current)} className={styles.parts} role="group" aria-label={search ? 'さがした パーツ' : CATEGORIES.find((item) => item.id === category)?.label}>
-      {visibleParts.length === 0 && <div className={styles.noParts}>
-        <span role="status">あてはまる パーツが ないよ</span>
-        <button type="button" onClick={() => {
-          setQuery('')
-          searchInput.current?.focus()
-        }}>パーツの いちらんに もどる</button>
-      </div>}
-      {visibleParts.map((part) => <button key={part.id} type="button" className={search ? `${styles.part} ${styles.namedPart}` : styles.part}
+    <div className={styles.parts} role="group" aria-label={CATEGORIES.find((item) => item.id === category)?.label}>
+      {partsInCategory(category).map((part) => <button key={part.id} type="button" className={styles.part}
         aria-pressed={tool === part.id} aria-label={part.label} title={part.label} onClick={() => onTool(part.id)}>
         <ToolIcon tool={part.id} />
-        {search && <span>{part.label}</span>}
         <SizeBadge tool={part.id} scale={fitScale(part.id, chosenScale)} />
       </button>)}
     </div>
@@ -842,7 +810,7 @@ function TownEditor({ mapId, night, onToggleNight, sound, onToggleSound, onBack 
         </div>}
       </div>
 
-      <Palette category={category} tool={tool} chosenScale={chosenScale} onFocusMap={focusMapTile} onCategory={chooseCategory} onTool={chooseTool} onScale={chooseScale} />
+      <Palette category={category} tool={tool} chosenScale={chosenScale} onCategory={chooseCategory} onTool={chooseTool} onScale={chooseScale} />
     </div>
 
     {focus3d !== null && <Suspense fallback={<p className={styles.loading3d} role="status">じゅんびちゅう…</p>}>

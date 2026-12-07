@@ -42,17 +42,7 @@
 .noMaps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; text-align: center; }
 .noMaps p { flex-basis: 100%; }
 
-.noParts {
-  grid-column: 1 / -1;
-  flex: 1;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 4px;
-}
-
-.noMaps button,
-.noParts button {
+.noMaps button {
   min-height: 44px;
   padding: 6px 16px;
   border: 2px solid #9ab389;
@@ -617,15 +607,6 @@
   min-width: 0;
 }
 
-.partSearch {
-  width: 100%;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid #9ab389;
-  border-radius: 10px;
-  font: inherit;
-}
-
 .tabs {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -681,29 +662,6 @@
   border-radius: 18px;
   background: #ffffff;
   transition: transform 0.15s ease;
-}
-
-.part.namedPart {
-  display: grid;
-  grid-template-rows: 44px auto;
-  align-content: start;
-  justify-items: center;
-  height: auto;
-  aspect-ratio: auto;
-  color: #37482c;
-  font-size: 13px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.namedPart > svg {
-  width: 44px;
-  height: 44px;
-}
-
-.namedPart .sizeBadge {
-  top: 4px;
-  bottom: auto;
 }
 
 /* おおきな たてものの「なんマス つかうか」。 */
