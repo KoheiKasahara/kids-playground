@@ -123,7 +123,7 @@ it('keeps the chosen time of day while switching maps', async () => {
   expect(screen.getByRole('button', { name: 'よるに する' })).toHaveAttribute('aria-pressed', 'false')
 })
 
-it('moves from each search field to its first match with ArrowDown', async () => {
+it('moves from the map search field to its first match with ArrowDown', async () => {
   const user = userEvent.setup()
   mount()
   const maps = screen.getByRole('searchbox')
@@ -135,212 +135,41 @@ it('moves from each search field to its first match with ArrowDown', async () =>
   expect(maps).toHaveFocus()
   expect(maps).toHaveValue('まち')
   await user.keyboard('{ArrowDown}{Enter}')
-  const parts = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  await user.click(parts)
-  fireEvent.change(parts, { target: { value: 'や' } })
-  fireEvent.keyDown(parts, { key: 'ArrowDown', isComposing: true })
-  expect(parts).toHaveFocus()
-  await user.keyboard('{ArrowDown}')
-  const matches = within(screen.getByRole('group', { name: 'さがした パーツ' })).getAllByRole('button')
-  expect(matches[0]).toHaveFocus()
-  await user.keyboard('{ArrowDown}')
-  expect(matches[1]).toHaveFocus()
-  await user.keyboard('{ArrowUp}{ArrowUp}')
-  expect(parts).toHaveFocus()
-  await user.keyboard('{ArrowDown}')
-  await user.keyboard('{Escape}')
-  expect(parts).toHaveFocus()
-  expect(parts).toHaveValue('や')
+  expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
+  expect(screen.getByRole('navigation', { name: 'おく もの' })).toBeInTheDocument()
 })
 
-it('confirms a unique palette result with Enter after IME composition and places it on the map', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'empty')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  await user.click(search)
-  fireEvent.change(search, { target: { value: 'みちしるべ' } })
-  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
-  expect(search).toHaveFocus()
-  await user.keyboard('{Enter}')
-  expect(tile('25-25 くさはら')).toHaveFocus()
-  await user.keyboard('{Enter}')
-  expect(tile('25-25 みちしるべ')).toHaveFocus()
-})
-
-it('selects a part by kana across categories and keeps it selected after clearing the search', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'empty')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'ヤオヤ' } })
-  const stall = screen.getByRole('button', { name: 'やおやの やたい' })
-  await user.click(stall)
-  await user.clear(search)
-  expect(screen.getByRole('button', { name: 'やおやの やたい' })).toHaveAttribute('aria-pressed', 'true')
-})
-
-it('puts an exact kana match first among partial palette search results', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'empty')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'べんち' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  expect(results.getAllByRole('button')[0]).toHaveAccessibleName('ベンチ')
-  expect(results.getByRole('button', { name: 'えきの まちあいベンチ' })).toBeInTheDocument()
-  fireEvent.keyDown(search, { key: 'ArrowDown' })
-  expect(results.getByRole('button', { name: 'ベンチ' })).toHaveFocus()
-  await user.click(search)
-  fireEvent.keyDown(search, { key: 'Enter', isComposing: true })
-  expect(search).toHaveValue('べんち')
-  await user.keyboard('{Enter}')
-  expect(screen.getByRole('button', { name: 'ベンチ' })).toHaveAttribute('aria-pressed', 'true')
-  expect(search).toHaveValue('')
-})
-
-it('finds all three boarding places by kana or kanji', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'empty')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  for (const query of ['ノリバ', '乗り場', '乗場']) {
-    fireEvent.change(search, { target: { value: query } })
-    const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-    expect(results.getAllByRole('button')).toHaveLength(3)
-    for (const label of ['えき', 'バスてい', 'タクシーのりば']) {
-      expect(results.getByRole('button', { name: label })).toBeInTheDocument()
-    }
-  }
-})
-
-it('finds station equipment in saves and the palette using kanji or kana', async () => {
+it('finds saved maps containing station equipment by kanji', () => {
   const town = createEmptyTown()
   localStorage.setItem(slotKey('empty'), encodeTown([{ ground: 'grass', part: 'ticket-gate' }, ...town.slice(1)]))
-  const user = userEvent.setup()
   mount()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'まっさら 駅' } })
-  await user.click(screen.getByRole('button', { name: 'まっさら・つづきから' }))
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'エキ' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  expect(results.getByRole('button', { name: 'えきべんやさん' })).toBeInTheDocument()
-  expect(results.getByRole('button', { name: 'えきの スタンプだい' })).toBeInTheDocument()
-  expect(results.getByRole('button', { name: 'わすれものばこ' })).toBeInTheDocument()
-  expect(results.getByRole('button', { name: 'かいさつぐち' })).toBeInTheDocument()
-  fireEvent.change(search, { target: { value: '駅 きっぷ' } })
-  expect(results.getByRole('button', { name: 'きっぷの けんばいき' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'まっさら・つづきから' })).toBeInTheDocument()
 })
 
-it('finds playable music parts and a saved town with a street piano', async () => {
+it('finds a saved town with a street piano by its music theme', () => {
   const town = applyTool(createEmptyTown(), CENTER_INDEX, 'street-piano')
   localStorage.setItem(slotKey('empty'), encodeTown(town))
-  const user = userEvent.setup()
   mount()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'まっさら 音楽' } })
-  await user.click(screen.getByRole('button', { name: 'まっさら・つづきから' }))
-  fireEvent.change(screen.getByRole('searchbox', { name: 'パーツを さがす' }), { target: { value: 'オンガク' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  expect(results.getByRole('button', { name: 'ストリートピアノ' })).toBeInTheDocument()
-  expect(results.getByRole('button', { name: 'がっきやさん' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'まっさら・つづきから' })).toBeInTheDocument()
 })
 
-it('finds the festival lantern, drum and shaved ice by the festival theme', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'summer-festival')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'おまつり' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  for (const name of ['まつりの ちょうちん', 'たいこ', 'かきごおりやさん', 'りんごあめやさん', 'ヨーヨーつり', 'えまかけ']) {
-    expect(results.getByRole('button', { name })).toBeInTheDocument()
-  }
-  fireEvent.change(search, { target: { value: '夏祭り 音楽' } })
-  expect(results.getByRole('button', { name: 'たいこ' })).toBeInTheDocument()
-  expect(results.queryByRole('button', { name: 'ストリートピアノ' })).not.toBeInTheDocument()
-})
-
-it('finds a saved campsite and its gear by the camp theme', async () => {
+it('finds a saved campsite by the camp theme', () => {
   const town = createEmptyTown()
   localStorage.setItem(slotKey('empty'), encodeTown([{ ground: 'grass', part: 'bedroll' }, ...town.slice(1)]))
-  const user = userEvent.setup()
   mount()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'キャンプ まっさら' } })
-  await user.click(screen.getByRole('button', { name: 'まっさら・つづきから' }))
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'きゃんぷ' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  expect(results.getByRole('button', { name: 'テント' })).toBeInTheDocument()
-  expect(results.getByRole('button', { name: 'まるめた ねぶくろ' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'まっさら・つづきから' })).toBeInTheDocument()
 })
 
-it('finds saved harbors by their docks and filters harbor parts by water', async () => {
+it('finds a saved harbor by its dock', () => {
   const town = [...createEmptyTown()]
   town[CENTER_INDEX] = { ground: 'water', part: 'floating-dock' }
   localStorage.setItem(slotKey('empty'), encodeTown(town))
-  const user = userEvent.setup()
   mount()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'まっさら 港' } })
-  await user.click(screen.getByRole('button', { name: 'まっさら・つづきから' }))
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'ミナト' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  for (const name of ['うきさんばし', 'ヨット', 'うみの ブイ', 'きゅうめい うきわスタンド', 'みなとの かね', 'とうだい']) {
-    expect(results.getByRole('button', { name })).toBeInTheDocument()
-  }
-  fireEvent.change(search, { target: { value: '港 水辺' } })
-  expect(results.getByRole('button', { name: 'うきさんばし' })).toBeInTheDocument()
-  expect(results.queryByRole('button', { name: 'とうだい' })).not.toBeInTheDocument()
-})
-
-it('finds beach equipment by seaside keywords and preserves waterside matches', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'beach')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: '海辺' } })
-  const results = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  for (const name of ['バケツと スコップ', 'かいがら', 'すなの おしろ', 'しましまの ふきながし']) {
-    expect(results.getByRole('button', { name })).toBeInTheDocument()
-  }
-  fireEvent.change(search, { target: { value: 'ウミベ 水辺' } })
-  expect(results.getByRole('button', { name: 'ビーチボール' })).toBeInTheDocument()
-  expect(results.queryByRole('button', { name: 'すなの おしろ' })).not.toBeInTheDocument()
-})
-
-it('finds water parts by waterside keywords across categories', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'empty')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'ミズベ' } })
-  const matches = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  expect(matches.getByRole('button', { name: 'かめ' })).toBeInTheDocument()
-  expect(matches.getByRole('button', { name: 'とんぼ' })).toBeInTheDocument()
-  fireEvent.change(search, { target: { value: '水辺 すいれん' } })
-  expect(matches.getAllByRole('button')).toHaveLength(1)
-  expect(matches.getByRole('button', { name: 'すいれん' })).toBeInTheDocument()
-})
-
-it('finds a part by multiple kana words in either order', async () => {
-  const user = userEvent.setup()
-  mount()
-  await open(user, 'empty')
-  const search = screen.getByRole('searchbox', { name: 'パーツを さがす' })
-  fireEvent.change(search, { target: { value: 'キバコ　にんじん' } })
-  expect(screen.getByRole('button', { name: 'にんじんの きばこ' })).toHaveTextContent('にんじんの きばこ')
-  fireEvent.change(search, { target: { value: 'リンゴ　おみせ' } })
-  const matches = within(screen.getByRole('group', { name: 'さがした パーツ' }))
-  expect(matches.getByRole('button', { name: 'りんごジュースやさん' })).toBeInTheDocument()
-  expect(matches.queryByRole('button', { name: 'りんごの かんばん' })).not.toBeInTheDocument()
-  fireEvent.change(search, { target: { value: 'まちの たてもの りんご' } })
-  expect(matches.getByRole('button', { name: 'りんごの かんばん' })).toBeInTheDocument()
-  fireEvent.change(search, { target: { value: 'きばこ ミルク' } })
-  expect(screen.getByText('あてはまる パーツが ないよ')).toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'パーツの いちらんに もどる' }))
-  expect(search).toHaveValue('')
-  expect(search).toHaveFocus()
-  expect(screen.getByRole('button', { name: 'あかい おうち' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: 'まっさら・つづきから' })).toBeInTheDocument()
 })
 
 it('opens an exact map name even when other maps match its search words', async () => {
