@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BatoenPlay from './BatoenPlay'
+import { drawPencil } from './pencilRenderer'
+import { playBatoenSound } from './sounds'
 
 vi.mock('./pencilRenderer', () => ({ drawPencil: vi.fn() }))
 vi.mock('./sounds', () => ({ playBatoenSound: vi.fn() }))
@@ -22,6 +24,7 @@ const waitForPlay = (ms: number) => act(async () => { await vi.advanceTimersByTi
 
 describe('バトエンの画面', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(.999)
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
@@ -30,6 +33,32 @@ describe('バトエンの画面', () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'close', {
       configurable: true, value(this: HTMLDialogElement) { this.open = false },
     })
+  })
+
+  it('えんぴつが静止する間を置き、転がったら技を表示する', async () => {
+    openGame()
+    click('はやい')
+    click('4人たいせん')
+    vi.mocked(Math.random).mockReturnValueOnce(.24)
+    click('えんぴつを ふる')
+
+    await waitForPlay(300)
+    const dialog = screen.getByRole('dialog')
+    const result = within(dialog).getByRole('status')
+    expect(result).toBeEmptyDOMElement()
+    expect(drawPencil).toHaveBeenCalled()
+    expect(vi.mocked(drawPencil).mock.calls.every(call => call[5] === 0)).toBe(true)
+    expect(playBatoenSound).not.toHaveBeenCalledWith('roll')
+
+    await waitForPlay(100)
+    expect(vi.mocked(drawPencil).mock.lastCall?.[5]).toBeGreaterThan(0)
+    expect(playBatoenSound).toHaveBeenCalledWith('roll')
+    expect(result).toBeEmptyDOMElement()
+
+    await waitForPlay(1600)
+    expect(result).toHaveTextContent('あいて1体に1')
+    expect(within(dialog).getByRole('heading', { name: 'でた わざ' })).toBeVisible()
+    expect(vi.mocked(playBatoenSound).mock.calls.filter(([sound]) => sound === 'roll')).toHaveLength(1)
   })
 
   afterEach(() => {

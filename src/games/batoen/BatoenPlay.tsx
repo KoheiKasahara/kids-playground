@@ -200,14 +200,13 @@ export default function BatoenPlay() {
   }, [active, autoRoll, battle, inspecting, timeScale])
 
   useEffect(() => {
-    if (phase?.kind === 'rolling' && !reducedMotion) playBatoenSound('roll')
     if (phase?.kind === 'finished') playBatoenSound(phase.won ? 'win' : 'lose')
     if (phase?.kind === 'effect') {
       const { move, impacts } = phase.effect
       if (move.kind === 'attack' && impacts.length > 0) playBatoenSound('attack')
       if (move.kind === 'heal' || move.kind === 'guard' || move.kind === 'transform') playBatoenSound(move.kind)
     }
-  }, [phase, reducedMotion])
+  }, [phase])
 
   const finishRoll = useCallback(() => {
     const sample = Math.random()
