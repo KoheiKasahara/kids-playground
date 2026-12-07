@@ -232,6 +232,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       for (const cooked of ['cooked_cod', 'cooked_salmon'] as const) {
         if (!nextFarm.fish?.[cooked] && changes.some(c => c.after === materialCode(cooked))) {
           nextFarm = { ...nextFarm, fish: { ...nextFarm.fish, [cooked]: 1 } }
+          setQuick(current => pushQuickMaterial(current, cooked))
         }
       }
       if (changes.some(c => definitionAt(c.before)?.stock && !definitionAt(c.after)?.stock)) {
@@ -267,7 +268,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }
       }
     }
-    const harvested = VEGETABLES.map(crop => crop.id).filter(id => (nextFarm.basket?.[id] ?? 0) > (farm.basket?.[id] ?? 0))
+    const basket = nextFarm.basket
+    const harvested = VEGETABLES.map(crop => crop.id).filter(id => (basket?.[id] ?? 0) > (farm.basket?.[id] ?? 0))
     if (harvested.length) setQuick(current => harvested.reduce(pushQuickMaterial, current))
     setFarm(nextFarm)
     const discovered = world.discovered(changes)
