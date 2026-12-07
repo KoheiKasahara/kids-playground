@@ -121,16 +121,16 @@
 .craftPanel:focus { outline: none; }
 /* 「けす」「とじる」はスクロールさせない。さらに低い画面では道具側もスクロールできる。 */
 .craftBody {
+  --recipe-height: min(160px, 35dvh);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   width: 100%; flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
 }
 .craftColumn { display: flex; flex-direction: column; gap: 6px; width: min(100%, 520px); flex: none; }
-.craftRecipeColumn { flex: 1 0 min(116px, 35dvh); min-height: 0; }
+.craftRecipeColumn { flex: 1 0 var(--recipe-height); min-height: 0; }
 @media (orientation: portrait) {
-  .craftColumn:first-child { max-height: calc(100% - min(116px, 35dvh) - 6px); }
+  .craftColumn:first-child { max-height: calc(100% - var(--recipe-height) - 6px); }
   .craftColumn:first-child > :not(.ingredients) { flex: none; }
 }
-.craftColumn .ingredients { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .craftPanel p { margin: 0; font-weight: 800; }
 .craftTitle { font-size: clamp(15px, 4.4vw, 19px); }
 .craftHint { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
@@ -143,7 +143,12 @@
 .game .craftResult { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 80px; min-height: 60px; padding: 4px; border-color: #e2b43c; background: #fffef7; font-size: 13px; }
 .game .craftResult:not(:disabled) { border-color: #267652; background: #def4d3; animation: pop .35s ease-out; }
 .slotEmpty { font-size: 26px; color: #8a5a2b; }
-.ingredients { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 5px; }
+.ingredients {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  grid-auto-rows: max-content; align-content: start; gap: 5px;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.game .ingredients button:focus-visible { outline-offset: -3px; }
 .game .ingredients button { min-height: 0; padding: 3px 0; font-size: 11px; letter-spacing: -.07em; white-space: nowrap; overflow: hidden; border-radius: 10px; }
 .recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; align-content: start; min-height: 0; overflow-y: auto; }
 .game .recipes button:focus-visible { outline-offset: -3px; }
