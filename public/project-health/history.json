@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-06T00:35:20.496Z",
+  "updatedAt": "2026-12-07T00:58:10.818Z",
   "entries": [
     {
       "date": "2026-09-13",
@@ -2323,7 +2323,6 @@
       "precacheEntries": 668,
       "lighthousePerformance": 99,
       "accessibility": 96,
-      "lighthouseTarget": "ホーム画面",
       "vulnerabilities": 11,
       "vulnerabilitiesCritical": 0,
       "vulnerabilitiesHigh": 0,
@@ -2334,10 +2333,43 @@
       "deploy": "success",
       "recordedAt": "2026-12-06T00:35:20.496Z",
       "runId": "47585073185",
+      "lighthouseTarget": "ホーム画面",
       "sourceSha": "887283cf7405a87f38d4d2d7cde7ef225a6822ff",
       "publishedSha": "887283cf7405a87f38d4d2d7cde7ef225a6822ff",
       "publishedRunId": "47402451428",
       "publishedAt": "2026-12-04T19:02:09Z"
+    },
+    {
+      "date": "2026-12-07",
+      "games": 83,
+      "unitTests": 9821,
+      "unitTestsPassed": 9821,
+      "e2eSmokePassed": 610,
+      "e2eSmokeTotal": 610,
+      "e2eSmokeFlaky": 0,
+      "e2eSmokeSkipped": 0,
+      "bundleKb": 9337,
+      "initialJsGzipKb": 134.2060546875,
+      "initialCssGzipKb": 8.61328125,
+      "precacheKb": 32403.5087890625,
+      "precacheEntries": 683,
+      "lighthousePerformance": 97,
+      "accessibility": 96,
+      "lighthouseTarget": "ホーム画面",
+      "vulnerabilities": 0,
+      "vulnerabilitiesCritical": 0,
+      "vulnerabilitiesHigh": 0,
+      "vulnerabilitiesModerate": 0,
+      "vulnerabilitiesLow": 0,
+      "vulnerabilitiesInfo": 0,
+      "nightly": "success",
+      "deploy": "success",
+      "recordedAt": "2026-12-07T00:58:10.818Z",
+      "runId": "47719735665",
+      "sourceSha": "d5650f9f0dbaad4693797267ac9632d15e8cb3d0",
+      "publishedSha": "d5650f9f0dbaad4693797267ac9632d15e8cb3d0",
+      "publishedRunId": "47714657418",
+      "publishedAt": "2026-12-06T23:19:35Z"
     }
   ]
 }
