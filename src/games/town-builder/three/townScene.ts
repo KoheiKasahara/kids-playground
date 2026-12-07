@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { observeGameActivity } from '../../../utils/gameActivity'
-import type { TilePart } from '../parts'
-import { COLS, ROWS, type Ground, type Town } from '../town'
+import { isBuilding, type Scale, type TilePart } from '../parts'
+import { COLS, ROWS, scaleOf, type Ground, type Town } from '../town'
 import { flightsOf } from '../airTraffic'
 import type { Weather } from '../TownWeather'
 import type { VehicleKind } from '../vehicles'
@@ -16,9 +16,9 @@ import { createTownFireworks } from './townFireworks'
 // くるま・でんしゃは 2D と おなじ きまりで はしり、のって ながめる ことも できる。
 
 export type TownPick =
-  | { kind: 'part'; part: TilePart; bridge: boolean }
+  | { kind: 'part'; part: TilePart; bridge: boolean; scale: Scale }
   | { kind: 'ground'; ground: Ground }
-  | { kind: 'vehicle'; vehicle: VehicleKind }
+  | { kind: 'vehicle'; vehicle: VehicleKind; id: number }
 
 export type VehicleCounts = { car: number; train: number } & Partial<Record<VehicleKind, number>>
 
@@ -42,7 +42,7 @@ export type TownSceneHandle = {
   /** ちかづく（1）・はなれる（-1）。 */
   zoom: (step: number) => void
   /** くるま・でんしゃに のる。のって いる ときは つぎの 1だいへ。のれなければ false。 */
-  ride: (kind: VehicleKind) => boolean
+  ride: (kind: VehicleKind, id?: number) => boolean
   /** そらから ながめる みかたに もどる。 */
   land: () => void
   dispose: () => void
@@ -526,12 +526,12 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     else controls.dollyOut(1 / 1.3)
   }
 
-  function ride(kind: VehicleKind): boolean {
-    const candidates = [...vehicles].filter(([, vehicle]) => vehicle.kind === kind).map(([id]) => id)
-    if (!candidates.length) return false
+  function ride(kind: VehicleKind, id?: number): boolean {
+    const candidates = [...vehicles].filter(([, vehicle]) => vehicle.kind === kind).map(([id]) => id).sort((a, b) => a - b)
+    if (!candidates.length || (id !== undefined && !candidates.includes(id))) return false
     const current = mode.kind === 'ride' ? mode.id : null
     const index = current === null ? -1 : candidates.indexOf(current)
-    const next = candidates[(index + 1) % candidates.length]
+    const next = id ?? candidates[(index + 1) % candidates.length]
     if (mode.kind === 'sky') {
       intro = null
       skyView.position.copy(camera.position)
@@ -570,7 +570,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     let object: THREE.Object3D | null = hit.object
     while (object && object.userData.vehicle === undefined) object = object.parent
     if (object) {
-      callbacks.pick({ kind: 'vehicle', vehicle: object.userData.vehicle as VehicleKind })
+      callbacks.pick({ kind: 'vehicle', vehicle: object.userData.vehicle as VehicleKind, id: object.userData.vehicleId })
       return
     }
     pickPoint.copy(hit.point).addScaledVector(raycaster.ray.direction, 0.01)
@@ -580,7 +580,7 @@ export function createTownScene(host: HTMLDivElement, town: Town, night: boolean
     const center = buildingCenter(town, index)
     marker.position.set(center.x, 0.06, center.z)
     markerStart = seconds
-    callbacks.pick(tile.part ? { kind: 'part', part: tile.part, bridge: tile.ground === 'water' } : { kind: 'ground', ground: tile.ground })
+    callbacks.pick(tile.part ? { kind: 'part', part: tile.part, scale: scaleOf(tile), bridge: !isBuilding(tile.part) && tile.ground === 'water' } : { kind: 'ground', ground: tile.ground })
   }
 
   function down(event: PointerEvent) {

@@ -266,13 +266,13 @@ it('tells what was tapped, and ignores drags and taps on the sky', () => {
   const house = tileCenter(town.findIndex((tile) => tile.part === 'house'))
   const point = screenOf(new THREE.Vector3(house.x, 0.2, house.z))
   tap(canvas!, point.x, point.y)
-  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'house', bridge: false })
+  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'house', scale: 1, bridge: false })
 
   // はしの うえの みち。
   const bridge = tileCenter(town.findIndex((tile) => tile.ground === 'water' && tile.part === 'road'))
   const onBridge = screenOf(new THREE.Vector3(bridge.x, 0.03, bridge.z))
   tap(canvas!, onBridge.x, onBridge.y)
-  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'road', bridge: true })
+  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'road', scale: 1, bridge: true })
 
   callbacks.pick.mockClear()
   tap(canvas!, 200, 2)
