@@ -661,7 +661,8 @@ test('畑でジャガイモを収穫し、保存してからかまどで焼い�
   await button(/ほぞん/).tap()
   await button('タイトルへ もどる').tap()
   await button(/つづきから あそぶ/).tap()
-  await expect(button('じゃがいも ×1')).toBeEnabled()
+  await selectBlock(page, 'じゃがいも ×1')
+  await expect(button('じゃがいも ×1')).toHaveAttribute('aria-pressed', 'true')
   await scene.press('ArrowLeft')
   await scene.press('ArrowLeft')
   await scene.press('Shift+Enter')
@@ -783,7 +784,10 @@ test('遺跡の砂を発掘し、途中の保存から太陽の飾り壺を完�
   await scene.press('Enter')
   await expect(page.getByRole('status')).toContainText('たいようの かけらを はっけん')
   await button(/もどす/).tap()
-  await expect(button('はっくつすると つかえる')).toHaveCount(2)
+  await button('ブロック').tap()
+  const picker = page.getByRole('dialog', { name: 'ブロックを えらぶ' })
+  await expect(picker.getByRole('button', { name: 'はっくつすると つかえる' })).toHaveCount(2)
+  await picker.getByRole('button', { name: 'とじる' }).tap()
   await scene.press('Enter')
   await scene.press('ArrowLeft')
   for (const label of ['おおきな つぼ', 'たいようの つぼ']) {
@@ -811,7 +815,7 @@ test('植木鉢を作り、花を植え替えて取り出し、もとに戻せ�
   await scene.press('ArrowLeft')
   await scene.press('Enter')
   for (const flower of ['ポピー', 'ひまわり']) {
-    await button(flower).tap()
+    await selectBlock(page, flower)
     await scene.press('Enter')
     await expect(page.getByRole('status')).toContainText(flower + 'を うえた')
   }
