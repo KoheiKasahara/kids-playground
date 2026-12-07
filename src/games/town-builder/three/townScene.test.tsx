@@ -266,13 +266,13 @@ it('tells what was tapped, and ignores drags and taps on the sky', () => {
   const house = tileCenter(town.findIndex((tile) => tile.part === 'house'))
   const point = screenOf(new THREE.Vector3(house.x, 0.2, house.z))
   tap(canvas!, point.x, point.y)
-  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'house', bridge: false })
+  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'house', scale: 1, bridge: false })
 
   // はしの うえの みち。
   const bridge = tileCenter(town.findIndex((tile) => tile.ground === 'water' && tile.part === 'road'))
   const onBridge = screenOf(new THREE.Vector3(bridge.x, 0.03, bridge.z))
   tap(canvas!, onBridge.x, onBridge.y)
-  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'road', bridge: true })
+  expect(callbacks.pick).toHaveBeenLastCalledWith({ kind: 'part', part: 'road', scale: 1, bridge: true })
 
   callbacks.pick.mockClear()
   tap(canvas!, 200, 2)
@@ -317,8 +317,11 @@ it('boards aircraft, service vehicles and vessels from the same town and release
     plane: 1, helicopter: 1, boat: 1, yacht: 1, 'fire-engine': 1,
   }))
   advance(100)
+  const vehicles = lastScene().getObjectByName('town-vehicles')!
   for (const kind of ['plane', 'helicopter', 'boat', 'yacht', 'fire-engine'] as const) {
-    expect(scene.ride(kind)).toBe(true)
+    const vehicle = vehicles.children.find((group) => group.userData.vehicle === kind)!
+    expect(vehicle.userData.vehicleId).toEqual(expect.any(Number))
+    expect(scene.ride(kind, vehicle.userData.vehicleId)).toBe(true)
     advance(1500)
     expect(lastCamera().position.y).toBeGreaterThan(kind === 'plane' || kind === 'helicopter' ? 3 : 0)
   }

@@ -12,7 +12,7 @@ function tileLabel(town: Town, index: number): string {
   const tile = town[index]
   const place = `${colOf(index) + 1}-${rowOf(index) + 1}`
   let name = GROUND_LABELS[tile.ground]
-  if (tile.part) name = tile.ground === 'water' ? `${partLabel(tile.part)}の はし` : partLabel(tile.part)
+  if (tile.part) name = tile.ground === 'water' && !isBuilding(tile.part) ? `${partLabel(tile.part)}の はし` : partLabel(tile.part)
   if (scaleOf(tile) > 1) name = `${scaleLabel(scaleOf(tile))} ${name}`
   return `${place} ${name}${wantsRoad(town, index) ? '・みちが ほしい' : ''}`
 }

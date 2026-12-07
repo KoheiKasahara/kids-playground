@@ -60,6 +60,12 @@ function expectRunningTrains(town: Town, label: string, seed: number) {
 }
 
 describe('maps', () => {
+  it('places the map board and bicycle parking in the station plaza', () => {
+    const parts = createMapTown('station-plaza').map((tile) => tile.part)
+    expect(parts).toContain('town-map-board')
+    expect(parts).toContain('bike-rack')
+  })
+
   it('lists every hand-made map and every world once, with unique names and icons, and ends with a blank map', () => {
     expect(new Set(MAPS.map((map) => map.id)).size).toBe(MAPS.length)
     expect(new Set(MAPS.map((map) => map.name)).size).toBe(MAPS.length)
