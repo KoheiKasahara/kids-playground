@@ -1,4 +1,5 @@
-import { LADDER_WALLS, definitionAt, type MaterialDef, type Position, type World } from './world'
+import { isRedstonePart } from './redstone'
+import { LADDER_WALLS, definitionAt, materialCode, MATERIAL_DEFS, MATERIALS, type MaterialDef, type Position, type World } from './world'
 
 export const BLOCK_WIDTH = 0.97
 export const LADDER_WIDTH = 0.74
@@ -10,8 +11,62 @@ export const CROSS_WIDTH_SCALE = 0.8
 export const plantCenterY = (y: number, height: number) => y - BLOCK_WIDTH / 2 * (1 - height)
 /** えがく はこの よこはばと たかさ（ブロック 1つぶんが 1）。ひくい ものは じめんに つける。 */
 export function blockShape(def: MaterialDef) {
-  return { width: def.width ?? (def.cross ? CROSS_WIDTH_SCALE : def.plant ? PLANT_WIDTH_SCALE : 1), height: def.height ?? (def.plant ? 0.6 : 1) }
+  const width = def.width ?? (def.cross ? CROSS_WIDTH_SCALE : def.plant ? PLANT_WIDTH_SCALE : 1)
+  return { width, depth: def.depth ?? width, offsetX: def.offsetX ?? 0, offsetZ: def.offsetZ ?? 0, height: def.height ?? (def.plant ? 0.6 : 1) }
 }
+const wire = materialCode('redstone_wire'), litWire = materialCode('redstone_wire_on')
+const circuitPart = [false, ...MATERIALS.map(m => isRedstonePart(m.id))]
+const isWireCode = (code: number) => code === wire || code === litWire
+const WIRE_WIDTH = 0.22
+const WIRE_HEIGHT = 0.06
+const WIRE_SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
+
+/** 粉の中心から接続先のある方向へだけ線を引く。上の段につながるときは縦線を立てる。 */
+function wirePieces(grid: World, x: number, y: number, z: number,
+  draw: DrawBox) {
+  const base = plantCenterY(y, WIRE_HEIGHT)
+  draw(x, base, z, WIRE_WIDTH, WIRE_HEIGHT * BLOCK_WIDTH, WIRE_WIDTH)
+  for (const [dx, dz] of WIRE_SIDES) {
+    const neighbor = grid.codeAt(x + dx, y, z + dz)
+    if (!circuitPart[neighbor]) continue
+    const length = (1 - WIRE_WIDTH) / 2
+    const middle = (1 + WIRE_WIDTH) / 4
+    draw(x + dx * middle, base, z + dz * middle, dx ? length : WIRE_WIDTH, WIRE_HEIGHT * BLOCK_WIDTH, dz ? length : WIRE_WIDTH)
+  }
+  if (circuitPart[grid.codeAt(x, y + 1, z)]) {
+    const bottom = base + WIRE_HEIGHT * BLOCK_WIDTH / 2
+    const top = y + 1 - BLOCK_WIDTH / 2
+    draw(x, (bottom + top) / 2, z, WIRE_WIDTH, top - bottom, WIRE_WIDTH)
+  }
+}
+
+type DrawBox = (x: number, y: number, z: number, width: number, height: number, depth: number) => void
+const joinsPane = [false, ...MATERIAL_DEFS.map(def => def.glass === 'pane' || (
+  !def.plant && !def.passable && !def.rail && !def.cutout && !def.cross && def.stairs === undefined
+  && def.width === undefined && def.depth === undefined && def.height === undefined && def.id !== 'water' && def.id !== 'lava'
+))]
+const PANE_WIDTH = 0.14
+
+/** ガラス板は隣の壁や板までのびる。直線は一枚で描き、角では重ならないように接ぐ。 */
+function panePieces(grid: World, x: number, y: number, z: number, draw: DrawBox) {
+  const half = PANE_WIDTH / 2
+  const left = joinsPane[grid.codeAt(x - 1, y, z)], right = joinsPane[grid.codeAt(x + 1, y, z)]
+  const back = joinsPane[grid.codeAt(x, y, z - 1)], front = joinsPane[grid.codeAt(x, y, z + 1)]
+  const zMin = back ? -0.5 : -half, zMax = front ? 0.5 : half
+  if (!left && !right) {
+    draw(x, y, z + (zMin + zMax) / 2, PANE_WIDTH, BLOCK_WIDTH, zMax - zMin)
+    return
+  }
+  const xMin = left ? -0.5 : -half, xMax = right ? 0.5 : half
+  draw(x + (xMin + xMax) / 2, y, z, xMax - xMin, BLOCK_WIDTH, PANE_WIDTH)
+  if (back) draw(x, y, z + (zMin - half) / 2, PANE_WIDTH, BLOCK_WIDTH, -half - zMin)
+  if (front) draw(x, y, z + (zMax + half) / 2, PANE_WIDTH, BLOCK_WIDTH, zMax - half)
+}
+
+/** 描画とタッチ判定で同じ接続形状を使う。 */
+export const connectedBoxes = [undefined, ...MATERIAL_DEFS.map((def, i) =>
+  def.glass === 'pane' ? panePieces : isWireCode(i + 1) ? wirePieces : undefined)]
+
 const HALF = Math.fround(BLOCK_WIDTH / 2)
 const AXES = ['x', 'y', 'z'] as const
 type Axis = typeof AXES[number]
@@ -47,38 +102,50 @@ export function hitBlock(world: World, origin: Position, direction: Position, fa
     next[axis] = (cell[axis] + step[axis] / 2 - origin[axis]) / delta
     interval[axis] = 1 / Math.abs(delta)
   }
+  let closest: BlockHit | null = null
+  const intersectBox = (cx: number, cy: number, cz: number, width: number, height: number, depth: number) => {
+    let near = -Infinity, end = exit
+    let face: Axis = 'x'
+    for (const axis of AXES) {
+      const half = (axis === 'y' ? height : axis === 'z' ? depth : width) / 2
+      const center = axis === 'y' ? cy : axis === 'z' ? cz : cx
+      const relative = origin[axis] - center
+      const delta = direction[axis]
+      if (!delta) {
+        if (Math.abs(relative) > half) return
+        continue
+      }
+      const a = (-half - relative) / delta, b = (half - relative) / delta
+      const start = Math.min(a, b)
+      if (start > near) { near = start; face = axis }
+      end = Math.min(end, Math.max(a, b))
+    }
+    if (near >= 0 && near <= end && (!closest || near < closest.distance)) {
+      const normal = { x: 0, y: 0, z: 0 }
+      normal[face] = -step[face]
+      closest = { position: cell, normal, distance: near }
+    }
+  }
   while (true) {
     const code = world.codeAt(cell.x, cell.y, cell.z)
-    if (code) {
+    const pieces = connectedBoxes[code]
+    if (pieces) {
+      pieces(world, cell.x, cell.y, cell.z, intersectBox)
+    } else if (code) {
       const def = definitionAt(code)
       const wall = def.ladder === undefined ? undefined : LADDER_WALLS[def.ladder]
-      const { width, height } = blockShape(def)
-      // Instanced matrices store scale and translation in Float32.
-      const horizontal = HALF * Math.fround(width)
-      const vertical = HALF * Math.fround(height)
-      const centerY = Math.fround(plantCenterY(cell.y, height))
-      let near = -Infinity, end = exit
-      let face: Axis = 'x'
-      for (const axis of AXES) {
-        const offset = wall && axis !== 'y' ? wall[axis] * LADDER_OFFSET : 0
-        const half = axis === 'y' ? vertical : wall ? (offset ? LADDER_DEPTH : LADDER_WIDTH) / 2 : horizontal
-        const relative = origin[axis] - (axis === 'y' ? centerY : cell[axis] + offset)
-        const delta = direction[axis]
-        if (!delta) {
-          if (Math.abs(relative) > half) { end = -Infinity; break }
-          continue
-        }
-        const a = (-half - relative) / delta, b = (half - relative) / delta
-        const start = Math.min(a, b)
-        if (start > near) { near = start; face = axis }
-        end = Math.min(end, Math.max(a, b))
-      }
-      if (near >= 0 && near <= end) {
-        const normal = { x: 0, y: 0, z: 0 }
-        normal[face] = -step[face]
-        return { position: cell, normal, distance: near }
+      if (wall) {
+        intersectBox(cell.x + wall.x * LADDER_OFFSET, cell.y, cell.z + wall.z * LADDER_OFFSET,
+          wall.x ? LADDER_DEPTH : LADDER_WIDTH, 2 * HALF, wall.z ? LADDER_DEPTH : LADDER_WIDTH)
+      } else {
+        if (def.pot && def.pot !== 'empty') intersectBox(cell.x, cell.y + 0.12, cell.z, 0.5, 0.5, 0.5)
+        const { width, depth, height, offsetX, offsetZ } = blockShape(def)
+        // Instanced matrices store scale and translation in Float32.
+        intersectBox(Math.fround(cell.x + offsetX), Math.fround(plantCenterY(cell.y, height)), Math.fround(cell.z + offsetZ),
+          2 * HALF * Math.fround(width), 2 * HALF * Math.fround(height), 2 * HALF * Math.fround(depth))
       }
     }
+    if (closest) return closest
     const boundary = Math.min(next.x, next.y, next.z)
     if (boundary > exit || boundary === Infinity) return null
     for (const axis of AXES) {
