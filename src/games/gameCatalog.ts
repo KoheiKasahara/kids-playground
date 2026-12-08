@@ -899,6 +899,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     },
   },
   {
+    id: 'bidama-shooter',
+    slug: 'bidama-shooter',
+    title: 'ビーだまシューター',
+    emoji: '🔵',
+    category: 'learning',
+    seo: {
+      headline: 'ビーだまシューター｜ボタン連打でビー玉を連射する子ども向けゲーム',
+      description:
+        'ビー玉を飛ばすロボット「ころまる」で、ビンやかん、アヒルをたおす子ども向けの物理ゲーム。ボタンを連打するほどビー玉が強くなり、ゲージがいっぱいになるとフィーバー。かんのかべを いっきに くずそう。',
+    },
+    intro: {
+      howToPlay: [
+        'がめんを なぞって ねらう ほうこうを きめよう',
+        'ポン！ボタンを どんどん おすと れんしゃ できるよ',
+        'はやく おすほど つよく なって、フィーバーに なるよ',
+      ],
+    },
+  },
+  {
     id: 'dot-adventure',
     slug: 'dot-adventure',
     title: 'ドットの ぼうけん',
