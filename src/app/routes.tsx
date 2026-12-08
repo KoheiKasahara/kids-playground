@@ -304,5 +304,6 @@ export const routes: RouteObject[] = [
   { path: '/games/star-parade', element: lazyRoute(() => import('../games/star-parade/StarParadeGame')) },
   { path: '/games/stripe-rally', element: lazyRoute(() => import('../games/stripe-rally/StripeRally')) },
   { path: '/games/frog-chorus', element: playRoute(lazyRoute(() => import('../games/frog-chorus/FrogChorusGame'))) },
+  { path: '/games/fukuwarai', element: lazyRoute(() => import('../games/fukuwarai/FukuwaraiPlay')) },
   { path: '*', element: <Navigate to="/" replace /> },
 ]

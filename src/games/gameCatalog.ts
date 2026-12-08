@@ -1561,6 +1561,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
       ],
     },
   },
+  {
+    id: 'fukuwarai',
+    slug: 'fukuwarai',
+    title: 'ぺたぺた ふくわらい',
+    emoji: '😆',
+    category: 'learning',
+    seo: {
+      headline: 'ぺたぺた ふくわらい｜めかくしで 顔を つくる お正月あそび',
+      description:
+        'くま・うさぎ・ねこ・おたふくの顔に、目やはな、口をぺたっとおいて顔をつくる、お正月のふくわらいあそびです。めかくしの顔はおいた目やはなが見えず、めかくしをとるとおもしろい顔のできあがり。',
+    },
+    intro: {
+      howToPlay: [
+        'ぶひんを かおの うえで はなすと ぺたっと つくよ',
+        'めかくしの ときは おいた ぶひんが みえないよ',
+        'ぴったりの ばしょに おけると ★が ふえるよ',
+      ],
+    },
+  },
 ]
 
 export function findGameBySlug(slug: string): GameCatalogEntry | undefined {
