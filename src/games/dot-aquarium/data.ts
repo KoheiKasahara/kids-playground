@@ -1,8 +1,8 @@
 // すいそうに いれられる いきもの・もの・えさ の きまり。
 
 export type SpeciesId = 'clown' | 'neon' | 'angel' | 'tang' | 'puffer' | 'seahorse' | 'jelly' | 'crab' | 'eel' | 'turtle' | 'shark'
-  | 'octopus' | 'squid' | 'moray' | 'ray' | 'sunfish' | 'butterfly' | 'boxfish' | 'lionfish' | 'dolphin' | 'penguin' | 'starfish'
-export type DecorKind = 'kelp' | 'rock' | 'wood' | 'coral' | 'anemone' | 'clam' | 'chest' | 'castle' | 'pot' | 'bubbler'
+  | 'octopus' | 'squid' | 'moray' | 'ray' | 'sunfish' | 'butterfly' | 'boxfish' | 'lionfish' | 'dolphin' | 'penguin' | 'starfish' | 'nudibranch' | 'sardine' | 'hermit' | 'splendidEel' | 'clione' | 'fireflySquid' | 'bandedShrimp' | 'fireGoby' | 'horseshoeCrab' | 'moorishIdol' | 'anthias' | 'pipefish' | 'nautilus' | 'sandDollar' | 'yellowtailFusilier' | 'yellowtailDamsel'
+export type DecorKind = 'kelp' | 'rock' | 'wood' | 'coral' | 'anemone' | 'clam' | 'chest' | 'castle' | 'pot' | 'bubbler' | 'seashell'
 export type FoodKind = 'flake' | 'pellet' | 'shrimp'
 
 /** いきものが すむ ところ。 */
@@ -54,6 +54,22 @@ export const SPECIES: readonly SpeciesDef[] = [
   { id: 'dolphin', name: 'イルカ', limit: 2, w: 42, h: 18, zone: 'high', speed: 23, eats: ['shrimp'], likes: ['bubbler', 'castle'], small: false, act: 'しっぽを うごかして すいすい！' },
   { id: 'penguin', name: 'ペンギン', limit: 3, w: 26, h: 18, zone: 'any', speed: 19, eats: ['shrimp'], likes: ['rock', 'bubbler'], small: false, act: 'みずの なかを とぶみたい！' },
   { id: 'starfish', name: 'ヒトデ', limit: 4, w: 20, h: 20, zone: 'floor', speed: 2, eats: ['pellet'], likes: ['rock', 'clam'], small: false, act: 'すなの うえを ゆっくり おさんぽ' },
+  { id: 'nudibranch', name: 'アオウミウシ', limit: 4, w: 18, h: 9, zone: 'floor', speed: 3, eats: ['pellet'], likes: ['rock', 'coral'], small: false, act: 'きいろい ふちと あかい つのが めじるしだよ' },
+  { id: 'sardine', name: 'マイワシ', limit: 8, w: 19, h: 8, zone: 'high', speed: 23, eats: ['flake'], likes: ['kelp'], small: true, school: true, act: 'よこの くろい てんてんを みてね' },
+  { id: 'hermit', name: 'ヤドカリ', limit: 4, w: 22, h: 15, zone: 'floor', speed: 7, eats: ['pellet', 'shrimp'], likes: ['seashell', 'rock', 'clam'], small: false, act: 'びっくり！ かいがらに かくれるよ' },
+  { id: 'splendidEel', name: 'ニシキアナゴ', limit: 5, w: 6, h: 26, zone: 'sand', speed: 0, eats: ['flake'], likes: ['clam', 'rock'], small: false, act: 'オレンジと しろの しましま だよ' },
+  { id: 'clione', name: 'クリオネ', limit: 4, w: 17, h: 18, zone: 'mid', speed: 6, eats: ['flake'], likes: ['bubbler'], small: true, act: 'つばさみたいな あしで およぐよ' },
+  { id: 'fireflySquid', name: 'ホタルイカ', limit: 4, w: 24, h: 10, zone: 'low', speed: 12, eats: ['shrimp'], likes: ['rock'], small: true, act: 'よるは おなかと うでが あおく ひかるよ' },
+  { id: 'bandedShrimp', name: 'オトヒメエビ', limit: 3, w: 22, h: 12, zone: 'floor', speed: 8, eats: ['pellet'], likes: ['rock', 'coral'], small: false, act: 'ながい しろい ひげが めじるしだよ' },
+  { id: 'fireGoby', name: 'ハタタテハゼ', limit: 3, w: 22, h: 14, zone: 'low', speed: 13, eats: ['flake', 'shrimp'], likes: ['rock', 'coral'], small: true, act: 'ながい せびれを はたみたいに たてるよ' },
+  { id: 'horseshoeCrab', name: 'カブトガニ', limit: 2, w: 34, h: 14, zone: 'floor', speed: 5, eats: ['pellet', 'shrimp'], likes: ['seashell', 'rock'], small: false, act: 'かぶと みたいな こうらの したで あしを うごかすよ' },
+  { id: 'moorishIdol', name: 'ツノダシ', limit: 3, w: 22, h: 22, zone: 'mid', speed: 14, eats: ['flake', 'shrimp'], likes: ['coral', 'rock'], small: true, act: 'ながい せびれが ひらひら なびくよ' },
+  { id: 'anthias', name: 'キンギョハナダイ', limit: 6, w: 18, h: 10, zone: 'mid', speed: 19, eats: ['flake', 'shrimp'], likes: ['rock', 'coral'], small: true, school: true, act: 'サンゴの そばで なかまと およぐよ' },
+  { id: 'pipefish', name: 'ヨウジウオ', limit: 3, w: 34, h: 8, zone: 'low', speed: 7, eats: ['shrimp'], likes: ['kelp', 'rock'], small: true, act: 'ほそい くちで えさを すいこむよ' },
+  { id: 'nautilus', name: 'オウムガイ', limit: 2, w: 24, h: 19, zone: 'low', speed: 6, eats: ['shrimp'], likes: ['rock'], small: false, act: 'しまもようの からから たくさんの うでを のばすよ' },
+  { id: 'sandDollar', name: 'カシパン', limit: 4, w: 21, h: 12, zone: 'floor', speed: 3, eats: ['pellet'], likes: ['seashell'], small: false, act: 'せなかに はなびら みたいな もようが あるよ' },
+  { id: 'yellowtailFusilier', name: 'ウメイロモドキ', limit: 6, w: 23, h: 10, zone: 'mid', speed: 20, eats: ['flake', 'shrimp'], likes: ['coral', 'rock'], small: true, school: true, act: 'あおい からだと きいろい しっぽが むれで およぐよ' },
+  { id: 'yellowtailDamsel', name: 'シリキルリスズメダイ', limit: 4, w: 16, h: 12, zone: 'low', speed: 15, eats: ['flake', 'shrimp'], likes: ['coral', 'rock'], small: true, act: 'きいろい おびれを ふって すいすい およぐよ' },
 ]
 
 export type DecorDef = {
@@ -75,6 +91,7 @@ export const DECOR: readonly DecorDef[] = [
   { kind: 'chest', name: 'たからばこ', limit: 1, w: 22, h: 17 },
   { kind: 'castle', name: 'おしろ', limit: 1, w: 42, h: 50 },
   { kind: 'pot', name: 'つぼ', limit: 2, w: 18, h: 22 },
+  { kind: 'seashell', name: 'まきがいの から', limit: 4, w: 20, h: 14 },
   { kind: 'bubbler', name: 'ぶくぶく', limit: 2, w: 12, h: 6 },
 ]
 

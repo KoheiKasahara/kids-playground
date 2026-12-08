@@ -61,7 +61,7 @@ export function gameRoutePath(slug: string): string {
   return `${GAME_ROUTE_PREFIX}/${slug}`
 }
 
-// id/title/emoji は既存の src/pages/Home.tsx と同じ並び順・内容を維持する。
+// ホームの「ぜんぶの ゲーム」はこの配列順で表示する。新しいゲームは末尾に追加する。
 export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   {
     id: 'flag-quiz',
@@ -899,6 +899,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     },
   },
   {
+    id: 'bidama-shooter',
+    slug: 'bidama-shooter',
+    title: 'ビーだまシューター',
+    emoji: '🔵',
+    category: 'learning',
+    seo: {
+      headline: 'ビーだまシューター｜ボタン連打でビー玉を連射する子ども向けゲーム',
+      description:
+        'ビー玉を飛ばすロボット「ころまる」で、ビンやかん、アヒルをたおす子ども向けの物理ゲーム。ボタンを連打するほどビー玉が強くなり、ゲージがいっぱいになるとフィーバー。かんのかべを いっきに くずそう。',
+    },
+    intro: {
+      howToPlay: [
+        'がめんを なぞって ねらう ほうこうを きめよう',
+        'ポン！ボタンを どんどん おすと れんしゃ できるよ',
+        'はやく おすほど つよく なって、フィーバーに なるよ',
+      ],
+    },
+  },
+  {
     id: 'dot-adventure',
     slug: 'dot-adventure',
     title: 'ドットの ぼうけん',
@@ -1520,6 +1539,44 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
         'かえるを えらんで はっぱを タップしよう',
         'ほたるが きたら そこに いる かえるが うたうよ',
         'きょくを えらんで「えんそうする」を おしてみよう',
+      ],
+    },
+  },
+  {
+    id: 'batoen',
+    slug: 'batoen',
+    title: 'バトエン',
+    emoji: '✏️',
+    category: 'learning',
+    seo: {
+      headline: 'バトエン｜六角えんぴつを転がすドット絵の4人対戦',
+      description:
+        'ドット絵のキャラを1体えらび、CPU3人とバトルするミニゲーム。六角えんぴつを転がして、出た面のわざでこうげき、かいふく、へんしん。最後まで残ると勝ちです。',
+    },
+    intro: {
+      howToPlay: [
+        'キャラを 1体 えらび、きみの ばんに えんぴつを ふろう',
+        '「○のあいてに2」なら、○の あいて みんなに 2ダメージ',
+        'さいごまで のこると かち！',
+      ],
+    },
+  },
+  {
+    id: 'fukuwarai',
+    slug: 'fukuwarai',
+    title: 'ぺたぺた ふくわらい',
+    emoji: '😆',
+    category: 'learning',
+    seo: {
+      headline: 'ぺたぺた ふくわらい｜めかくしで 顔を つくる お正月あそび',
+      description:
+        'くま・うさぎ・ねこ・おたふくの顔に、目やはな、口をぺたっとおいて顔をつくる、お正月のふくわらいあそびです。めかくしの顔はおいた目やはなが見えず、めかくしをとるとおもしろい顔のできあがり。',
+    },
+    intro: {
+      howToPlay: [
+        'ぶひんを かおの うえで はなすと ぺたっと つくよ',
+        'めかくしの ときは おいた ぶひんが みえないよ',
+        'ぴったりの ばしょに おけると ★が ふえるよ',
       ],
     },
   },

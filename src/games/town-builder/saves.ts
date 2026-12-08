@@ -19,6 +19,16 @@ function storage(): SaveStore | null {
   try { return window.localStorage } catch { return null }
 }
 
+const stampPrefix = 'kids-playground:town-builder:station-stamp:'
+
+export function hasSavedStamp(stamp: string): boolean {
+  try { return storage()?.getItem(stampPrefix + stamp) === '1' } catch { return false }
+}
+
+export function saveStamp(stamp: string): void {
+  try { storage()?.setItem(stampPrefix + stamp, '1') } catch { /* Keep the in-memory album available. */ }
+}
+
 /** まえの ほぞんを うけつぐ ちず。 */
 export function legacySlotOf(raw: string): MapId {
   try {

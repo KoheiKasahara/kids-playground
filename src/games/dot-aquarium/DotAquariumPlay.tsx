@@ -9,8 +9,8 @@ import {
 } from './data'
 import {
   addCreature, addDecor, checkCreature, checkDecor, checkFood, countDecor, countSpecies, creatureAt, createWorld, dayPhase,
-  decorAt, drainEvents, dropFood, poke, rating, removeCreature, removeDecor, resizeWorld, skipTime, startle, stepWorld,
-  touchDecor, wipe, SURFACE, type World,
+  decorAt, drainEvents, dropFood, foodEaters, poke, rating, removeCreature, removeDecor, resizeWorld, skipTime, startle, stepWorld,
+  touchDecor, wipe, MAX_NICKNAME_LENGTH, SURFACE, type World,
 } from './sim'
 import { AquaRenderer, ICON_LIST, type Ghost, type Hover, type View } from './render'
 import { clearTank, readMusic, readTank, starterTank, writeMusic, writeTank } from './save'
@@ -78,13 +78,28 @@ function sameHud(a: Hud, b: Hud) {
     && Object.keys(a.counts).every(k => a.counts[k] === b.counts[k])
 }
 
-type Info = { id: number; name: string; eats: FoodKind[]; likes: DecorKind[]; hunger: number; mood: number; sleeping: boolean }
+type FindTarget = { species: SpeciesId; nickname?: string }
+
+function matchesTarget(creature: FindTarget, target: FindTarget) {
+  return creature.species === target.species && (!target.nickname || creature.nickname === target.nickname)
+}
+
+function targetName(target: FindTarget) {
+  const species = speciesDef(target.species).name
+  return target.nickname ? `${species}の「${target.nickname}」` : species
+}
+
+type Info = { id: number; name: string; nickname?: string; schoolSize?: number; eats: FoodKind[]; likes: DecorKind[]; hunger: number; mood: number; sleeping: boolean }
+
+function decorFans(world: World, kind: DecorKind) {
+  return world.creatures.filter(c => speciesDef(c.species).likes.includes(kind))
+}
 
 function infoOf(world: World, id: number): Info | null {
   const c = world.creatures.find(x => x.id === id)
   if (!c) return null
   const def = speciesDef(c.species)
-  return { id: c.id, name: def.name, eats: [...def.eats], likes: [...def.likes], hunger: c.hunger, mood: c.mood, sleeping: c.sleep }
+  return { id: c.id, name: def.name, nickname: c.nickname, schoolSize: def.school ? countSpecies(world, c.species) : undefined, eats: [...def.eats], likes: [...def.likes], hunger: c.hunger, mood: c.mood, sleeping: c.sleep }
 }
 
 // ---------------- プレイ画面 ----------------
@@ -101,8 +116,10 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
   const tabRef = useRef<Tab | null>(null)
   const pointer = useRef<{ id: number | null; x: number; y: number; touch: boolean; wiped: number }>({ id: null, x: 0, y: 0, touch: false, wiped: 0 })
   const [tab, setTab] = useState<Tab | null>(null)
+  const [creatureFilter, setCreatureFilter] = useState('all')
   const [pick, setPick] = useState<Pick>(null)
-  const [target, setTarget] = useState<SpeciesId | null>(null)
+  const [target, setTarget] = useState<FindTarget | null>(null)
+  const [hintGiven, setHintGiven] = useState(false)
   const [found, setFound] = useState(false)
   const [findCount, setFindCount] = useState(0)
   const [hidden, setHidden] = useState(false)
@@ -281,16 +298,16 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
     if (t === 'find') {
       if (!target || found) return
       const c = creatureAt(world, px, py)
-      if (c?.species === target) {
+      if (c && matchesTarget(c, target)) {
         setFound(true)
         setFindCount(n => n + 1)
         poke(world, c)
         playHappySound()
         renderer.burst('heart', c.x, c.y - 8, 4)
-        say(`${speciesDef(target).name}、みつけた！`)
+        say(`${targetName(target)}、みつけた！`)
       } else {
         playTapSound()
-        say(c ? `${speciesDef(c.species).name}だね。もういちど さがそう！` : 'いきものを タップしてね')
+        say(c ? `${targetName(c)}だね。もういちど さがそう！` : 'いきものを タップしてね')
       }
       return
     }
@@ -329,7 +346,10 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
       say(`${def.name}が きたよ！ ${tip}`)
       setHud(hudOf(world))
       writeTank(world)
-      if (countSpecies(world, p.id) >= def.limit || world.creatures.length >= MAX_CREATURES) setPick(null)
+      if (creatureFilter === 'absent' || countSpecies(world, p.id) >= def.limit || world.creatures.length >= MAX_CREATURES) {
+        setPick(null)
+        hoverRef.current = null
+      }
       return
     }
     if (p?.tab === 'decor') {
@@ -338,7 +358,7 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
       const d = addDecor(world, p.id, px, py)
       playPlaceSound()
       renderer.burst('bubble', d.x, world.H - 30, 8)
-      const fans = SPECIES.filter(s => s.likes.includes(p.id)).map(s => s.name)
+      const fans = [...new Set(decorFans(world, p.id).map(c => c.nickname || speciesDef(c.species).name))]
       say(fans.length ? `${decorDef(p.id).name}を おいたよ。${fans.slice(0, 2).join('と ')}が よろこぶよ` : `${decorDef(p.id).name}を おいたよ`)
       setHud(hudOf(world))
       writeTank(world)
@@ -351,7 +371,7 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
       dropFood(world, p.id, px)
       playDropSound()
       renderer.burst('splash', px, SURFACE - 1, 1)
-      const fans = world.creatures.filter(c => speciesDef(c.species).eats.includes(p.id))
+      const fans = foodEaters(world, p.id)
       say(`${foodDef(p.id).name}だ！ ${speciesDef(fans[0].species).name}たちが くるよ`)
       return
     }
@@ -362,10 +382,10 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
       showInfo(c.id)
       const def = speciesDef(c.species)
       if (c.species === 'puffer') say('ぷくーっ！ びっくりして ふくらんだ')
-      else if (c.species === 'eel') say('チンアナゴが すなに かくれた！')
+      else if (def.zone === 'sand') say(`${def.name}が すなに かくれた！`)
       else if (c.species === 'octopus') say('タコが すみを はいて にげた！')
       else say(`${def.name}「${def.act}」`)
-      if (c.species !== 'puffer' && c.species !== 'eel' && c.species !== 'octopus') playTapSound()
+      if (c.species !== 'puffer' && def.zone !== 'sand' && c.species !== 'octopus') playTapSound()
       return
     }
     const d = decorAt(world, px, py)
@@ -442,12 +462,36 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
   }
 
   function nextFind() {
-    const ids = [...new Set(worldRef.current.creatures.map(c => c.species))]
-    const others = ids.filter(id => id !== target)
-    const choices = others.length ? others : ids
+    const targets: FindTarget[] = []
+    for (const { species, nickname } of worldRef.current.creatures) {
+      if (!targets.some(t => t.species === species && t.nickname === nickname)) {
+        targets.push({ species, nickname })
+      }
+    }
+    const others = targets.filter(t => t.species !== target?.species || t.nickname !== target.nickname)
+    const choices = others.length ? others : targets
     setTarget(choices[Math.floor(Math.random() * choices.length)] ?? null)
+    setHintGiven(false)
     setFound(false)
     playTapSound()
+  }
+
+  function giveFindHint() {
+    const world = worldRef.current
+    if (!target) return
+    const creature = world.creatures.find(c => matchesTarget(c, target))
+    if (!creature) return
+    const x = creature.x / world.W
+    const side = x < 1 / 3 ? 'ひだり' : x > 2 / 3 ? 'みぎ' : 'まんなか'
+    const depth = creature.y < world.H / 2 ? 'うえ' : 'した'
+    playTapSound()
+    if (hintGiven) {
+      renderer.burst('bubble', creature.x, creature.y, 5)
+      say(`${side}の ${depth}に あわが でたよ！`)
+    } else {
+      setHintGiven(true)
+      say(`いまは ${side}の ${depth}の ほうに いるよ！`)
+    }
   }
 
   function chooseTab(next: Tab) {
@@ -472,9 +516,54 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
     setPick(same ? null : p)
     showInfo(null)
     if (same) return
-    if (p.tab === 'creature') say(`${speciesDef(p.id).name}を いれたい ところを タップしてね`)
-    else if (p.tab === 'decor') say(`${decorDef(p.id).name}を おきたい ところを タップしてね`)
-    else say(`${foodDef(p.id).name}を いれたい ところを タップしてね`)
+    if (p.tab === 'creature') {
+      const def = speciesDef(p.id)
+      const hint = def.school ? 'おなじ さかなが 2ひき そろうと むれに なるよ。' : ''
+      say(`${hint}${def.name}を いれたい ところを タップしてね`)
+    } else if (p.tab === 'decor') {
+      const count = decorFans(worldRef.current, p.id).length
+      const name = decorDef(p.id).name
+      const hint = count ? `${name}が すきな こは ${hiki(count)}` : `${name}が すきな こは まだ いないよ`
+      say(`${hint}。おきたい ところを タップしてね`)
+    } else {
+      const world = worldRef.current
+      const check = checkFood(world, p.id)
+      if (!check.ok) { say(check.reason, true); return }
+      const count = foodEaters(world, p.id).length
+      say(`${foodDef(p.id).name}を たべるのは ${hiki(count)}。いれたい ところを タップしてね`)
+    }
+  }
+
+  function decorLimitMessage(kind: DecorKind) {
+    const d = decorDef(kind)
+    if (hud.counts[kind] >= d.limit) return `${d.name}は ${d.limit}こ までだよ`
+    return hud.decor >= MAX_DECOR ? `ものは ぜんぶで ${MAX_DECOR}こ までだよ` : null
+  }
+
+  function chooseFavorite(kind: DecorKind) {
+    const full = decorLimitMessage(kind)
+    if (!full) setTab('decor')
+    choose({ tab: 'decor', id: kind }, full)
+  }
+
+  function takePhoto() {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    try {
+      const url = canvas.toDataURL('image/png')
+      if (!url.startsWith('data:image/png')) {
+        say('しゃしんを とれなかったよ', true)
+        return
+      }
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `dot-aquarium-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
+      link.click()
+      playTapSound()
+      say('すいそうの しゃしんを とったよ')
+    } catch {
+      say('しゃしんを とれなかったよ', true)
+    }
   }
 
   function changeTime() {
@@ -483,13 +572,19 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
   }
 
   const world = worldRef.current
-  const trayItems = tab === 'creature' ? SPECIES.map(s => {
+  const trayItems = tab === 'creature' ? SPECIES.filter(s => {
+    if (creatureFilter === 'school') return s.school
+    if (creatureFilter === 'absent') return !hud.counts[s.id]
+    if (creatureFilter === 'residents') return hud.counts[s.id] > 0
+    const livesOnBottom = s.zone === 'floor' || s.zone === 'sand'
+    return creatureFilter === 'all' || (creatureFilter === 'bottom' ? livesOnBottom : !livesOnBottom)
+  }).map(s => {
     const n = hud.counts[s.id] ?? 0
     const full = n >= s.limit ? `${s.name}は ${hiki(s.limit)} までだよ` : hud.creatures >= MAX_CREATURES ? `いきものは ぜんぶで ${hiki(MAX_CREATURES)} までだよ` : null
     return { key: s.id, name: s.short ?? s.name, icon: icons[`creature:${s.id}`], badge: `${n}/${s.limit}`, full, active: pick?.tab === 'creature' && pick.id === s.id, onClick: () => choose({ tab: 'creature', id: s.id }, full) }
   }) : tab === 'decor' ? DECOR.map(d => {
     const n = hud.counts[d.kind] ?? 0
-    const full = n >= d.limit ? `${d.name}は ${d.limit}こ までだよ` : hud.decor >= MAX_DECOR ? `ものは ぜんぶで ${MAX_DECOR}こ までだよ` : null
+    const full = decorLimitMessage(d.kind)
     return { key: d.kind, name: d.name, icon: icons[`decor:${d.kind}`], badge: `${n}/${d.limit}`, full, active: pick?.tab === 'decor' && pick.id === d.kind, onClick: () => choose({ tab: 'decor', id: d.kind }, full) }
   }) : tab === 'food' ? FOODS.map(f => ({
     key: f.kind, name: f.name, icon: icons[`food:${f.kind}`], badge: null, full: null, active: pick?.tab === 'food' && pick.id === f.kind,
@@ -524,6 +619,9 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
       </div>}
 
       <div className={styles.corner}>
+        <button type="button" className={`${styles.window} ${styles.iconButton}`} onClick={takePhoto} aria-label="すいそうの しゃしんを とる">
+          <span aria-hidden="true">📷</span><small>しゃしん</small>
+        </button>
         <button type="button" className={`${styles.window} ${styles.iconButton}`} onClick={changeTime} aria-label={`いまは ${PHASE_LABEL[hud.phase]}。${hud.phase === 'night' ? 'あさ' : 'よる'}に する`}>
           <span aria-hidden="true" className={hud.phase === 'night' ? styles.moon : styles.sun}>{hud.phase === 'night' ? '☾' : '☀'}</span>
           <small>{PHASE_LABEL[hud.phase]}</small>
@@ -538,14 +636,51 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
 
       {message && <div key={message.id} className={`${styles.window} ${styles.message}`} data-bad={message.bad || undefined} role="status">{message.text}</div>}
 
-      {info && !hidden && <aside className={`${styles.window} ${styles.info}`} aria-label={`${info.name}の ようす`}>
+      {info && !hidden && <aside key={info.id} className={`${styles.window} ${styles.info}`} aria-label={`${info.name}の ようす`}>
         <button type="button" className={styles.close} aria-label="とじる" onClick={() => showInfo(null)}>×</button>
-        <h2>{info.name}{info.sleeping && <small> すやすや</small>}</h2>
+        <h2>{info.nickname ?? info.name}{info.nickname && <small>（{info.name}）</small>}{info.sleeping && <small> すやすや</small>}</h2>
+        <details className={styles.naming}>
+          <summary>なまえを つける</summary>
+          <form onSubmit={event => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const creature = world.creatures.find(c => c.id === info.id)
+            if (!creature) return
+            const input = form.elements.namedItem('nickname') as HTMLInputElement
+            creature.nickname = input.value.trim() || undefined
+            input.value = creature.nickname ?? ''
+            writeTank(world)
+            showInfo(creature.id)
+            const details = form.closest('details')
+            if (details) {
+              details.open = false
+              details.querySelector('summary')?.focus()
+            }
+          }}>
+            <input name="nickname" aria-label="このこの なまえ" defaultValue={info.nickname} maxLength={MAX_NICKNAME_LENGTH} autoComplete="off" />
+            <button type="submit">きめる</button>
+          </form>
+          <label>
+            <input type="checkbox" defaultChecked={world.showNames} onChange={event => {
+              world.showNames = event.target.checked
+              writeTank(world)
+            }} />
+            みんなの なふだを だす
+          </label>
+        </details>
         <dl>
-          <dt>たべもの</dt>
-          <dd className={styles.chips}>{info.eats.map(f => <span key={f}>{icons[`food:${f}`] && <img src={icons[`food:${f}`]} alt="" />}{foodDef(f).name}</span>)}</dd>
+          {info.schoolSize !== undefined && <>
+            <dt>むれ</dt>
+            <dd>{info.schoolSize === 1 ? 'いまは 1ぴき' : `${hiki(info.schoolSize)}で いっしょに およぐよ`}</dd>
+          </>}
+          <dt>えさを えらぶ</dt>
+          <dd className={styles.chips}>{info.eats.map(f => <button type="button" key={f} onClick={() => { setTab('food'); choose({ tab: 'food', id: f }, null) }}>{icons[`food:${f}`] && <img src={icons[`food:${f}`]} alt="" />}{foodDef(f).name}</button>)}</dd>
           <dt>すきな もの</dt>
-          <dd className={styles.chips}>{info.likes.map(o => <span key={o}>{icons[`decor:${o}`] && <img src={icons[`decor:${o}`]} alt="" />}{decorDef(o).name}</span>)}</dd>
+          <dd className={styles.chips}>{info.likes.map(o =>
+            <button type="button" key={o} onClick={() => chooseFavorite(o)}>
+              {icons[`decor:${o}`] && <img src={icons[`decor:${o}`]} alt="" />}{decorDef(o).name}
+            </button>
+          )}</dd>
           <dt>おなか</dt>
           <dd><span className={styles.meter} aria-label={info.hunger > .7 ? 'ぺこぺこ' : info.hunger > .4 ? 'ふつう' : 'いっぱい'}><i style={{ width: `${Math.round((1 - info.hunger) * 100)}%` }} data-low={info.hunger > .7 || undefined} /></span></dd>
           <dt>ごきげん</dt>
@@ -561,14 +696,30 @@ function Tank({ initial, music, onMusic, onExit }: { initial: World; music: bool
       </div>
       {tab === 'find' && <div className={styles.find} aria-live="polite">
         {target ? <>
-          {icons[`creature:${target}`] && <img src={icons[`creature:${target}`]} alt="" />}
-          <span>{found ? 'みつけた！' : `${speciesDef(target).name}は どこ？`}<small>⭐ {findCount} みつけた</small></span>
-          {found && <button type="button" className={`${styles.window} ${styles.nextFind}`} onClick={nextFind}>つぎへ</button>}
+          {icons[`creature:${target.species}`] && <img src={icons[`creature:${target.species}`]} alt="" />}
+          <span>{found ? 'みつけた！' : `${targetName(target)}は どこ？`}<small>⭐ {findCount} みつけた</small></span>
+          <button type="button" className={`${styles.window} ${styles.nextFind}`} onClick={found ? nextFind : giveFindHint}>{found ? 'つぎへ' : hintGiven ? 'あわで ヒント' : 'ヒント'}</button>
         </> : <span>いきものを いれてから あそぼう</span>}
       </div>}
       {tab === 'wipe' && <p className={styles.hint}>みどりの コケを ゆびで こすって ピカピカに しよう</p>}
       {tab === 'remove' && <p className={styles.hint}>かたづけたい いきものや ものを タップしてね</p>}
+      {tab === 'creature' && <select className={styles.habitat} aria-label="いきものを しぼりこむ" value={creatureFilter}
+        onChange={event => {
+          setCreatureFilter(event.target.value)
+          setPick(null)
+          hoverRef.current = null
+          say('いれたい いきものを えらんでね')
+        }}>
+        <option value="all">ぜんぶ</option>
+        <option value="residents">すいそうの なかま</option>
+        <option value="absent">まだ いない なかま</option>
+        <option value="swim">およぐ</option>
+        <option value="school">むれで およぐ</option>
+        <option value="bottom">すなの うえ・なか</option>
+      </select>}
       {tab && tab !== 'remove' && tab !== 'wipe' && tab !== 'find' && <div className={`${styles.window} ${styles.tray}`} role="group" aria-label={tabs.find(t => t.id === tab)?.label}>
+        {tab === 'creature' && creatureFilter === 'residents' && !trayItems.length &&
+          <p className={styles.hint}>まだ からっぽだよ。「ぜんぶ」から えらんでね</p>}
         {trayItems.map(item => <button key={item.key} type="button" className={styles.item} data-active={item.active || undefined} data-full={item.full ? true : undefined}
           aria-pressed={item.active} aria-label={`${item.name}${item.badge ? ` ${item.badge}` : ''}${item.full ? ' いっぱい' : ''}`} onClick={item.onClick}>
           <span className={styles.itemIcon}>{item.icon ? <img src={item.icon} alt="" /> : <span aria-hidden="true">{item.name.slice(0, 1)}</span>}</span>

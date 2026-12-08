@@ -9,18 +9,28 @@ import {
 import { rng } from './pixel'
 import type { Pose } from './models'
 
-export type Placed = { id: number; kind: ObjectKind; x: number; z: number; seed: number }
+export const MEDAKA_SCATTER_SECONDS = 1.5
+export const WHEEL_SPIN_SECONDS = 2
+export type Placed = { medakaStartledAt?: number; wheelStartedAt?: number; wheelStartFrame?: number; pillbugRest?: { until: number; paused: number }; id: number; kind: ObjectKind; x: number; z: number; seed: number }
+
+export function wheelFrame(wheel: Placed, time: number, still: boolean) {
+  const start = wheel.wheelStartFrame ?? 0
+  if (still || wheel.wheelStartedAt === undefined || time >= wheel.wheelStartedAt + WHEEL_SPIN_SECONDS) return start
+  return (start + Math.floor((time - wheel.wheelStartedAt) * 18)) % 12
+}
+
 
 export type Bubble = 'food' | 'heart' | 'question' | 'zzz' | 'note' | 'angry'
 
 export type Animal = {
+  nickname?: string
   id: number
   species: SpeciesId
   x: number
   z: number
   /** むき（ラジアン。0 で +X）。 */
   facing: number
-  state: 'idle' | 'walk' | 'toFood' | 'eat' | 'sleep' | 'act' | 'react' | 'fly'
+  state: 'idle' | 'walk' | 'toFood' | 'eat' | 'sleep' | 'act' | 'react' | 'fly' | 'listen'
   pose: Pose
   /** アニメの じかん。 */
   anim: number
@@ -45,19 +55,22 @@ export type Animal = {
   fly: FlyGoal | null
 }
 
-export type FlyGoal = { x: number; z: number; alt: number; perch: number | null }
+export type FlyGoal = { invited?: boolean; x: number; z: number; alt: number; perch: number | null }
 
-export type Food = { id: number; kind: FoodKind; x: number; z: number; left: number; age: number; eater: number | null; drop: number }
+export type Food = { id: number; kind: FoodKind; x: number; z: number; left: number; age: number; eater: number | null; recipient?: number; drop: number }
 export type Poop = { id: number; x: number; z: number; age: number }
 export type Visitor = { id: number; s: number; dir: 1 | -1; speed: number; state: 'walk' | 'watch' | 'leave'; timer: number; walked: number; seed: number; alpha: number; anim: number; happy: number }
 
 export type ZooEvent =
   | { type: 'eat'; animal: Animal; food: FoodKind }
-  | { type: 'ate'; animal: Animal }
+  | { type: 'ate'; animal: Animal; offeredFood?: FoodKind }
   | { type: 'act'; animal: Animal }
   | { type: 'react'; animal: Animal }
+  | { type: 'woke' | 'fellAsleep'; animal: Animal }
   | { type: 'poop'; x: number; z: number }
+  | { type: 'splash'; x: number; z: number }
   | { type: 'friends'; x: number; z: number }
+  | { type: 'arrivedAtPerch'; animal: Animal }
   | { type: 'takeoff'; animal: Animal; from: ObjectKind | null }
   | { type: 'morning' }
   | { type: 'night' }
@@ -85,7 +98,7 @@ const MAX_POOPS = 8
 const CRUISE = 2.4
 
 /** とまれる もの と、とまった ときの たかさ。 */
-export const PERCH_ALT: Partial<Record<ObjectKind, number>> = { tree: 1.7, palm: 1.66, rock: .5 }
+export const PERCH_ALT: Partial<Record<ObjectKind, number>> = { tree: 1.7, palm: 1.66, rock: .5, perch: .975 }
 
 export type Check = { ok: true } | { ok: false; reason: string }
 
@@ -118,6 +131,13 @@ export function objectAt(world: World, tx: number, tz: number): Placed | undefin
   })
 }
 
+export function nearHabitat(animal: Animal, object: Placed) {
+  const size = objectDef(object.kind).size
+  const dx = Math.max(object.x - animal.x, 0, animal.x - object.x - size)
+  const dz = Math.max(object.z - animal.z, 0, animal.z - object.z - size)
+  return Math.hypot(dx, dz) <= 2
+}
+
 export function isWater(world: World, tx: number, tz: number) {
   return objectAt(world, tx, tz)?.kind === 'pond'
 }
@@ -139,19 +159,20 @@ export function countKind(world: World, kind: ObjectKind) {
 }
 
 export function counter(id: SpeciesId) {
-  if (id === 'eagle') return 'わ'
-  return id === 'fox' || id === 'tortoise' || id === 'monkey' || id === 'rabbit' || id === 'penguin' || id === 'crocodile' || id === 'flamingo' || id === 'koala' || id === 'capybara' ? 'ひき' : 'とう'
+  if (speciesDef(id).flies || id === 'ostrich' || id === 'duck' || id === 'swan') return 'わ'
+  return id === 'hamster' || id === 'chipmunk' || id === 'squirrel' || id === 'seaTurtle' || id === 'beaver' || id === 'chameleon' || id === 'raccoon' || id === 'meerkat' || id === 'frog' || id === 'hedgehog' || id === 'redPanda' || id === 'otter' || id === 'fennec' || id === 'fox' || id === 'tortoise' || id === 'monkey' || id === 'rabbit' || id === 'penguin' || id === 'crocodile' || id === 'flamingo' || id === 'koala' || id === 'capybara' ? 'ひき' : 'とう'
 }
 
 // ---------------- おく・けす ----------------
 
-export function checkAnimal(world: World, id: SpeciesId, tx: number, tz: number, mode: 'place' | 'restore' = 'place'): Check {
+export function checkAnimal(world: World, id: SpeciesId, tx: number, tz: number, mode: 'place' | 'restore' | 'restoreFlying' = 'place'): Check {
   const def = speciesDef(id)
   if (countSpecies(world, id) >= def.limit) return { ok: false, reason: `${def.name}は ${def.limit}${counter(id)} までだよ` }
   if (world.animals.length >= MAX_ANIMALS) return { ok: false, reason: `どうぶつは ぜんぶで ${MAX_ANIMALS}とう までだよ` }
   // 池は新しく迎えるときに必要。最後の池を片付けた後も、すでにいる動物は園に残る。
   if (mode === 'place' && def.needsPond && countKind(world, 'pond') === 0) return { ok: false, reason: `${def.name}には いけが ひつようだよ。さきに いけを つくってね` }
   if (!inside(tx, tz)) return { ok: false, reason: 'かこいの なかに おいてね' }
+  if (mode === 'restoreFlying' && def.flies && isWater(world, tx, tz)) return { ok: true }
   if (def.flies && freePerch(world, tx, tz)) return { ok: true }
   if (!walkable(world, tx, tz, !!def.swims)) {
     return isWater(world, tx, tz) ? { ok: false, reason: `${def.name}は いけの なかに おけないよ` } : { ok: false, reason: 'そこは ものが あって おけないよ' }
@@ -227,14 +248,17 @@ export function removeObject(world: World, o: Placed) {
   }
 }
 
+export function removeAnimal(world: World, animal: Animal) {
+  world.animals = world.animals.filter(a => a !== animal)
+  releaseFood(world, animal)
+  for (const food of world.foods) if (food.recipient === animal.id) delete food.recipient
+  return { kind: 'animal' as const, species: animal.species }
+}
+
 /** tx,tz の ものか どうぶつを かたづける。 */
 export function removeAt(world: World, x: number, z: number): { kind: 'animal'; species: SpeciesId } | { kind: 'object'; object: ObjectKind } | null {
   const animal = animalAt(world, x, z)
-  if (animal) {
-    world.animals = world.animals.filter(a => a !== animal)
-    releaseFood(world, animal)
-    return { kind: 'animal', species: animal.species }
-  }
+  if (animal) return removeAnimal(world, animal)
   const o = objectAt(world, Math.floor(x), Math.floor(z))
   if (!o) return null
   removeObject(world, o)
@@ -278,13 +302,13 @@ export function checkFood(world: World, kind: FoodKind, x: number, z: number): C
   if (!inside(tx, tz)) return { ok: false, reason: 'かこいの なかに なげてね' }
   const o = objectAt(world, tx, tz)
   if (o && objectDef(o.kind).blocks) return { ok: false, reason: 'そこには おけないよ' }
-  if (o?.kind === 'pond' && kind !== 'fish') return { ok: false, reason: 'いけに なげられるのは さかなだけだよ' }
+  if (o?.kind === 'pond' && kind !== 'fish' && kind !== 'twig' && kind !== 'seaweed') return { ok: false, reason: 'いけには さかな・きのえだ・かいそうを なげてね' }
   const eaters = world.animals.filter(a => speciesDef(a.species).eats.includes(kind))
   if (!eaters.length) {
     const who = SPECIES.filter(s => s.eats.includes(kind)).map(s => s.name).slice(0, 3).join('・')
     return { ok: false, reason: `${foodName(kind)}を たべる どうぶつが いないよ（${who} など）` }
   }
-  if (eaters.every(a => a.state === 'sleep')) return { ok: false, reason: 'よるは みんな ねているよ。あさまで まってね' }
+  if (eaters.every(a => a.state === 'sleep')) return { ok: false, reason: eaters.every(a => speciesDef(a.species).nocturnal) ? 'ねているよ。よるまで まってね' : 'いまは ねているよ。おきたら あげてね' }
   if (world.foods.length >= MAX_FOODS) return { ok: false, reason: 'えさが いっぱいだよ。たべおわるまで まってね' }
   return { ok: true }
 }
@@ -302,11 +326,13 @@ export function dropFood(world: World, kind: FoodKind, x: number, z: number): Fo
 }
 
 /** えらんだ どうぶつの そばの、おける 場所に すきな えさを おく。 */
-export function offerFood(world: World, id: number): Check {
+export function offerFood(world: World, id: number, choice?: FoodKind): Check {
   const animal = world.animals.find(a => a.id === id)
   if (!animal) return { ok: false, reason: 'どうぶつを えらんでね' }
-  if (animal.state === 'sleep') return { ok: false, reason: 'ねているよ。あさまで まってね' }
-  const kind = speciesDef(animal.species).eats[0]
+  if (animal.state === 'sleep') return { ok: false, reason: speciesDef(animal.species).nocturnal ? 'ねているよ。よるまで まってね' : 'ねているよ。あさまで まってね' }
+  const eats = speciesDef(animal.species).eats
+  const kind = choice ?? eats[0]
+  if (!eats.includes(kind)) return { ok: false, reason: 'すきな えさを えらんでね' }
   const spots = []
   for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
     const x = Math.floor(animal.x) + dx + .5, z = Math.floor(animal.z) + dz + .5
@@ -315,7 +341,9 @@ export function offerFood(world: World, id: number): Check {
   spots.sort((a, b) => a.distance - b.distance)
   for (const spot of spots) {
     if (!checkFood(world, kind, spot.x, spot.z).ok) continue
-    dropFood(world, kind, spot.x, spot.z)
+    if (!speciesDef(animal.species).flies && !findPath(world, animal, Math.floor(spot.x), Math.floor(spot.z))) continue
+    const food = dropFood(world, kind, spot.x, spot.z)
+    food.recipient = animal.id
     return { ok: true }
   }
   return { ok: false, reason: world.foods.length >= MAX_FOODS ? 'えさが いっぱいだよ。たべおわるまで まってね' : 'そばに えさを おけないよ。ひろい ところで あげてね' }
@@ -351,6 +379,84 @@ export function pokeAnimal(world: World, a: Animal) {
   a.mood = Math.min(1, a.mood + .04)
   setBubble(a, 'note', 1.4)
   world.events.push({ type: 'react', animal: a })
+  if (a.species === 'swan') {
+    const pond = objectAt(world, Math.floor(a.x), Math.floor(a.z))
+    if (pond?.kind === 'pond') {
+      const partner = world.animals.find(other => other.species === 'swan'
+        && (other.state === 'idle' || other.state === 'walk')
+        && objectAt(world, Math.floor(other.x), Math.floor(other.z)) === pond)
+      if (partner) {
+        a.facing = Math.atan2(a.z - partner.z, partner.x - a.x)
+        partner.facing = a.facing + Math.PI
+        partner.state = 'act'
+        partner.path = []
+        partner.pose = 'act'
+        partner.anim = 0
+        partner.timer = a.timer
+        a.hop = partner.hop = 0
+        setBubble(a, 'heart', 1.4)
+        setBubble(partner, 'heart', 1.4)
+      }
+    }
+  }
+  if (a.species === 'seaTurtle' && isWater(world, Math.floor(a.x), Math.floor(a.z))) {
+    a.hop = 0
+    for (const side of [-1, 1]) {
+      const x = a.x + side * .32 * Math.sin(a.facing)
+      const z = a.z + side * .32 * Math.cos(a.facing)
+      if (isWater(world, Math.floor(x), Math.floor(z))) world.events.push({ type: 'splash', x, z })
+    }
+  }
+  if (a.species === 'beaver' && isWater(world, Math.floor(a.x), Math.floor(a.z))) {
+    const x = a.x - .43 * Math.cos(a.facing), z = a.z + .43 * Math.sin(a.facing)
+    const tailInWater = isWater(world, Math.floor(x), Math.floor(z))
+    world.events.push({ type: 'splash', x: tailInWater ? x : a.x, z: tailInWater ? z : a.z })
+    a.hop = 0
+  }
+  if (a.species === 'raccoon') {
+    const size = objectDef('pond').size
+    let reach = .65
+    let shore: { x: number; z: number } | undefined
+    for (const pond of world.objects) {
+      if (pond.kind !== 'pond') continue
+      const x = Math.max(pond.x, Math.min(a.x, pond.x + size))
+      const z = Math.max(pond.z, Math.min(a.z, pond.z + size))
+      const distance = Math.hypot(x - a.x, z - a.z)
+      if (distance <= reach) { shore = { x, z }; reach = distance }
+    }
+    if (shore) {
+      a.facing = Math.atan2(a.z - shore.z, shore.x - a.x)
+      a.hop = 0
+      world.events.push({ type: 'splash', ...shore })
+    }
+  }
+  if ((a.species === 'frog' || a.species === 'fennec') && isNightClock(world.clock)) {
+    let delay = .4
+    for (const friend of world.animals) {
+      if (friend.species !== a.species || (friend.state !== 'idle' && friend.state !== 'walk')) continue
+      if (Math.hypot(friend.x - a.x, friend.z - a.z) > 3) continue
+      friend.path = []
+      friend.state = 'listen'
+      friend.facing = Math.atan2(friend.z - a.z, a.x - friend.x)
+      if (friend.species === 'fennec') {
+        friend.pose = 'act'
+        friend.anim = 0
+      }
+      friend.timer = delay
+      delay += .45
+    }
+  }
+  if (a.species === 'meerkat') {
+    for (const friend of world.animals) {
+      if (friend.species !== 'meerkat' || (friend.state !== 'idle' && friend.state !== 'walk')) continue
+      if (Math.hypot(friend.x - a.x, friend.z - a.z) > 2.5) continue
+      friend.state = 'act'
+      friend.pose = 'act'
+      friend.timer = 1.4
+      friend.path = []
+      setBubble(friend, 'note', 1.4)
+    }
+  }
 }
 
 function setBubble(a: Animal, b: Bubble, time: number) {
@@ -446,13 +552,17 @@ function turnTo(a: Animal, target: number, dt: number) {
 
 // ---------------- 1コマ すすめる ----------------
 
-export function stepWorld(world: World, dt: number) {
-  world.time += dt
+export function setWorldClock(world: World, clock: number) {
   const wasNight = world.night
-  world.clock = (world.clock + dt / DAY_SECONDS) % 1
-  world.night = isNightClock(world.clock)
+  world.clock = clock
+  world.night = isNightClock(clock)
   if (world.night && !wasNight) world.events.push({ type: 'night' })
   if (!world.night && wasNight) world.events.push({ type: 'morning' })
+}
+
+export function stepWorld(world: World, dt: number) {
+  world.time += dt
+  setWorldClock(world, (world.clock + dt / DAY_SECONDS) % 1)
 
   for (const f of world.foods) {
     f.age += dt
@@ -473,6 +583,7 @@ function claimFoods(world: World) {
     if (f.eater !== null || f.drop > .2) continue
     let best: Animal | null = null, bd = Infinity
     for (const a of world.animals) {
+      if (f.recipient !== undefined && f.recipient !== a.id) continue
       if (a.food !== null || a.state === 'sleep' || a.state === 'eat' || a.state === 'react') continue
       if (!speciesDef(a.species).eats.includes(f.kind)) continue
       // おなかが すいている どうぶつほど さきに くる。
@@ -513,6 +624,21 @@ function takeOff(world: World, a: Animal, goal: FlyGoal) {
   a.perch = null
   a.path = []
   a.anim = 0
+}
+
+export function inviteToPerch(world: World, bird: Animal): Check {
+  if (!speciesDef(bird.species).flies) return { ok: false, reason: 'とべる とりを えらんでね' }
+  if (bird.state === 'sleep') return { ok: false, reason: speciesDef(bird.species).nocturnal ? 'ねているよ。よるまで まってね' : 'ねているよ。あさまで まってね' }
+  if (bird.food !== null || bird.state === 'eat') return { ok: false, reason: 'たべおわるまで まってね' }
+  if (bird.fly?.perch != null) return { ok: false, reason: 'いま むかっているよ' }
+  const perches = world.objects.filter(o => o.kind === 'perch')
+  if (!perches.length) return { ok: false, reason: 'さきに とまりぎを おいてね' }
+  const free = perches.filter(o => freePerch(world, o.x, o.z) === o)
+  const distance = (o: Placed) => Math.hypot(o.x + .5 - bird.x, o.z + .5 - bird.z)
+  const target = free.sort((a, b) => distance(a) - distance(b))[0]
+  if (!target) return { ok: false, reason: perches.some(o => o.id === bird.perch) ? 'もう とまりぎに いるよ' : 'とまりぎが いっぱいだよ' }
+  takeOff(world, bird, { x: target.x + .5, z: target.z + .5, alt: PERCH_ALT.perch!, perch: target.id, invited: true })
+  return { ok: true }
 }
 
 /** つぎに とんでいく ところを きめる（き・いわ か じめん）。 */
@@ -568,13 +694,14 @@ function stepFly(world: World, a: Animal, dt: number) {
   if (g.perch !== null) {
     const o = world.objects.find(p => p.id === g.perch)!
     sitOn(a, o)
+    if (g.invited) world.events.push({ type: 'arrivedAtPerch', animal: a })
     a.state = 'idle'
     a.timer = 3 + world.rand() * 5
     return
   }
   if (food) {
     a.state = 'eat'
-    a.timer = 2.6
+    a.timer = 2.6 * food.left
     a.anim = 0
     turnTo(a, Math.atan2(-(food.z - a.z), food.x - a.x), 1)
     world.events.push({ type: 'eat', animal: a, food: food.kind })
@@ -615,6 +742,7 @@ function stepAnimal(world: World, a: Animal, dt: number) {
   // きげん：すきな もの・なかま・おなかで きまる。
   let target = .5
   if (world.objects.some(o => def.likes.includes(o.kind))) target += .25
+  if (world.objects.some(o => def.likes.includes(o.kind) && nearHabitat(a, o))) target += .10
   if (world.animals.some(b => b !== a && b.species === a.species)) target += .1
   target -= Math.max(0, a.hunger - .55) * .9
   target -= Math.min(.2, world.poops.length * .025)
@@ -635,14 +763,16 @@ function stepAnimal(world: World, a: Animal, dt: number) {
   const swimming = def.swims && isWater(world, Math.floor(a.x), Math.floor(a.z))
   const moving = a.state === 'walk' || a.state === 'toFood'
   a.pose = a.state === 'fly' || (a.state === 'eat' && a.alt > 0 && a.perch === null) ? 'fly' : a.state === 'eat' ? 'eat' : a.state === 'sleep' ? 'sleep' : a.state === 'act' || a.state === 'react' ? 'act'
-    : swimming && a.species === 'penguin' ? 'swim' : moving ? 'walk' : 'idle'
+    : swimming && (a.species === 'penguin' || a.species === 'otter' || a.species === 'duck' || a.species === 'swan' || a.species === 'beaver' || a.species === 'seaTurtle' || a.species === 'frog') ? 'swim' : moving ? 'walk' : 'idle'
 
+  const sleepTime = def.nocturnal ? !world.night : world.night
   switch (a.state) {
     case 'idle': {
       a.timer -= dt
       if (a.timer > 0) break
-      if (world.night) {
+      if (sleepTime) {
         a.state = 'sleep'
+        world.events.push({ type: 'fellAsleep', animal: a })
         a.timer = 0
         setBubble(a, 'zzz', 2)
         break
@@ -680,7 +810,7 @@ function stepAnimal(world: World, a: Animal, dt: number) {
     }
     case 'walk':
       if (follow(a, dt, def.speed * (a.hunger > .8 ? .7 : 1))) { a.state = 'idle'; a.timer = 1 + world.rand() * 3 }
-      if (world.night && world.rand() < dt * .5) { a.path = []; a.state = 'idle'; a.timer = 0 }
+      if (sleepTime && world.rand() < dt * .5) { a.path = []; a.state = 'idle'; a.timer = 0 }
       break
     case 'toFood': {
       const food = world.foods.find(f => f.id === a.food)
@@ -689,7 +819,7 @@ function stepAnimal(world: World, a: Animal, dt: number) {
       if (near || follow(a, dt, def.speed * 1.5)) {
         a.path = []
         a.state = 'eat'
-        a.timer = 2.6
+        a.timer = 2.6 * food.left
         a.anim = 0
         turnTo(a, Math.atan2(-(food.z - a.z), food.x - a.x), 1)
         world.events.push({ type: 'eat', animal: a, food: food.kind })
@@ -701,6 +831,7 @@ function stepAnimal(world: World, a: Animal, dt: number) {
       a.timer -= dt
       if (food) food.left = Math.max(.01, a.timer / 2.6)
       if (a.timer <= 0) {
+        world.events.push({ type: 'ate', animal: a, offeredFood: food?.recipient === a.id ? food.kind : undefined })
         if (food) world.foods = world.foods.filter(f => f !== food)
         // いけの うえで たべたら そのまま とんでいく。
         if (a.alt > 0 && a.perch === null) {
@@ -708,7 +839,6 @@ function stepAnimal(world: World, a: Animal, dt: number) {
           a.hunger = Math.max(0, a.hunger - .6)
           a.mood = Math.min(1, a.mood + .3)
           setBubble(a, 'heart', 2)
-          world.events.push({ type: 'ate', animal: a })
           const ground = landingSpot(world, a.x, a.z, 6)
           a.state = 'idle'
           if (ground) { a.state = 'fly'; a.fly = { x: ground[0], z: ground[1], alt: 0, perch: null } }
@@ -721,19 +851,29 @@ function stepAnimal(world: World, a: Animal, dt: number) {
         a.timer = 1.2
         setBubble(a, 'heart', 2)
         if (world.rand() < .55) a.poopIn = 6 + world.rand() * 10
-        world.events.push({ type: 'ate', animal: a })
       }
       break
     }
     case 'sleep':
-      if (!world.night && world.rand() < dt * .6) {
+      if (!sleepTime && world.rand() < dt * .6) {
         a.state = 'idle'
         a.timer = .5 + world.rand()
+        world.events.push({ type: 'woke', animal: a })
         a.bubble = null
       }
       break
     case 'fly':
       stepFly(world, a, dt)
+      break
+    case 'listen':
+      a.timer -= dt
+      if (a.timer <= 0) {
+        a.state = 'react'
+        a.timer = 1
+        a.anim = 0
+        setBubble(a, 'note', 1)
+        world.events.push({ type: 'react', animal: a })
+      }
       break
     case 'act':
     case 'react':

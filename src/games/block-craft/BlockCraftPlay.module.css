@@ -22,7 +22,7 @@
 /* キャンバスの おおきさは 1px たんいに まるまるので、はみださないよう わくに あわせる */
 .scene canvas { display: block; width: 100% !important; height: 100% !important; }
 .crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 30px; font-weight: 900; text-shadow: 0 0 3px #000a; pointer-events: none; }
-.toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; padding: 8px 16px; border: 3px solid #e2b43c; border-radius: 16px; background: #fff9df; font-weight: 800; white-space: nowrap; pointer-events: none; animation: pop .35s ease-out; }
+.toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; padding: 8px 16px; border: 3px solid #e2b43c; border-radius: 16px; background: #fff9df; font-weight: 800; box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); text-align: center; overflow-wrap: anywhere; pointer-events: none; animation: pop .35s ease-out; }
 @keyframes pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 .notice { position: absolute; left: 8px; right: 8px; top: 50%; transform: translateY(-50%); z-index: 2; margin: 0; padding: 10px 12px; border: 3px solid #d98a6a; border-radius: 14px; background: #fff3ec; font-weight: 700; text-align: center; }
@@ -35,9 +35,23 @@
 .mapHere { width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: #ff3d8b; box-shadow: 0 0 0 1px #0006; }
 .game .mapButton { position: absolute; left: 8px; top: 8px; width: 84px; min-height: 0; padding: 3px; border-color: #fff; border-radius: 10px; background: #fffef7e6; box-shadow: 0 2px 6px #0004; }
 .mapPanel { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; background: #17352ccc; }
+.mapActions { display: flex; gap: 8px; }
+.game .mapActions button { font-size: 16px; padding-inline: 8px; white-space: nowrap; }
+@media (max-width: 380px) and (orientation: portrait) {
+  .game:has(.mapPanel) .tools { display: none; }
+}
+@media (max-width: 380px) {
+  .mapActions { gap: 4px; }
+  .game .mapActions button { font-size: 14px; padding-inline: 5px; }
+}
 .mapPanel p { margin: 0; padding: 4px 12px; border-radius: 12px; background: #fff9df; font-weight: 800; font-size: 13px; line-height: 1.4; white-space: nowrap; }
-/* せかいの がめんに おさまる いちばん おおきな ましかく */
-.game .mapBig { flex: none; box-sizing: border-box; width: min(80vw, 45vh, 520px); width: min(100cqw - 16px, 100cqh - 112px, 520px); min-height: 0; padding: 4px; border-color: #fff; touch-action: none; }
+/* 行き先と操作ボタンの実際の高さを先に取り、残りに正方形の地図を収める。 */
+.mapPanel:has(.mapBig) { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); justify-items: center; }
+.game .mapBig { box-sizing: border-box; height: 100%; width: auto; aspect-ratio: 1; max-height: min(100cqw - 16px, 520px); min-height: 0; padding: 4px; border-color: #fff; touch-action: none; }
+@container (max-height: 300px) {
+  .mapPanel { gap: 4px; padding: 6px; }
+}
+.mapBed { position: absolute; transform: translate(-50%, -50%); font-style: normal; line-height: 1; background: #fff9df; border-radius: 5px; padding: 2px; }
 .mapBig .mapTreasure { font-size: 15px; }
 .mapBig .mapHere { width: 14px; height: 14px; }
 
@@ -47,8 +61,14 @@
 
 /* あるく */
 .game .walkToggle { position: absolute; right: 8px; bottom: 8px; background: #fffef7e6; box-shadow: 0 2px 6px #0003; }
+.cartPad { position: absolute; inset: auto 8px 8px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+.game .cartPad button { pointer-events: auto; padding-inline: 4px; font-size: clamp(12px, 4cqw, 14px); white-space: nowrap; }
+.cartPad button:last-child { margin-left: auto; }
 .walkPad { position: absolute; left: 8px; bottom: 8px; display: grid; grid-template: "left forward right" 54px "ascend backward descend" 54px / 54px 54px 54px; gap: 5px; }
 .game .walkPad button { min-height: 0; padding: 0; font-size: 26px; background: #fffef7d9; box-shadow: 0 2px 6px #0003; touch-action: none; -webkit-user-select: none; user-select: none; }
+.game .walkPad .ascend, .game .walkPad .descend { font-size: 13px; }
+.ascend { grid-area: ascend; }
+.descend { grid-area: descend; }
 .turnLeft { grid-area: left; }
 .forward { grid-area: forward; }
 .turnRight { grid-area: right; }
@@ -58,14 +78,38 @@
 .tools { grid-area: tools; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
 .modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .game .modes button { white-space: nowrap; padding-inline: 1px; font-size: clamp(11px, 3.3vw, 16px); letter-spacing: -.03em; }
-.palette { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: 60px; gap: 5px; overflow-x: auto; overscroll-behavior: contain; padding: 3px 3px 6px; scrollbar-width: thin; }
-.palette .ladder { grid-row: 1 / -1; }
+.paletteRow { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 5px; align-items: stretch; min-width: 0; }
+.game .pickerButton { min-height: 0; padding: 4px 0; font-size: 11px; letter-spacing: -.04em; white-space: nowrap; border-radius: 10px; border-color: #d6a438; background: #fff6d1; box-shadow: inset 0 -3px #ebd082; }
+.palette { display: grid; grid-auto-flow: column; grid-template-rows: auto; grid-auto-columns: 60px; gap: 5px; overflow-x: auto; overscroll-behavior: contain; padding: 2px 2px 4px; scrollbar-width: thin; }
 .game .palette button { min-height: 0; padding: 4px 0; font-size: 11px; letter-spacing: -.04em; white-space: nowrap; overflow: hidden; border-radius: 10px; }
 .swatch { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; margin: 0 auto 2px; box-shadow: inset -5px -5px #0002; font-size: 17px; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .game .actions button { white-space: nowrap; padding-inline: 2px; font-size: clamp(12px, 3.8vw, 16px); }
+/* あるく モードちゅうは どうぐを すこし つめて 3Dがめんを ひろく とる */
+.walking .tools { gap: 4px; }
+.walking .modes button, .walking .actions button { min-height: 40px; padding-block: 4px; }
 .confirm { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: min(92%, 420px); box-sizing: border-box; padding: 16px; border: 3px solid #86ab63; background: #fff9df; border-radius: 16px; text-align: center; box-shadow: 0 0 0 100vmax #17352c99; }
 .confirm button { margin: 5px; }
+
+/* ブロックいちらん パネル */
+.pickerPanel {
+  position: absolute; inset: 0; z-index: 1100; box-sizing: border-box; overflow: hidden; overscroll-behavior: contain;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  background: #fff9dff5; text-align: center;
+}
+.pickerPanel:focus { outline: none; }
+.pickerPanel p { margin: 0; font-weight: 800; }
+.pickerTabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: min(100%, 560px); flex: none; }
+.game .pickerTabs button { min-height: 38px; padding: 4px 10px; font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; }
+.game .pickerTabs button[aria-selected=true] { border-color: #267652; background: #def4d3; box-shadow: inset 0 -3px #9dce91; }
+.pickerGrid {
+  flex: 1 1 0; min-height: 0; width: min(100%, 560px); overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); grid-auto-rows: max-content; gap: 6px; align-content: start; padding: 2px;
+}
+.game .pickerGrid button { min-height: 0; padding: 6px 2px; font-size: 12px; letter-spacing: -.04em; white-space: nowrap; overflow: hidden; border-radius: 12px; }
+.pickerActions { display: flex; justify-content: center; width: min(100%, 560px); flex: none; }
+.game .pickerActions button { min-width: 140px; }
 
 /* クラフトだい（ほかの ゲームの まどと おなじく「もどる」より てまえ。「とじる」で もどる） */
 .craftPanel {
@@ -77,11 +121,16 @@
 .craftPanel:focus { outline: none; }
 /* 「けす」「とじる」はスクロールさせない。さらに低い画面では道具側もスクロールできる。 */
 .craftBody {
+  --recipe-height: min(160px, 35dvh);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   width: 100%; flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
 }
 .craftColumn { display: flex; flex-direction: column; gap: 6px; width: min(100%, 520px); flex: none; }
-.craftRecipeColumn { flex: 1 0 min(116px, 35dvh); min-height: 0; }
+.craftRecipeColumn { flex: 1 0 var(--recipe-height); min-height: 0; }
+@media (orientation: portrait) {
+  .craftColumn:first-child { max-height: calc(100% - var(--recipe-height) - 6px); }
+  .craftColumn:first-child > :not(.ingredients) { flex: none; }
+}
 .craftPanel p { margin: 0; font-weight: 800; }
 .craftTitle { font-size: clamp(15px, 4.4vw, 19px); }
 .craftHint { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
@@ -94,7 +143,12 @@
 .game .craftResult { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 80px; min-height: 60px; padding: 4px; border-color: #e2b43c; background: #fffef7; font-size: 13px; }
 .game .craftResult:not(:disabled) { border-color: #267652; background: #def4d3; animation: pop .35s ease-out; }
 .slotEmpty { font-size: 26px; color: #8a5a2b; }
-.ingredients { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 5px; }
+.ingredients {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
+  grid-auto-rows: max-content; align-content: start; gap: 5px;
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.game .ingredients button:focus-visible { outline-offset: -3px; }
 .game .ingredients button { min-height: 0; padding: 3px 0; font-size: 11px; letter-spacing: -.07em; white-space: nowrap; overflow: hidden; border-radius: 10px; }
 .recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; align-content: start; min-height: 0; overflow-y: auto; }
 .game .recipes button:focus-visible { outline-offset: -3px; }
@@ -107,6 +161,11 @@
 }
 .done { position: absolute; right: 2px; top: 0; color: #267652; font-size: 11px; font-weight: 900; }
 .craftActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(100%, 520px); flex: none; }
+
+.furnacePanel { box-sizing: border-box; width: min(92vw, 360px); max-height: 92dvh; overflow-y: auto; padding: 12px; color: #25463c; background: #fff9df; border: 3px solid #b07a43; border-radius: 16px; }
+.furnacePanel::backdrop { background: #17352caa; }
+.furnacePanel h2 { margin: 0 0 8px; text-align: center; font-size: 17px; }
+.game .furnacePanel button { display: flex; justify-content: space-evenly; align-items: center; width: 100%; margin-top: 4px; padding: 4px; font-size: 14px; }
 
 /* ベッドで ねている */
 .sleep {
@@ -132,9 +191,6 @@
   .game .recipes button { min-height: 36px; font-size: 15px; padding-inline: 2px; }
 }
 
-/* たかさに よゆうが あれば ざいりょうを 3だん ならべる */
-@media (min-height: 760px) and (orientation: portrait) { .palette { grid-template-rows: repeat(3, auto); } }
-
 /* よこむきの スマホ：ひだりに どうぐ、みぎ いっぱいに せかい */
 @media (orientation: landscape) and (max-height: 560px) {
   .game { grid-template: "header stage" auto "tools stage" minmax(0, 1fr) / clamp(230px, 36vw, 310px) minmax(0, 1fr); column-gap: 8px; }
@@ -144,9 +200,14 @@
   .game .tools button { min-height: 40px; padding-block: 4px; }
   .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .game .modes button, .game .actions button { font-size: 14px; }
+  .paletteRow { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  .game .pickerButton { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 3px 8px; font-size: 13px; }
+  .pickerButton .swatch { width: 22px; height: 22px; margin: 0; font-size: 14px; }
   .palette { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); grid-auto-columns: auto; grid-auto-rows: max-content; overflow: hidden auto; align-content: start; }
-  .palette .ladder { grid-row: auto; }
   .game .mapButton { width: 72px; }
+  .pickerPanel { gap: 5px; }
+  .pickerTabs { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overscroll-behavior: contain; padding-bottom: 2px; }
+  .game .pickerTabs button { min-height: 34px; padding: 3px 9px; font-size: 12px; }
 }
 
 /* タイトル */
@@ -165,3 +226,116 @@
 .game .walkPad .ascend, .game .walkPad .descend { font-size: 14px; }
 .ascend { grid-area: ascend; }
 .descend { grid-area: descend; }
+.bookPanel { box-sizing: border-box; width: min(92vw, 390px); max-height: 90dvh; overflow: auto; padding: 16px; color: #473829; background: #fff9e8; border: 3px solid #95673d; border-radius: 14px; }
+.bookPanel::backdrop { background: #17352caa; }
+.bookPanel h2 { margin: 0 0 12px; font-size: 18px; }
+.bookPanel p, .bookPanel textarea { box-sizing: border-box; width: 100%; min-height: 6em; max-height: 38dvh; overflow: auto; margin: 0; padding: 8px; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bookPanel textarea { resize: vertical; color: inherit; border: 1px solid #a88763; border-radius: 5px; }
+.bookPanel small { display: block; text-align: right; }
+.bookPanel div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+
+.bookPanel .bookTools { align-items: center; justify-content: space-between; }
+.game .bookTools button { font-size: 14px; }
+
+.mapHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 100%; }
+.mapHeader p { min-width: 0; padding-inline: 6px; text-align: center; white-space: normal; }
+.mapHeader button { flex: none; }
+@container (max-width: 360px) {
+  .mapHeader:has(button:nth-of-type(3)) { flex-wrap: wrap; gap: 3px 6px; }
+  .mapHeader:has(button:nth-of-type(3)) p { flex-basis: 100%; order: -1; }
+}
+.game .coordinateButton { min-height: 36px; padding: 3px 7px; font-size: 14px; white-space: nowrap; }
+.coordinates { box-sizing: border-box; max-width: 100%; max-height: 100%; overflow: auto; padding: 10px 14px; border-radius: 12px; background: #fff9df; }
+.coordinates fieldset { border: 0; margin: 0; padding: 0; }
+.coordinates legend { font-weight: 800; margin-bottom: 6px; }
+.coordinates label { display: inline-flex; gap: 4px; align-items: center; margin: 0 6px; font-weight: 800; }
+.coordinates input { box-sizing: border-box; width: 4.2em; padding: 6px; font: inherit; }
+.coordinates small { display: block; margin-block: 4px 8px; }
+.coordinates div { display: flex; justify-content: center; gap: 6px; }
+
+.fishingPanel { box-sizing: border-box; width: min(92vw, 350px); max-height: 94dvh; overflow: auto; margin: auto; padding: 14px; border: 3px solid #326e70; border-radius: 15px; color: #214846; background: #fffbed; text-align: center; }
+.fishingPanel::backdrop { background: #143b44aa; }
+.fishingPanel h2 { margin: 0 0 8px; font-size: 20px; }
+.fishingPanel p { margin: 8px 0; font-weight: 800; }
+.fishingPanel ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin: 9px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.fishingActions { display: flex; justify-content: center; gap: 6px; }
+.game .fishingActions button:first-child { background: #d6f4e9; border-color: #559c89; }
+.fishingWater { position: relative; overflow: hidden; height: clamp(44px, 17dvh, 100px); border-radius: 7px; background: linear-gradient(#bfe9f2 0 41%, #7fd1da 41% 46%, #429fb7 46% 71%, #287690 71%); }
+.fishingWater i { position: absolute; left: 52%; top: 31%; width: 10px; height: 21px; border: 2px solid #53483e; border-radius: 45%; background: linear-gradient(#eb694c 52%, #fff2ce 52%); animation: bob 1.4s ease-in-out infinite alternate; }
+.fishingWater i::before { position: absolute; content: ''; bottom: 100%; right: 50%; width: 64px; height: 36px; border-bottom: 2px solid #51685e; border-radius: 0 0 65%; transform: rotate(32deg); transform-origin: bottom right; }
+.fishingWater[data-stage="bite"] i { top: 65%; animation-duration: .18s; }
+.fishingWater[data-stage="early"] i, .fishingWater[data-stage="escaped"] i { display: none; }
+@keyframes bob { to { transform: translateY(4px) rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .fishingWater i { animation: none; } }
+
+.dyePanel { box-sizing: border-box; margin: auto; width: min(440px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); overflow: auto; color: #25463c; border: 2px solid #93b296; border-radius: 14px; background: #fff9eb; padding: 12px; }
+.dyePanel::backdrop { background: #17352caa; }
+.dyePanel h2 { margin: 0 0 10px; font-size: 18px; }
+.dyePanel > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); gap: 4px; margin-bottom: 10px; }
+.game .dyePanel div button { display: flex; align-items: center; gap: 6px; text-align: left; padding: 3px 5px; font-size: 14px; }
+.dyePanel i { flex: none; width: 17px; height: 17px; border-radius: 3px; border: 1px solid #655b52; }
+.dyePanel small { display: block; font-size: 11px; }
+
+.loomPanel { box-sizing: border-box; width: min(510px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); margin: auto; padding: 12px; overflow: auto; border: 2px solid #a78760; border-radius: 14px; background: #fff9ea; color: #34473d; }
+.loomPanel::backdrop { background: #17352ca8; }
+.loomPanel h2 { margin: 0 0 8px; font-size: 19px; }
+.loomBody { display: grid; grid-template-columns: minmax(48px, 25%) 1fr; gap: 8px; align-items: start; }
+.loomBody canvas { box-sizing: border-box; height: auto; width: 100%; aspect-ratio: 3 / 4; padding: 4px; border-radius: 6px; background: #e0ddc9; image-rendering: pixelated; }
+.loomBody fieldset { min-width: 0; margin: 0 0 8px; padding: 4px; border: 1px solid #c8c8b6; border-radius: 6px; }
+.loomBody legend { font-weight: 700; }
+.loomBody p { margin: 2px; font-size: 14px; }
+.game .loomBody button { margin: 2px; min-height: 38px; padding: 2px 5px; font-size: 13px; }
+.loomColors div { display: grid; grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)); gap: 2px; }
+.game .loomColors button { display: grid; place-items: center; margin: 0; padding: 2px; }
+.loomColors i { width: 22px; height: 22px; border: 1px solid #6c675b; border-radius: 3px; }
+.loomMotifs { grid-column: 1 / -1; }
+.game .loomPanel footer button { padding: 5px 10px; font-size: 16px; white-space: nowrap; }
+.loomPanel footer { display: flex; justify-content: flex-end; gap: 6px; }
+.mapFlag { position: absolute; transform: translate(-25%, -85%); font: bold 17px/1 sans-serif; -webkit-text-stroke: 0.7px #302a20; paint-order: stroke fill; filter: drop-shadow(0 0 1px white); }
+.flagList { display: grid; gap: 4px; max-height: 100%; max-width: 100%; overflow: auto; padding: 8px; border-radius: 12px; background: #fff9df; }
+.flagList h3 { margin: 0; }
+.flagList > button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.flagList small { font-weight: 500; }
+.flagList span { -webkit-text-stroke: 0.7px #302a20; paint-order: stroke fill; }
+.freightPanel { box-sizing: border-box; margin: auto; width: min(375px, calc(100vw - 18px)); max-height: 94dvh; overflow-y: auto; padding: 12px; border: 3px solid #a78352; border-radius: 14px; background: #fff9e9; color: #33473c; }
+.freightPanel h2 { margin: 0; font-size: 19px; }
+.freightPanel p { margin: 5px 0; font-weight: 700; }
+.freightPanel fieldset { padding: 2px 5px 6px; margin: 5px 0; border: 1px solid #c4b79c; border-radius: 8px; }
+.freightPanel button { margin-right: 4px; }
+.game .freightPanel button { font-size: 14px; min-height: 40px; padding: 4px 8px; }
+.freightPanel::backdrop { background: #213827aa; }
+.flagRow { display: flex; gap: 3px; }
+.flagRow button:first-child { flex: 1; overflow-wrap: anywhere; }
+.mapNamePanel { box-sizing: border-box; margin: auto; width: min(355px, calc(100vw - 18px)); max-height: 94dvh; overflow: auto; border: 3px solid #9a835a; border-radius: 13px; background: #fff9e7; color: #304b3c; padding: 12px; }
+.mapNamePanel::backdrop { background: #203827aa; }
+.mapNamePanel h2 { margin: 0; font-size: 19px; }
+.mapNamePanel p { margin: 3px 0 10px; }
+.mapNamePanel label { display: grid; gap: 3px; font-weight: 700; }
+.mapNamePanel input { min-width: 0; padding: 6px; font: inherit; }
+.mapNamePanel form > div { display: flex; justify-content: flex-end; gap: 4px; margin-top: 9px; }
+
+.compass { display: grid; max-width: min(46cqw, 210px); padding: 4px 9px; border: 2px solid #94744f; border-radius: 10px; background: #fff6dcf5; font-size: 13px; line-height: 1.3; text-align: right; }
+.compass strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.scopeMask { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle closest-side at center, transparent 82%, #bd8e54 83%, #67432b 88%, #25222aeb 90%); }
+.game .scopeToggle { position: absolute; bottom: 57px; right: 8px; background: #fff5dd; padding-inline: 8px; font-size: 13px; }
+.scopeMask::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%, -50%); border: 1px solid #fff; border-radius: 50%; box-shadow: 0 0 2px #302234; }
+
+.notePanel { box-sizing: border-box; margin: auto; width: min(405px, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: 94dvh; font-size: 16px; line-height: 1.35; overflow: auto; padding: 12px; color: #403626; background: #fff8e7; border: 3px solid #9b7959; border-radius: 14px; }
+.notePanel::backdrop { background: #203827aa; }
+.notePanel h2 { margin: 0; font-size: 20px; }
+.notePanel p { margin: 3px 0 10px; }
+.notePanel fieldset { margin: 0 0 8px; min-width: 0; border: 0; padding: 0; }
+.notePanel legend { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+.noteKeys, .sharpKeys { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
+.game .notePanel button { font-size: 15px; line-height: 1.25; min-height: 42px; padding: 5px 8px; }
+.game .notePanel .noteKeys button, .game .notePanel .sharpKeys button { padding: 2px 0; min-height: 42px; font-size: clamp(11px, 3.4vw, 14px); white-space: nowrap; letter-spacing: 0; border: 1px solid #987d5b; border-radius: 4px; color: #3d3020; background: #fffefa; }
+.game .notePanel .sharpKeys button { color: white; background: #3a4242; border-color: #353b3b; }
+.sharpKeys { margin-bottom: 2px; }
+.sharpKeys button { transform: translateX(52%); }
+.sharpKeys button:nth-child(3) { grid-column: 4; }
+.game .notePanel fieldset button[aria-pressed="true"] { background: #ffe69b; color: #352915; box-shadow: inset 0 0 0 2px #976615; }
+.game .notePanel footer button:last-child { background: #dff1d7; border-color: #769c71; }
+.notePanel footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+.game .musicProgress { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); max-width: 48%; min-height: 36px; padding: 3px 8px; border-color: #9a8054; background: #fff6db; color: #47371e; font: 700 14px/1.3 sans-serif; font-variant-numeric: tabular-nums; }

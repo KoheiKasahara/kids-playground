@@ -93,6 +93,9 @@ export const routes: RouteObject[] = [
   // ステージ選択とプレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
   // MatoAtePlay内でプレイ側の描画だけを条件付きに包んでいる。
   { path: '/games/mato-ate', element: lazyRoute(() => import('../games/mato-ate/MatoAtePlay')) },
+  // ステージ選択とプレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
+  // BidamaShooterPlay内でプレイ側の描画だけを条件付きに包んでいる。
+  { path: '/games/bidama-shooter', element: lazyRoute(() => import('../games/bidama-shooter/BidamaShooterPlay')) },
   // タイトル・プレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
   // DotAdventurePlay内でプレイ側の描画だけを条件付きに包んでいる。
   { path: '/games/dot-adventure', element: lazyRoute(() => import('../games/dot-adventure/DotAdventurePlay')) },
@@ -120,6 +123,7 @@ export const routes: RouteObject[] = [
   // タイトル・よびだし・ぼくじょう・とっくん・たいかいが同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
   // DotMonsterFarmPlay内でプレイ側の描画だけを条件付きに包んでいる。
   { path: '/games/dot-monster-farm', element: lazyRoute(() => import('../games/dot-monster-farm/DotMonsterFarmPlay')) },
+  { path: '/games/batoen', element: lazyRoute(() => import('../games/batoen/BatoenPlay')) },
   // コース選択・レース・結果が同一route内で切り替わるため、プレイ面はゲーム内で包む。
   { path: '/games/pixel-kart', element: lazyRoute(() => import('../games/pixel-kart/PixelKartPlay')) },
   // タイトル・マップ・おはなし・プレイが同一route内で切り替わるため、プレイ面はゲーム内で包む。
@@ -302,5 +306,6 @@ export const routes: RouteObject[] = [
   { path: '/games/star-parade', element: lazyRoute(() => import('../games/star-parade/StarParadeGame')) },
   { path: '/games/stripe-rally', element: lazyRoute(() => import('../games/stripe-rally/StripeRally')) },
   { path: '/games/frog-chorus', element: playRoute(lazyRoute(() => import('../games/frog-chorus/FrogChorusGame'))) },
+  { path: '/games/fukuwarai', element: lazyRoute(() => import('../games/fukuwarai/FukuwaraiPlay')) },
   { path: '*', element: <Navigate to="/" replace /> },
 ]

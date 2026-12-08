@@ -17,6 +17,7 @@ export const SOUND_LOUDNESS_TOLERANCE_DB = 1.5
 
 export const GAME_SOUND_LEVEL_DB: Readonly<Record<string, number>> = {
   'bee-garden': 3,
+  'bidama-shooter': 6.5,
   'block-craft': 8.5,
   'town-builder': 1.5,
   'venom-lab': 9,

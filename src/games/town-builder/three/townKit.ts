@@ -11,11 +11,13 @@ export type V3 = readonly [number, number, number]
 export type Mat = string | THREE.Material
 
 /** よるに ひかる ざいりょう。 */
-export type GlowKind = 'window' | 'windowOff' | 'bulb' | 'red' | 'headlight' | 'tail' | 'fire'
+export type GlowKind = 'window' | 'windowOff' | 'bulb' | 'red' | 'headlight' | 'tail' | 'fire' | 'displayAmber' | 'displayGreen'
 
 type GlowSpec = { day: string; night: string; emissive: string; dayGlow: number; nightGlow: number }
 
 const GLOWS: Record<GlowKind, GlowSpec> = {
+  displayAmber: { day: '#ffbd61', night: '#ffbd61', emissive: '#ffab41', dayGlow: 0, nightGlow: 1.4 },
+  displayGreen: { day: '#99dbac', night: '#99dbac', emissive: '#89dc9e', dayGlow: 0, nightGlow: 1.4 },
   window: { day: '#cfeefe', night: '#3d4770', emissive: '#ffd76a', dayGlow: 0, nightGlow: 1.35 },
   windowOff: { day: '#cfeefe', night: '#262d48', emissive: '#000000', dayGlow: 0, nightGlow: 0 },
   bulb: { day: '#fff3b0', night: '#fff3b0', emissive: '#ffe680', dayGlow: 0.15, nightGlow: 2.2 },
@@ -27,11 +29,17 @@ const GLOWS: Record<GlowKind, GlowSpec> = {
 
 const ZERO: V3 = [0, 0, 0]
 const ONE: V3 = [1, 1, 1]
+/** せいてき メッシュを くぎり わける はば（16×16 マス = 48×48 を 3×3 に わける）。がめんの そとの くぎりを えがかずに すむ。 */
+const CHUNK_SIZE = 16
+const CHUNK_ORIGIN = -24
+const CHUNK_GRID = 3
 const scratch = {
   position: new THREE.Vector3(),
   quaternion: new THREE.Quaternion(),
   euler: new THREE.Euler(),
   scale: new THREE.Vector3(),
+  day: new THREE.Color(),
+  night: new THREE.Color(),
 }
 
 export function matrixOf(at: V3 = ZERO, rot: V3 = ZERO, scale: V3 = ONE): THREE.Matrix4 {
@@ -112,23 +120,61 @@ function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
   const normals = new Float32Array(vertexCount * 3)
   const colors = parts[0]?.color ? new Float32Array(vertexCount * 3) : null
   const indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount)
-  const vector = new THREE.Vector3()
   const normalMatrix = new THREE.Matrix3()
   let vertexOffset = 0
   let indexOffset = 0
   for (const { geometry, matrix, color } of parts) {
-    const { position, normal } = geometry.attributes
+    const posAttr = geometry.attributes.position
+    const normAttr = geometry.attributes.normal
+    const posArr = posAttr.array as Float32Array
+    const normArr = normAttr.array as Float32Array
+    const vCount = posAttr.count
+    const me = matrix.elements
+    const m0 = me[0], m1 = me[1], m2 = me[2]
+    const m4 = me[4], m5 = me[5], m6 = me[6]
+    const m8 = me[8], m9 = me[9], m10 = me[10]
+    const m12 = me[12], m13 = me[13], m14 = me[14]
     normalMatrix.getNormalMatrix(matrix)
-    for (let i = 0; i < position.count; i++) {
-      const offset = (vertexOffset + i) * 3
-      vector.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(positions, offset)
-      vector.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix).toArray(normals, offset)
-      if (colors && color) color.toArray(colors, offset)
+    const ne = normalMatrix.elements
+    const n0 = ne[0], n1 = ne[1], n2 = ne[2]
+    const n3 = ne[3], n4 = ne[4], n5 = ne[5]
+    const n6 = ne[6], n7 = ne[7], n8 = ne[8]
+    const cr = color ? color.r : 0
+    const cg = color ? color.g : 0
+    const cb = color ? color.b : 0
+    let dst = vertexOffset * 3
+    for (let i = 0, src = 0; i < vCount; i += 1, src += 3, dst += 3) {
+      const px = posArr[src]
+      const py = posArr[src + 1]
+      const pz = posArr[src + 2]
+      positions[dst] = m0 * px + m4 * py + m8 * pz + m12
+      positions[dst + 1] = m1 * px + m5 * py + m9 * pz + m13
+      positions[dst + 2] = m2 * px + m6 * py + m10 * pz + m14
+      const nx = normArr[src]
+      const ny = normArr[src + 1]
+      const nz = normArr[src + 2]
+      const rnx = n0 * nx + n3 * ny + n6 * nz
+      const rny = n1 * nx + n4 * ny + n7 * nz
+      const rnz = n2 * nx + n5 * ny + n8 * nz
+      const length = Math.hypot(rnx, rny, rnz) || 1
+      normals[dst] = rnx / length
+      normals[dst + 1] = rny / length
+      normals[dst + 2] = rnz / length
+      if (colors && color) {
+        colors[dst] = cr
+        colors[dst + 1] = cg
+        colors[dst + 2] = cb
+      }
     }
     const index = geometry.index
-    const count = index?.count ?? position.count
-    for (let i = 0; i < count; i++) indices[indexOffset++] = vertexOffset + (index?.getX(i) ?? i)
-    vertexOffset += position.count
+    if (index) {
+      const idxArr = index.array
+      const count = index.count
+      for (let i = 0; i < count; i += 1) indices[indexOffset++] = vertexOffset + idxArr[i]
+    } else {
+      for (let i = 0; i < vCount; i += 1) indices[indexOffset++] = vertexOffset + i
+    }
+    vertexOffset += vCount
   }
   const merged = new THREE.BufferGeometry()
   merged.setIndex(new THREE.BufferAttribute(indices, 1))
@@ -136,22 +182,33 @@ function mergeParts(parts: readonly Part[]): THREE.BufferGeometry {
   merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
   if (colors) merged.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   merged.computeBoundingSphere()
+  merged.computeBoundingBox()
   return merged
 }
 
 /** かたちを おく さき（まちの うごかない もの・いっしょに うごく もの）。 */
 export type Sink = { place(geometry: THREE.BufferGeometry, material: Mat, matrix: THREE.Matrix4, cast?: boolean): void }
 
+/** いちから 3×3 の くぎり ばんごうを きめる。ちず ぜんたいを おおう どだい などは べつあつかい（-1）。 */
+function chunkOf(matrix: THREE.Matrix4): number {
+  const me = matrix.elements
+  if (Math.hypot(me[0], me[1], me[2]) > CHUNK_SIZE || Math.hypot(me[8], me[9], me[10]) > CHUNK_SIZE) return -1
+  const cx = Math.max(0, Math.min(CHUNK_GRID - 1, Math.floor((me[12] - CHUNK_ORIGIN) / CHUNK_SIZE)))
+  const cz = Math.max(0, Math.min(CHUNK_GRID - 1, Math.floor((me[14] - CHUNK_ORIGIN) / CHUNK_SIZE)))
+  return cz * CHUNK_GRID + cx
+}
+
 /** おいた かたちを ざいりょうごとに あつめ、merge で 1つの Mesh ずつに する。 */
 class Batcher implements Sink {
   private readonly batches = new Map<string, Batch>()
-  constructor(private readonly kit: TownKit) {}
+  constructor(private readonly kit: TownKit, private readonly chunked = false) {}
 
   place(geometry: THREE.BufferGeometry, material: Mat, matrix: THREE.Matrix4, cast = true): void {
     const resolved = this.kit.resolve(material)
     const color = this.kit.paintColor(resolved)
     const target = color ? this.kit.paint() : resolved
-    const key = `${target.uuid}|${cast}`
+    const chunk = this.chunked && this.kit.shouldChunk(target) ? chunkOf(matrix) : -1
+    const key = `${target.uuid}|${cast}|${chunk}`
     let batch = this.batches.get(key)
     if (!batch) {
       batch = { material: target, cast, parts: [] }
@@ -204,8 +261,8 @@ export class TownKit implements Sink {
   private readonly geos = new Map<string, THREE.BufferGeometry>()
   private readonly mats = new Map<string, THREE.Material>()
   private readonly plain = new Map<THREE.Material, THREE.Color>()
-  private readonly statics: Batcher = new Batcher(this)
-  private readonly glows: { material: THREE.MeshStandardMaterial; spec: GlowSpec }[] = []
+  private readonly statics: Batcher = new Batcher(this, true)
+  private readonly glows: { material: THREE.MeshLambertMaterial; spec: GlowSpec }[] = []
   private readonly owned: { dispose(): void }[] = []
 
   // ---------------- ざいりょう ----------------
@@ -215,14 +272,22 @@ export class TownKit implements Sink {
     let material = this.mats.get(key)
     if (!material) {
       const transparent = options.opacity !== undefined && options.opacity < 1
-      material = new THREE.MeshStandardMaterial({
-        color,
-        roughness: options.rough ?? 0.82,
-        metalness: options.metal ?? 0,
-        transparent,
-        opacity: options.opacity ?? 1,
-        depthWrite: !transparent,
-      })
+      const shiny = (options.rough !== undefined && options.rough < 0.8) || (options.metal !== undefined && options.metal > 0)
+      material = shiny
+        ? new THREE.MeshStandardMaterial({
+          color,
+          roughness: options.rough ?? 0.82,
+          metalness: options.metal ?? 0,
+          transparent,
+          opacity: options.opacity ?? 1,
+          depthWrite: !transparent,
+        })
+        : new THREE.MeshLambertMaterial({
+          color,
+          transparent,
+          opacity: options.opacity ?? 1,
+          depthWrite: !transparent,
+        })
       this.mats.set(key, material)
       if (options.rough === undefined && options.metal === undefined && options.opacity === undefined) this.plain.set(material, new THREE.Color(color))
     }
@@ -233,10 +298,15 @@ export class TownKit implements Sink {
   paint(): THREE.Material {
     let material = this.mats.get('paint')
     if (!material) {
-      material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82, metalness: 0, vertexColors: true })
+      material = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true })
       this.mats.set('paint', material)
     }
     return material
+  }
+
+  /** おおい ざいりょう（paint・まど）は くぎりごとに わけて がめんの そとを えがかない ように する。 */
+  shouldChunk(material: THREE.Material): boolean {
+    return material === this.mats.get('paint') || material === this.mats.get('glow:window')
   }
 
   /** paint に まとめられる ざいりょうなら その いろ。 */
@@ -249,9 +319,9 @@ export class TownKit implements Sink {
     let material = this.mats.get(key)
     if (!material) {
       const spec = GLOWS[kind]
-      const standard = new THREE.MeshStandardMaterial({ color: spec.day, roughness: 0.35, emissive: spec.emissive, emissiveIntensity: spec.dayGlow })
-      this.glows.push({ material: standard, spec })
-      material = standard
+      const lambert = new THREE.MeshLambertMaterial({ color: spec.day, emissive: spec.emissive, emissiveIntensity: spec.dayGlow })
+      this.glows.push({ material: lambert, spec })
+      material = lambert
       this.mats.set(key, material)
     }
     return material
@@ -259,8 +329,7 @@ export class TownKit implements Sink {
 
   /** ひるの えがきかた（0）から よるの えがきかた（1）へ。 */
   setNight(amount: number): void {
-    const day = new THREE.Color()
-    const night = new THREE.Color()
+    const { day, night } = scratch
     for (const { material, spec } of this.glows) {
       material.color.copy(day.set(spec.day).lerp(night.set(spec.night), amount))
       material.emissiveIntensity = spec.dayGlow + (spec.nightGlow - spec.dayGlow) * amount
@@ -311,9 +380,19 @@ export class TownKit implements Sink {
     return this.geo(`ball${detail}`, () => new THREE.IcosahedronGeometry(1, detail))
   }
 
+  /** そこが ない 5かくすい（くさの ふさ など、たくさん ならべる ちいさな もの）。 */
+  tuft(): THREE.BufferGeometry {
+    return this.geo('tuft', () => new THREE.ConeGeometry(1, 1, 5, 1, true).translate(0, 0.5, 0))
+  }
+
+  /** じめんに ねかせた まるい いた（がいとうの あかりの わ など）。 */
+  disc(segments = 12): THREE.BufferGeometry {
+    return this.geo(`disc${segments}`, () => new THREE.CircleGeometry(1, segments).rotateX(-Math.PI / 2))
+  }
+
   /** ねかせた わ（かんらんしゃの わ など）。まんなかが 0、z じくの まわり。 */
   torus(radius: number, tube: number): THREE.BufferGeometry {
-    return this.geo(`torus${radius}/${tube}`, () => new THREE.TorusGeometry(radius, tube, 6, 32))
+    return this.geo(`torus${radius}/${tube}`, () => new THREE.TorusGeometry(radius, tube, 6, 22))
   }
 
   gable(): THREE.BufferGeometry {
@@ -399,7 +478,20 @@ export class Frame {
   constructor(readonly kit: TownKit, readonly base: THREE.Matrix4, private readonly cast = true, private readonly sink: Sink = kit) {}
 
   put(geometry: THREE.BufferGeometry, material: Mat, at: V3, scale: V3, rot: V3 = ZERO): void {
-    this.sink.place(geometry, material, this.base.clone().multiply(matrixOf(at, rot, scale)), this.cast)
+    this.sink.place(geometry, material, matrixOf(at, rot, scale).premultiply(this.base), this.cast)
+  }
+
+  /** かげを おとさずに おく（まど・ドア・ちいさな でんきゅう など）。 */
+  flatPut(geometry: THREE.BufferGeometry, material: Mat, at: V3, scale: V3, rot: V3 = ZERO): void {
+    this.sink.place(geometry, material, matrixOf(at, rot, scale).premultiply(this.base), false)
+  }
+
+  flatBox(material: Mat, size: V3, at: V3, rot?: V3): void {
+    this.flatPut(this.kit.box(), material, at, size, rot)
+  }
+
+  flatBall(material: Mat, radius: number, at: V3, detail = 0, squash = 1): void {
+    this.flatPut(this.kit.ball(detail), material, at, [radius, radius * squash, radius])
   }
 
   box(material: Mat, size: V3, at: V3, rot?: V3): void {

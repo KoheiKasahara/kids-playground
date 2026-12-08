@@ -4,6 +4,7 @@
   inset: 0;
   z-index: 900;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 6px;
   padding: calc(6px + var(--safe-top)) calc(8px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
@@ -141,6 +142,89 @@
   animation: bubble 2.4s ease both;
 }
 
+.actionBubble {
+  width: max-content;
+  flex-wrap: wrap;
+  justify-content: center;
+  animation: none;
+}
+
+.actionBubble > span { white-space: normal; }
+
+.stampAlbum { pointer-events: auto; }
+.stampAlbum summary { cursor: pointer; padding: 10px; }
+.stampAlbum ul { margin: 0; padding-inline-start: 1.5em; }
+
+.ticketStampStatus { display: block; font-weight: normal; }
+
+.trainTicket {
+  padding: 0.45em 0.8em;
+  border-inline: 2px dashed #ad8154;
+  background: #fff0ce;
+  color: #533c27;
+}
+
+.storyPage {
+  display: grid;
+  gap: 0.25em;
+  padding: 0.6em 1em;
+  background: #fff7dd;
+  color: #483522;
+  border-inline-start: 4px solid #ac7760;
+  text-align: center;
+}
+.storyPage > span { font-size: 1.65em; }
+
+.emaPlaque {
+  background: #efc68c;
+  color: #513821;
+  clip-path: polygon(0 25%, 50% 0, 100% 25%, 100% 100%, 0 100%);
+  padding: 1.1em 0.8em 0.45em;
+}
+
+.actionBubble button {
+  min-width: 44px;
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 2px solid #c79226;
+  border-radius: 999px;
+  background: #fff2bb;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.demoScore {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6em;
+  margin: 0;
+  padding: 6px 12px;
+  list-style: none;
+  border-radius: 6px;
+  background: #fff5da;
+  color: #35484a;
+  text-align: center;
+}
+
+.demoScore kbd { display: block; font: 0.85em monospace; }
+
+.pianoKeys { display: flex; max-width: 100%; flex-wrap: wrap; justify-content: center; gap: 2px; }
+
+.pianoKeys button {
+  border-radius: 4px;
+  border-color: #526e70;
+  background: #fff9e5;
+  color: #35484a;
+}
+
+.pianoKeys kbd { display: block; font: 0.75em monospace; }
+
+.pianoKeys button:active { background: #b4d9cf; }
+.pianoKeys button:disabled { opacity: 0.55; }
+
 .bubble svg {
   flex: none;
   width: 44px;
@@ -191,7 +275,8 @@
 
 .bar {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(47px, 1fr));
   gap: 8px;
 }
 
@@ -204,7 +289,7 @@
   border: 3px solid #c9d9b4;
   border-radius: 18px;
   background: #ffffff;
-  font-size: 34px;
+  font-size: clamp(23px, 6vw, 34px);
   line-height: 1;
   transition: transform 0.15s ease;
 }
@@ -216,7 +301,9 @@
   transform: translateY(-3px);
 }
 
-.barButton:disabled {
+.rideLabel { font-size: 13px; line-height: 1.2; }
+
+.barButton:disabled:not([aria-pressed='true']) {
   opacity: 0.4;
   cursor: default;
 }
@@ -236,6 +323,8 @@
     grid-area: bar;
     grid-template-columns: 1fr;
     align-content: start;
+    overflow-y: auto;
+    padding: 4px;
   }
 }
 
@@ -250,4 +339,33 @@
 @media (prefers-reduced-motion: reduce) {
   .bubble { animation: none; }
   .barButton { transition: none; }
+}
+
+.fireworks {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 5px 12px;
+  min-height: 46px;
+  border: 2px solid #e8b4ff;
+  border-radius: 999px;
+  background: #fff1fa;
+  box-shadow: 0 3px 0 #00000030;
+  font-weight: 800;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .viewTools {
+    grid-template-columns: repeat(2, 46px);
+    gap: 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .header { gap: 3px; }
+  .header > [data-game-back-button] { min-width: 88px; width: 88px; padding-inline: 6px; }
+  .header > [data-game-back-layout-slot] { flex-basis: 88px; min-width: 88px; width: 88px; }
+  .title { font-size: 15px; }
+  .iconButton { width: 44px; height: 48px; font-size: 22px; }
 }

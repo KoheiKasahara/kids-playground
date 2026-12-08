@@ -93,6 +93,11 @@
   animation: wants 1.6s ease-in-out infinite;
 }
 
+.poleWindow { clip-path: polygon(74px 40px, 82px 40px, 82px 66px, 74px 66px); }
+.poleStripes { animation: poleScroll 2s linear infinite; }
+
+@keyframes poleScroll { to { transform: translateY(-12px); } }
+
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @keyframes smoke {
@@ -131,7 +136,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin, .smoke, .spray, .flicker, .bob, .pop, .popLarge, .dust, .wants { animation: none; }
+  .poleStripes, .spin, .smoke, .spray, .flicker, .bob, .pop, .popLarge, .dust, .wants { animation: none; }
   .dust { opacity: 0; }
 }
 

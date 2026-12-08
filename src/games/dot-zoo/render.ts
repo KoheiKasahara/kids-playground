@@ -7,7 +7,7 @@ import { GRID, SPECIES, objectDef, speciesDef, type FoodKind, type ObjectKind, t
 import { TH, TW, YPX, depthOf, groundAt, toScreen, toView, viewDir } from './iso'
 import { animalModel, fenceModel, foodModel, objectModel, poopModel, postModel, visitorModel, type Pose } from './models'
 import { bayer, fbm, hash2, hex, makeCanvas, mix, packRgb, rampIndex, rgbCss, rng, type Rgb } from './pixel'
-import { isWater, objectAt, ringPoint, type Animal, type Bubble, type World } from './sim'
+import { MEDAKA_SCATTER_SECONDS, wheelFrame, dayPhase, isWater, objectAt, ringPoint, type Animal, type Bubble, type World } from './sim'
 import { renderModel, scaleModel, type Model, type SpriteImage } from './sprite3d'
 
 type Img = HTMLCanvasElement
@@ -300,9 +300,16 @@ function buildTerrain(world: World, r: number): Terrain | null {
 const ANIMAL_SCALE = 1.2
 const FOOD_SCALE = 1.6
 
+const WATER_DEPTH: Partial<Record<SpeciesId, number>> = {
+  hippo: .5, penguin: .25, crocodile: .22, flamingo: .18, capybara: .3, otter: .16, beaver: .17, seaTurtle: .10, duck: .14, swan: .16, frog: .085,
+}
+
 const FRAMES: Record<Pose, [number, number]> = { idle: [2, 1.4], walk: [4, 7], eat: [2, 5], sleep: [2, .7], act: [4, 6], swim: [2, 2.5], fly: [4, 5] }
 
+const PREVIEW_DIRECTION = 1
+
 export class ZooRenderer {
+  private swanTrails = new WeakMap<Animal, { x: number; z: number; time: number; facing: number }[]>()
   private sprites = new Map<string, SpriteImage>()
   private terrain: Terrain | null = null
   private terrainKey = ''
@@ -330,14 +337,14 @@ export class ZooRenderer {
     return s
   }
 
-  animalSprite(species: SpeciesId, pose: Pose, frame: number, dir: number) {
+  animalSprite(species: SpeciesId, pose: Pose, frame: number, dir: number, holdsFood = false) {
     const [n] = FRAMES[pose]
-    return this.sprite(`a|${species}|${pose}|${frame}|${dir}`, () => scaleModel(animalModel(species, pose, frame / n), ANIMAL_SCALE), dir * Math.PI / 4)
+    return this.sprite(`a|${species}|${pose}|${frame}|${dir}|${holdsFood}`, () => scaleModel(animalModel(species, pose, frame / n, holdsFood), ANIMAL_SCALE), dir * Math.PI / 4)
   }
 
   /** トレイの ボタンに つかう 小さな え（dataURL）。 */
   iconUrl(kind: 'animal' | 'object' | 'food', id: string): string | null {
-    const s = kind === 'animal' ? this.animalSprite(id as SpeciesId, 'idle', 0, 7)
+    const s = kind === 'animal' ? this.animalSprite(id as SpeciesId, 'idle', 0, PREVIEW_DIRECTION)
       : kind === 'object' ? (id === 'pond' ? null : this.sprite(`o|${id}|1|icon`, () => objectModel(id as ObjectKind, 1), 0))
         : this.sprite(`f|${id}|icon`, () => foodModel(id as FoodKind), Math.PI / 4)
     if (kind === 'object' && id === 'pond') return pondIcon()
@@ -457,16 +464,16 @@ export class ZooRenderer {
   private frame: { canvas: Img; ctx: CanvasRenderingContext2D } | null = null
 
   /** view の 大きさで かいて、scale ばいに ひろげて target へ うつす。 */
-  draw(target: CanvasRenderingContext2D, world: World, view: View, hover: Hover | null, dt: number, scale = 1) {
+  draw(target: CanvasRenderingContext2D, world: World, view: View, hover: Hover | null, dt: number, scale = 1, selectedId: number | null = null) {
     const { w, h } = view
     if (!this.frame || this.frame.canvas.width !== w || this.frame.canvas.height !== h) this.frame = makeCanvas(w, h)
     if (!this.frame) return
-    this.compose(this.frame.ctx, world, view, hover, dt)
+    this.compose(this.frame.ctx, world, view, hover, dt, selectedId)
     target.imageSmoothingEnabled = false
     target.drawImage(this.frame.canvas, 0, 0, w * scale, h * scale)
   }
 
-  private compose(out: CanvasRenderingContext2D, world: World, view: View, hover: Hover | null, dt: number) {
+  private compose(out: CanvasRenderingContext2D, world: World, view: View, hover: Hover | null, dt: number, selectedId: number | null) {
     const { w, h } = view
     const layer = this.ensureLayer(w, h)
     const terrain = this.ensureTerrain(world, view.rot)
@@ -503,6 +510,30 @@ export class ZooRenderer {
         ctx.fillStyle = ph < .5 ? '#e8f8ff' : '#9ad4f4'
         const len = ph < .25 ? 1 : ph < .5 ? 3 : ph < .75 ? 2 : 0
         if (len) ctx.fillRect(Math.round(px - len / 2), Math.round(py), len, 1)
+      }
+    }
+
+    for (const animal of world.animals) {
+      if (animal.species !== 'swan' || view.still) continue
+      let trail = this.swanTrails.get(animal)
+      if (!trail) { trail = []; this.swanTrails.set(animal, trail) }
+      const last = trail[trail.length - 1]
+      if (animal.pose === 'swim' && (animal.state === 'walk' || animal.state === 'toFood')
+        && (!last || Math.hypot(animal.x - last.x, animal.z - last.z) >= .15)) {
+        trail.push({ x: animal.x, z: animal.z, time: t, facing: animal.facing })
+      }
+      while (trail.length && t - trail[0].time > 1.5) trail.shift()
+      for (const point of trail) {
+        const age = t - point.time
+        const spread = .13 + age * .13
+        ctx.fillStyle = age < .8 ? '#d5f4ff' : '#9bd3df'
+        for (const side of [-1, 1]) {
+          const x = point.x + Math.sin(point.facing) * spread * side
+          const z = point.z + Math.cos(point.facing) * spread * side
+          if (!isWater(world, Math.floor(x), Math.floor(z))) continue
+          const [px, py] = S(x, 0, z)
+          ctx.fillRect(Math.round(px), Math.round(py), 2, 1)
+        }
       }
     }
 
@@ -552,22 +583,386 @@ export class ZooRenderer {
 
     // もの
     for (const o of world.objects) {
-      if (o.kind === 'pond') continue
+      if (o.kind === 'pond') {
+        if (world.night) continue
+        const phase = o.seed + (view.still ? 0 : t * 1.6)
+        const center = objectDef('pond').size / 2
+        if (dayPhase(world.clock) === 'morning') {
+          const glide = Math.tanh(2 * Math.sin(phase * .55))
+          const bx = o.x + center + .72 * glide
+          const bz = o.z + center + .45 * Math.cos(phase * .55)
+          items.push({ depth: depthOf(bx, bz, view.rot), draw: () => {
+            const [sx, sy] = S(bx, .06, bz)
+            const px = Math.round(sx), py = Math.round(sy)
+            ctx.fillStyle = '#a8e6ea'
+            ctx.fillRect(px - 5, py + 2, 3, 1)
+            ctx.fillRect(px + 3, py + 2, 3, 1)
+            ctx.fillStyle = '#493a33'
+            ctx.fillRect(px, py - 2, 1, 5)
+            for (const side of [-1, 1]) {
+              ctx.fillRect(px + side, py, 1, 2)
+              ctx.fillRect(px + side * 2, py + 2, 1, 1)
+              ctx.fillRect(px + side * 3, py - 1, 2, 1)
+            }
+          } })
+        }
+        if (dayPhase(world.clock) === 'day') {
+          for (let n = 0; n < 3; n++) {
+            const angle = phase * .65 + n * 2.1
+            const x = o.x + center + .66 * Math.sin(angle)
+            const z = o.z + center + .46 * Math.cos(angle)
+            items.push({ depth: depthOf(x, z, view.rot), draw: () => {
+              const [sx, sy] = S(x, 0, z)
+              const [behind] = S(x - .1 * Math.cos(angle), 0, z + .07 * Math.sin(angle))
+              const tail = behind < sx ? -1 : 1
+              const px = Math.round(sx), py = Math.round(sy)
+              ctx.fillStyle = '#395456'
+              ctx.fillRect(px - 1, py - 1, 3, 3)
+              ctx.fillRect(px + tail * 2, py, 1, 1)
+              ctx.fillRect(px + tail * 3, py + Math.round(Math.sin(angle * 6)), 1, 1)
+            } })
+          }
+        }
+        if (dayPhase(world.clock) === 'evening') {
+          const elapsed = world.time - (o.medakaStartledAt ?? -Infinity)
+          const spread = !view.still && elapsed < MEDAKA_SCATTER_SECONDS ? Math.sin(Math.PI * elapsed / MEDAKA_SCATTER_SECONDS) : 0
+          for (let fish = 0; fish < 4; fish++) {
+            const angle = phase * .52 - fish * .29 - (fish - 1.5) * spread * .75
+            const x = o.x + center + .86 * Math.sin(angle)
+            const z = o.z + center + .52 * Math.cos(angle) + (fish % 2) * .18
+            items.push({ depth: depthOf(x, z, view.rot), draw: () => {
+              const [sx, sy] = S(x, .03, z)
+              const [ahead] = S(x + .086 * Math.cos(angle), .03, z - .052 * Math.sin(angle))
+              const face = ahead >= sx ? 1 : -1
+              const px = Math.round(sx), py = Math.round(sy)
+              ctx.fillStyle = '#caa962'
+              ctx.fillRect(px - 2, py, 5, 2)
+              ctx.fillRect(px - face * 3, py - 1, 1, 3)
+              ctx.fillStyle = '#fff0bb'
+              ctx.fillRect(px - 1, py, 3, 1)
+              ctx.fillStyle = '#39494a'
+              ctx.fillRect(px + face * 2, py, 1, 1)
+            } })
+          }
+        }
+        const x = o.x + center + .9 * Math.sin(phase)
+        const z = o.z + center + .65 * Math.cos(phase)
+        items.push({ depth: depthOf(x, z, view.rot) + .1, draw: () => {
+          const [sx, sy] = S(x, .46 + .08 * Math.cos(2 * phase), z)
+          const px = Math.round(sx), py = Math.round(sy)
+          const wing = Math.sin(phase * 8) > 0 ? 3 : 2
+          ctx.fillStyle = '#d8f7fa'
+          ctx.fillRect(px - wing, py, wing * 2 + 1, 1)
+          ctx.fillRect(px - wing + 1, py + 2, wing * 2 - 1, 1)
+          ctx.fillStyle = '#275b8a'
+          ctx.fillRect(px, py - 1, 1, 6)
+          ctx.fillStyle = '#37a5bc'
+          ctx.fillRect(px - 1, py - 2, 3, 2)
+        } })
+        continue
+      }
       const dir = ((o.seed % 4) + 4 - dirOff) % 4
-      const img = this.sprite(`o|${o.kind}|${o.seed % 7}|${dir}`, () => objectModel(o.kind, o.seed % 7), dir * Math.PI / 2 + (o.kind === 'fence' as ObjectKind ? 0 : 0))
+      const variant = o.kind === 'wheel' ? wheelFrame(o, world.time, view.still) : o.seed % 7
+      const img = this.sprite(`o|${o.kind}|${variant}|${dir}`, () => objectModel(o.kind, variant), dir * Math.PI / 2)
       const x = o.x + .5, z = o.z + .5
       items.push({ depth: depthOf(x, z, view.rot), draw: () => {
         const p = S(x, 0, z)
         this.blit(ctx, img, p, o.kind === 'tree' || o.kind === 'palm' || o.kind === 'bamboo' ? Math.sin(t * 1.3 + o.seed) * .6 : 0)
+        if (o.kind === 'bamboo' && dayPhase(world.clock) === 'evening') {
+          const [sx, sy] = S(x, .85, z)
+          const px = Math.round(sx), py = Math.round(sy)
+          const wing = !view.still && Math.sin(t * 9 + o.seed) > .4 ? 1 : 0
+          ctx.fillStyle = '#425c32'
+          ctx.fillRect(px - 3, py + 2, 5, 1)
+          ctx.fillRect(px - 2, py, 1, 3)
+          ctx.fillRect(px + 3, py - 4, 1, 3)
+          ctx.fillRect(px + 4, py - 5, 2, 1)
+          ctx.fillStyle = '#a5c75b'
+          ctx.fillRect(px - 4, py - wing, 6, 2)
+          ctx.fillRect(px + 1, py - 2, 3, 3)
+          ctx.fillStyle = '#423b29'
+          ctx.fillRect(px + 3, py - 2, 1, 1)
+        }
+        if (o.kind === 'bamboo' && dayPhase(world.clock) === 'day') {
+          const [sx, sy] = S(x, .62, z)
+          const sway = view.still ? 0 : Math.round(Math.sin(t * 1.2 + o.seed))
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#67733b'
+          ctx.fillRect(px, py, 2, 7)
+          ctx.fillRect(px + sway, py - 3, 2, 4)
+          for (const side of [-1, 1]) {
+            for (const offset of [0, 2, 4]) {
+              ctx.fillRect(px + side, py + offset, 2, 1)
+              ctx.fillRect(px + side * 2, py + offset - 1, 1, 2)
+            }
+          }
+        }
+        if (o.kind === 'palm' && dayPhase(world.clock) === 'morning') {
+          const [sx, sy] = S(x, 1.56, z)
+          const px = Math.round(sx) + 3, py = Math.round(sy)
+          const tail = !view.still && Math.sin(t * 3 + o.seed) > .6 ? 1 : 0
+          ctx.fillStyle = '#77923d'
+          ctx.fillRect(px - 3, py - 3, 6, 4)
+          ctx.fillRect(px - 5, py - 2 - tail, 3, 2)
+          ctx.fillRect(px + 1, py - 5, 4, 4)
+          ctx.fillStyle = '#fcf5cf'
+          ctx.fillRect(px - 1, py, 4, 1)
+          ctx.fillRect(px + 2, py - 5, 3, 3)
+          ctx.fillStyle = '#393523'
+          ctx.fillRect(px + 3, py - 4, 1, 1)
+          ctx.fillRect(px + 5, py - 3, 2, 1)
+        }
+        if (o.kind === 'palm' && dayPhase(world.clock) === 'evening') {
+          const phase = view.still ? o.seed : o.seed + t
+          const [sx, sy] = S(x, .52 + .2 * Math.sin(phase), z)
+          const px = Math.round(sx), py = Math.round(sy)
+          const step = Math.sin(phase * 5) > 0 ? 1 : 0
+          ctx.fillStyle = '#704054'
+          ctx.fillRect(px - 2, py - 2, 5, 6)
+          ctx.fillRect(px - 1, py + 4, 3, 2)
+          for (const side of [-1, 1]) {
+            const leg = side * step
+            ctx.fillStyle = '#af6853'
+            ctx.fillRect(px + side * 3, py + leg, 2, 1)
+            ctx.fillRect(px + side * 4, py + leg, 1, 3)
+            ctx.fillRect(px + side * 3, py + 3 - leg, 2, 1)
+            ctx.fillStyle = '#d18a68'
+            ctx.fillRect(px + side * 3 - 1, py - 4, 3, 3)
+            ctx.fillRect(px + side * 4, py - 5, 1, 2)
+          }
+        }
+        if (o.kind === 'palm' && dayPhase(world.clock) === 'night') {
+          const phase = view.still ? 0 : t * 1.6 + o.seed
+          const [sx, sy] = S(x, .68 + .12 * Math.sin(phase), z)
+          const px = Math.round(sx), py = Math.round(sy)
+          const step = Math.sin(phase * 3) > 0 ? 1 : 0
+          ctx.fillStyle = '#efe7b0'
+          ctx.fillRect(px - 1, py - 3, 3, 3)
+          ctx.fillRect(px, py, 2, 4)
+          ctx.fillRect(px - 1, py + 4, 2, 2)
+          ctx.fillRect(px - 3, py + 6, 3, 1)
+          for (const side of [-1, 1]) {
+            ctx.fillRect(px + side * 2, py + side * step, 2, 1)
+            ctx.fillRect(px + side * 2, py + 3 - side * step, 2, 1)
+          }
+          ctx.fillStyle = '#434030'
+          ctx.fillRect(px - 1, py - 2, 1, 1)
+        }
+        if (o.kind === 'palm' && dayPhase(world.clock) === 'day') {
+          const [sx, sy] = S(x, .8, z)
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#54392b'
+          ctx.fillRect(px - 1, py - 2, 3, 5)
+          ctx.fillStyle = '#eccdad'
+          ctx.fillRect(px - 3, py, 2, 4)
+          ctx.fillRect(px + 2, py, 2, 4)
+          ctx.fillStyle = '#3a2c29'
+          ctx.fillRect(px - 2, py - 2, 1, 1)
+          ctx.fillRect(px + 2, py - 2, 1, 1)
+        }
+        if (o.kind === 'tree' && dayPhase(world.clock) === 'evening') {
+          const climb = view.still ? 0 : Math.sin(t + o.seed)
+          const [sx, sy] = S(x, .48 + .09 * climb, z)
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#392b26'
+          ctx.fillRect(px - 2, py, 5, 6)
+          for (const side of [-1, 1]) {
+            ctx.fillRect(px + side * 2, py - 3, 1, 4)
+            ctx.fillRect(px + side, py - 4, 1, 1)
+            ctx.fillRect(px + side * 3, py + 1, 1, 1)
+            ctx.fillRect(px + side * 3, py + 4, 1, 1)
+          }
+          ctx.fillStyle = '#ab7952'
+          ctx.fillRect(px - 1, py + 2, 1, 3)
+        }
+        if (o.kind === 'tree' && dayPhase(world.clock) === 'morning') {
+          const [sx, sy] = S(x, .54, z)
+          const px = Math.round(sx) + 3, py = Math.round(sy)
+          const peck = !view.still && Math.sin(t * 11 + o.seed) > .5 ? -1 : 0
+          ctx.fillStyle = '#332c30'
+          ctx.fillRect(px, py, 4, 6)
+          ctx.fillRect(px + 2, py + 5, 2, 3)
+          ctx.fillRect(px - 1 + peck, py - 2, 4, 3)
+          ctx.fillStyle = '#fff0cf'
+          ctx.fillRect(px, py + 1, 2, 3)
+          ctx.fillRect(px - 3 + peck, py - 1, 2, 1)
+          ctx.fillStyle = '#c84a39'
+          ctx.fillRect(px + peck, py - 3, 3, 2)
+        }
         if (img.canvas) {
           const x0 = Math.round(p[0] - img.ox), y0 = Math.round(p[1] - img.oy)
           this.hits.push({ kind: 'object', id: o.id, x0, y0, x1: x0 + img.w, y1: y0 + img.h, depth: depthOf(x, z, view.rot) })
         }
       } })
+      if (o.kind === 'bamboo' && world.night) {
+        const phase = o.seed + (view.still ? 0 : t * 2.3)
+        const bx = x + .65 * Math.cos(phase), bz = z + .38 * Math.sin(phase)
+        items.push({ depth: depthOf(bx, bz, view.rot), draw: () => {
+          const [sx, sy] = S(bx, 1.5 + .14 * Math.sin(phase * 2), bz)
+          const px = Math.round(sx), py = Math.round(sy)
+          const flap = Math.round(2 * Math.sin(phase * 5))
+          ctx.fillStyle = '#755e83'
+          for (const side of [-1, 1]) {
+            ctx.fillRect(px + side * 3 - 1, py - 1, 3, 3)
+            ctx.fillRect(px + side * 5 - 1, py - 2 + flap, 3, 2)
+          }
+          ctx.fillStyle = '#49384c'
+          ctx.fillRect(px - 1, py - 1, 3, 4)
+          ctx.fillRect(px - 1, py - 3, 1, 2)
+          ctx.fillRect(px + 1, py - 3, 1, 2)
+        } })
+      }
+      if (o.kind === 'bamboo' && dayPhase(world.clock) === 'morning') {
+        const hop = view.still ? 0 : Math.max(0, Math.sin(t * 3 + o.seed))
+        const bx = x + .43, bz = z + .18
+        items.push({ depth: depthOf(bx, bz, view.rot), draw: () => {
+          const [sx, sy] = S(bx, .13 + hop * .16, bz)
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#875332'
+          ctx.fillRect(px - 2, py, 5, 3)
+          ctx.fillRect(px + 1, py - 2, 3, 3)
+          ctx.fillRect(px - 4, py - 1, 2, 2)
+          ctx.fillStyle = '#f4d8a4'
+          ctx.fillRect(px, py + 2, 3, 1)
+          ctx.fillRect(px + 4, py - 1, 1, 1)
+          ctx.fillStyle = '#342c28'
+          ctx.fillRect(px + 2, py - 1, 1, 1)
+        } })
+      }
+      if (o.kind === 'bush' && dayPhase(world.clock) === 'evening') {
+        const phase = view.still ? 0 : t * 2 + o.seed
+        const hop = Math.max(0, Math.sin(phase))
+        const cx = x + .4, cz = z + .3 * Math.cos(phase)
+        items.push({ depth: depthOf(cx, cz, view.rot), draw: () => {
+          const [sx, sy] = S(cx, .05 + hop * .21, cz)
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#473527'
+          ctx.fillRect(px - 2, py, 5, 2)
+          ctx.fillRect(px + 2, py - 1, 2, 2)
+          ctx.fillRect(px + 4, py - 2, 1, 1)
+          ctx.fillStyle = '#c09158'
+          ctx.fillRect(px - 2, py - 1, 2, 1)
+          ctx.fillRect(px - 3, py, 1, 3)
+        } })
+      }
+      if (o.kind === 'rock') {
+        const rest = o.pillbugRest
+        const remaining = Math.max(0, (rest?.until ?? 0) - world.time)
+        const walkingTime = world.time - (rest?.paused ?? 0) + remaining
+        const phase = o.seed + (view.still ? 0 : walkingTime * .55)
+        const bx = x + .43 * Math.cos(phase), bz = z + .43 * Math.sin(phase)
+        items.push({ depth: depthOf(bx, bz, view.rot), draw: () => {
+          const [sx, sy] = S(bx, .035, bz)
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#414755'
+          if (remaining > 0) {
+            ctx.fillRect(px - 1, py - 1, 3, 3)
+            ctx.fillStyle = '#a7aab2'
+            ctx.fillRect(px, py - 1, 1, 1)
+            return
+          }
+          ctx.fillRect(px - 2, py, 5, 2)
+          ctx.fillStyle = '#a7aab2'
+          ctx.fillRect(px - 1, py - 1, 3, 1)
+          ctx.fillRect(px, py, 1, 1)
+        } })
+      }
+      if (o.kind === 'sunflower' && dayPhase(world.clock) === 'morning') {
+        for (let n = 0; n < 3; n++) {
+          const phase = o.seed + n * .48 + (view.still ? 0 : t * .7)
+          const ax = x + .42 * Math.cos(phase), az = z + .42 * Math.sin(phase)
+          items.push({ depth: depthOf(ax, az, view.rot), draw: () => {
+            const [sx, sy] = S(ax, .04, az)
+            const px = Math.round(sx), py = Math.round(sy)
+            ctx.fillStyle = '#4e3028'
+            ctx.fillRect(px - 2, py, 2, 2)
+            ctx.fillRect(px, py, 2, 1)
+            ctx.fillRect(px + 2, py - 1, 1, 2)
+          } })
+        }
+      }
+      if (o.kind === 'sunflower') {
+        const phase = o.seed + (view.still ? 0 : t * 1.8)
+        const bx = x + .55 * Math.sin(phase), bz = z + .29 * Math.sin(2 * phase)
+        items.push({ depth: depthOf(bx, bz, view.rot) + .05, draw: () => {
+          const [sx, sy] = S(bx, .92 + .11 * Math.cos(phase), bz)
+          const px = Math.round(sx), py = Math.round(sy)
+          if (world.night) {
+            const wing = Math.sin(phase * 5) > 0 ? 3 : 2
+            ctx.fillStyle = '#eddfbe'
+            ctx.fillRect(px - wing, py - 1, wing, 2)
+            ctx.fillRect(px + 1, py - 1, wing, 2)
+            ctx.fillStyle = '#a88364'
+            ctx.fillRect(px, py, 1, 3)
+            return
+          }
+          ctx.fillStyle = '#fff4ce'
+          ctx.fillRect(px, py - 1, 2, 1)
+          ctx.fillStyle = '#ffbd36'
+          ctx.fillRect(px - 1, py, 4, 2)
+          ctx.fillStyle = '#513623'
+          ctx.fillRect(px, py, 1, 2)
+          ctx.fillRect(px + 2, py, 1, 1)
+        } })
+      }
+      if (o.kind === 'flowers' && dayPhase(world.clock) === 'evening') {
+        const phase = o.seed + (view.still ? 0 : t * .35)
+        const bx = x + .37 * Math.sin(phase), bz = z + .36
+        items.push({ depth: depthOf(bx, bz, view.rot), draw: () => {
+          const [sx, sy] = S(bx, .08, bz)
+          const px = Math.round(sx), py = Math.round(sy)
+          const face = Math.cos(phase) >= 0 ? 1 : -1
+          ctx.fillStyle = '#efcc92'
+          ctx.fillRect(px - 3, py, 7, 2)
+          ctx.fillRect(px + face * 4, py - 2, 1, 3)
+          ctx.fillRect(px + face * 2, py - 2, 1, 2)
+          ctx.fillStyle = '#a86543'
+          ctx.fillRect(px - 2, py - 3, 4, 4)
+          ctx.fillStyle = '#f3b779'
+          ctx.fillRect(px - 1, py - 2, 2, 1)
+          ctx.fillRect(px, py - 1, 1, 1)
+        } })
+      }
+      if (o.kind === 'flowers' && !world.night) {
+        const phase = (view.still ? 0 : t * 1.4) + o.seed
+        const crawl = phase * .4
+        const lx = x + .29 * Math.sin(crawl), lz = z + .22 * Math.cos(crawl)
+        items.push({ depth: depthOf(lx, lz, view.rot) + .12, draw: () => {
+          const [sx, sy] = S(lx, .12, lz)
+          const px = Math.round(sx), py = Math.round(sy)
+          ctx.fillStyle = '#cf3731'
+          ctx.fillRect(px - 2, py - 1, 4, 3)
+          ctx.fillStyle = '#302a2b'
+          ctx.fillRect(px - 1, py - 1, 1, 1)
+          ctx.fillRect(px, py + 1, 1, 1)
+          ctx.fillRect(px + 2, py, 1, 2)
+        } })
+        const bx = x + Math.sin(phase) * .28, bz = z + Math.cos(phase * .8) * .23
+        items.push({ depth: depthOf(bx, bz, view.rot) + .3, draw: () => {
+          const [sx, sy] = S(bx, .44 + .09 * Math.cos(phase * 2), bz)
+          const px = Math.round(sx), py = Math.round(sy)
+          const wing = view.still || Math.sin(phase * 6) > 0 ? 2 : 1
+          ctx.fillStyle = o.id % 2 ? '#ffd25c' : '#fbf4dc'
+          ctx.fillRect(px - wing, py - 1, wing, 2)
+          ctx.fillRect(px + 1, py - 1, wing, 2)
+          ctx.fillStyle = '#694c40'
+          ctx.fillRect(px, py, 1, 2)
+        } })
+      }
     }
 
     // えさ
+    const holdingFood = new Set<number>()
     for (const f of world.foods) {
+      if ((f.kind === 'acorn' || f.kind === 'sunflowerSeed') && f.eater !== null) {
+        const eater = world.animals.find(a => a.id === f.eater)
+        const holdsFood = f.kind === 'sunflowerSeed' ? eater?.species === 'hamster'
+          : eater?.species === 'squirrel' || eater?.species === 'chipmunk'
+        if (eater?.state === 'eat' && holdsFood) {
+          holdingFood.add(eater.id)
+          continue
+        }
+      }
       const img = this.sprite(`f|${f.kind}|${Math.ceil(f.left * 2)}`, () => scaleModel(foodModel(f.kind, Math.ceil(f.left * 2) / 2), FOOD_SCALE), Math.PI / 4)
       const inWater = isWater(world, Math.floor(f.x), Math.floor(f.z))
       const y = f.drop * f.drop * 2.2 + (inWater ? Math.sin(t * 3) * .02 : 0)
@@ -597,13 +992,15 @@ export class ZooRenderer {
       const [n, fps] = FRAMES[a.pose]
       const speed = a.pose === 'walk' ? speciesDef(a.species).speed / .6 : 1
       const frame = view.still ? 0 : Math.floor(a.anim * fps * speed) % n
-      const img = this.animalSprite(a.species, a.pose, frame, dir)
+      const img = this.animalSprite(a.species, a.pose, frame, dir, holdingFood.has(a.id))
       const water = isWater(world, Math.floor(a.x), Math.floor(a.z))
-      const sink = water ? (a.species === 'hippo' ? .5 : a.species === 'penguin' ? (a.pose === 'swim' ? .12 : .25) : a.species === 'crocodile' ? .22 : a.species === 'flamingo' ? .18 : a.species === 'capybara' ? .3 : 0) : 0
+      const swimDepth = a.species === 'penguin' && a.pose === 'swim' ? .12 : WATER_DEPTH[a.species] ?? 0
+      const sink = water ? swimDepth : 0
       const hopY = Math.sin(Math.min(1, a.hop) * Math.PI) * .35
       // そらを とんでいる ときは いちばん てまえに かく。
       const air = a.state === 'fly' || (a.alt > 0 && a.perch === null) ? 50 : 0
-      items.push({ depth: depthOf(a.x, a.z, view.rot) + .01 + air, draw: () => {
+      const depth = depthOf(a.x, a.z, view.rot) + .01 + air
+      items.push({ depth, draw: () => {
         const p = S(a.x, hopY - sink + a.alt, a.z)
         if (sink > 0) {
           const [, wy] = S(a.x, 0, a.z)
@@ -623,7 +1020,16 @@ export class ZooRenderer {
         } else this.blit(ctx, img, p)
         if (img.canvas) {
           const x0 = Math.round(p[0] - img.ox), y0 = Math.round(p[1] - img.oy)
-          this.hits.push({ kind: 'animal', id: a.id, x0: x0 - 2, y0: y0 - 2, x1: x0 + img.w + 2, y1: y0 + img.h + 2, depth: depthOf(a.x, a.z, view.rot) })
+          if (a.id === selectedId) {
+            const x = Math.round(p[0])
+            ctx.fillStyle = '#4a381d'
+            ctx.fillRect(x - 4, y0 - 8, 9, 4)
+            ctx.fillRect(x - 2, y0 - 4, 5, 2)
+            ctx.fillStyle = '#ffe47a'
+            ctx.fillRect(x - 3, y0 - 7, 7, 2)
+            ctx.fillRect(x - 1, y0 - 5, 3, 2)
+          }
+          this.hits.push({ kind: 'animal', id: a.id, x0: x0 - 2, y0: y0 - 2, x1: x0 + img.w + 2, y1: y0 + img.h + 2, depth })
         }
       } })
     }
@@ -703,13 +1109,16 @@ export class ZooRenderer {
       }
       ctx.globalAlpha = 1
       ctx.globalCompositeOperation = 'source-over'
+    }
+    if (world.night) {
       // ホタル
       const flies = world.objects.filter(o => o.kind === 'bush' || o.kind === 'tree' || o.kind === 'flowers' || o.kind === 'pond')
       flies.forEach((o, i) => {
         for (let k = 0; k < 2; k++) {
-          const ph = t * .4 + i * 1.7 + k * 3.1
+          const fireflyTime = view.still ? 0 : t
+          const ph = fireflyTime * .4 + i * 1.7 + k * 3.1
           const x = o.x + .5 + Math.sin(ph) * .7, z = o.z + .5 + Math.cos(ph * 1.3) * .7, y = .4 + Math.sin(ph * 2.1) * .25
-          if (Math.sin(t * 3 + i + k * 2) < .1) continue
+          if (!view.still && Math.sin(t * 3 + i + k * 2) < .1) continue
           const [px, py] = S(x, y, z)
           ctx.fillStyle = '#f8ff90'
           ctx.fillRect(Math.round(px), Math.round(py), 1, 1)
@@ -770,7 +1179,7 @@ export class ZooRenderer {
     if (!g || g.kind === 'remove') return
     ctx.globalAlpha = .6
     const x = hover.x + size / 2, z = hover.z + size / 2
-    if (g.kind === 'animal') this.blit(ctx, this.animalSprite(g.species, 'idle', 0, 7), this.screen(view, x, 0, z))
+    if (g.kind === 'animal') this.blit(ctx, this.animalSprite(g.species, 'idle', 0, PREVIEW_DIRECTION), this.screen(view, x, 0, z))
     else if (g.kind === 'object' && g.object !== 'pond') {
       this.blit(ctx, this.sprite(`o|${g.object}|1|${(4 - view.rot) % 4}`, () => objectModel(g.object, 1), ((4 - view.rot) % 4) * Math.PI / 2), this.screen(view, x, 0, z))
     } else if (g.kind === 'food') this.blit(ctx, this.sprite(`f|${g.food}|2`, () => scaleModel(foodModel(g.food, 1), FOOD_SCALE), Math.PI / 4), this.screen(view, x, 0, z))

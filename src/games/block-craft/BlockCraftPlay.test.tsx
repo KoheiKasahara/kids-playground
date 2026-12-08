@@ -1,33 +1,45 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { isSoundEnabled } from '../../audio/sound'
 import { GAME_CATALOG } from '../gameCatalog'
 import BlockCraftPlay, { FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
 import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, type Herd } from './animals'
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
-import { CRAFTED } from './recipes'
+import { CRAFTED, INGREDIENTS, isCrafted } from './recipes'
+import { CART_STEP_MS } from './rails'
 import { NEW_WORLD } from './terrain'
 import type { CraftSceneOptions, SceneApi } from './useCraftScene'
-import { noteStep, playCraftSound, playNote } from './sounds'
-import { decodeGame, SAVE_KEY } from './save'
-import { blockAt, createWorld, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialDef, PALETTE, startWalker, TREASURES, type Position, type World } from './world'
+import { noteStep } from './notePitches'
+import { MUSIC_BEAT_MS, readMusicRows } from './useMusicBox'
+import { playCraftSound, playNote } from './sounds'
+import { decodeGame, SAVE_KEY, type Game } from './save'
+import { blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
 
 const scene = vi.hoisted(() => ({ options: null as unknown as CraftSceneOptions, api: { current: null as SceneApi | null } }))
 vi.mock('./useCraftScene', () => ({ useCraftScene: (options: CraftSceneOptions) => { scene.options = options; return { setContainer: () => {}, failed: false, api: scene.api } } }))
 vi.mock('./sounds', async importOriginal => ({ ...await importOriginal<typeof import('./sounds')>(), playCraftSound: vi.fn(), playNote: vi.fn() }))
 // jsdom は canvas に かけない。ちずの しるしは DOM で たしかめる。
 beforeAll(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) })
+// jsdom の dialog は開閉メソッドを実装しない。実際のフォーカスと Escape はブラウザで確認する。
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  HTMLDialogElement.prototype.close = function () { this.open = false }
+})
+afterAll(() => {
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal')
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close')
+})
 beforeEach(() => { localStorage.clear(); scene.api.current = null; vi.mocked(playCraftSound).mockClear(); vi.mocked(playNote).mockClear() })
 const world = (): World => scene.options.world
 const blocks = () => [...world().blocks()]
 function mount() { return render(<MemoryRouter><BlockCraftPlay /></MemoryRouter>) }
 /** こまかい そうさは、ばしょの きまった ちいさな くさはらの つづきから たしかめる。 */
-async function start(world = createWorld(), herd: Herd = herdFrom(ANIMAL_SPAWNS)) {
+async function start(world = createWorld(), herd: Herd = herdFrom(ANIMAL_SPAWNS), sherds?: Game['sherds']) {
   const user = userEvent.setup()
-  writeGame({ world, biome: 'meadow', wheat: 0, herd, seed: 0 })
+  writeGame({ world, biome: 'meadow', wheat: 0, herd, seed: 0, sherds })
   mount()
   await user.click(screen.getByRole('button', { name: /つづきから あそぶ/ }))
   return user
@@ -39,8 +51,18 @@ async function startNew(name = 'くさはら') {
   await user.click(screen.getByRole('button', { name }))
   return { user, view }
 }
-const api = (): SceneApi => ({ heading: () => ({ x: 1, z: 0 }), turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn() })
+const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn() })
 const tap = (position: Position, normal: Position = { x: 0, y: 1, z: 0 }, direction: Position = { x: 0, y: -1, z: 1 }) => act(() => scene.options.onPick(position, normal, direction))
+async function openPicker(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'ブロック' }))
+  return screen.getByRole('dialog', { name: 'ブロックを えらぶ' })
+}
+async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const quick = screen.queryByRole('button', { name })
+  if (quick) { await user.click(quick); return }
+  const picker = await openPicker(user)
+  await user.click(within(picker).getByRole('button', { name }))
+}
 
 it('shows only the essential controls', async () => {
   await start()
@@ -50,8 +72,73 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・よる・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ざいりょう、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(3 + 2 + 5 + PALETTE.length + 2)
+  // ヘッダー（もどる・よる・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(3 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+})
+
+it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
+  const grid = createWorld()
+  const from = { x: 8, y: 3, z: 8 }, corner = { ...from, x: 7 }, end = { ...corner, z: 9 }
+  for (const p of [from, corner, end]) editWorld(grid, { ...p, y: 2 }, p === end ? 'detector_station_rail' : p === corner ? 'powered_rail' : 'rail', 'paint')
+  const note = { ...end, z: 10, y: 2 }
+  editWorld(grid, note, 'note', 'paint')
+  editWorld(grid, { ...corner, x: 6, y: 2 }, 'redstone_block', 'paint')
+  editWorld(grid, from, 'minecart', 'place')
+  const user = await start(grid)
+  tap(from)
+  const button = (name: RegExp) => screen.getByRole('button', { name })
+  await user.click(button(/はしる/))
+  vi.useFakeTimers()
+  try {
+    // いったん停止し、テスト用の時計で再出発する。
+    fireEvent.click(button(/とまる/))
+    fireEvent.click(button(/はしる/))
+    act(() => { vi.advanceTimersByTime(CART_STEP_MS) })
+    expect(scene.options.walker).toEqual(corner)
+    act(() => { vi.advanceTimersByTime(179) })
+    expect(scene.options.walker).toEqual(corner)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(scene.options.walker).toEqual(end)
+    expect(playNote).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status')).toHaveTextContent('えきに ついたよ')
+    act(() => { vi.advanceTimersByTime(CART_STEP_MS * 2) })
+    expect(scene.options.walker).toEqual(end)
+  } finally { vi.useRealTimers() }
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.world.materialAt(end)).toBe('minecart')
+  await user.click(button(/おりる/))
+  expect(scene.options.walker).toEqual(end)
+  expect(screen.queryByRole('group', { name: 'トロッコの そうさ' })).not.toBeInTheDocument()
+  await user.click(button(/もどす/))
+  expect(world().materialAt(from)).toBe('minecart')
+  expect(world().materialAt(end)).toBeUndefined()
+  expect(world().materialAt(note)).toBe('note')
+  expect(playNote).toHaveBeenCalledTimes(1)
+})
+
+it('upgrades adjacent tracks with redstone dust and copies gold rails in build mode', async () => {
+  const grid = createWorld(), mid = { x: 8, y: 2, z: 8 }, station = { ...mid, x: 9 }
+  const field = { ...mid, z: 9 }, ground = grid.materialAt(field)
+  editWorld(grid, mid, 'rail', 'paint')
+  editWorld(grid, station, 'station_rail', 'paint')
+  localStorage.setItem(CRAFTED_KEY, JSON.stringify(CRAFTED))
+  const user = await start(grid)
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await choose(user, 'あかい こな')
+  await user.click(button(/ぬる/))
+  await user.click(button(/ひろく/))
+  tap(mid)
+  expect(world().materialAt(mid)).toBe('detector_rail')
+  expect(world().materialAt(station)).toBe('detector_station_rail')
+  expect(world().materialAt(field)).toBe(ground)
+  await user.click(button(/ひろく/))
+  await choose(user, 'きん')
+  tap(mid)
+  expect(world().materialAt(mid)).toBe('powered_rail')
+  act(() => scene.options.onHold?.(mid))
+  await user.click(button(/おく/))
+  tap(field)
+  expect(world().materialAt({ ...field, y: 3 })).toBe('powered_rail')
 })
 
 it('switches between day and night without adding messages', async () => {
@@ -61,7 +148,7 @@ it('switches between day and night without adding messages', async () => {
   expect(scene.options.night).toBe(true)
   expect(screen.getByRole('button', { name: 'よる' })).toHaveAttribute('aria-pressed', 'true')
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'ダイヤ' }))
+  await choose(user, 'ダイヤ')
   fireEvent.keyDown(screen.getByRole('application'), { key: 'Enter' })
   expect(blockAt(world(), { x: 8, y: 3, z: 8 })?.material).toBe('diamond')
 })
@@ -95,7 +182,7 @@ it('starts, places and mines blocks, undoes, saves and resumes after re-entry', 
 
 it('supports material selection, keyboard cursor, reset cancellation and undoing reset', async () => {
   const user = await start()
-  await user.click(screen.getByRole('button', { name: 'れんが' }))
+  await choose(user, 'れんが')
   fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowRight' })
   fireEvent.keyDown(screen.getByRole('application'), { key: 'Enter' })
   expect(blockAt(world(), { x: 9, y: 3, z: 8 })).toEqual({ x: 9, y: 3, z: 8, material: 'brick' })
@@ -128,7 +215,7 @@ it('handles invalid saves and reports storage failure without losing play state'
 it('places and mines a 3×3 area at once when ひろく is on, and undoes it in one step', async () => {
   const user = await start()
   const initial = blocks()
-  await user.click(screen.getByRole('button', { name: 'いし' }))
+  await choose(user, 'いし')
   await user.click(screen.getByRole('button', { name: '🔲 ひろく' }))
   expect(screen.getByRole('button', { name: '🔲 ひろく' })).toHaveAttribute('aria-pressed', 'true')
   tap({ x: 8, y: 2, z: 8 })
@@ -206,8 +293,8 @@ it('walks around the world with the pad and keyboard, climbing one step and acti
   tap({ x: 10, y: 2, z: 8 })
   fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowUp' })
   expect(scene.options.walker).toEqual({ x: 10, y: 4, z: 8 })
-  // 2だんは のぼれない
-  for (let y = 2; y <= 4; y++) tap({ x: 11, y, z: 8 })
+  // 2だんも のぼれるが、3だんは のぼれない
+  for (let y = 2; y <= 5; y++) tap({ x: 11, y, z: 8 })
   fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowUp' })
   expect(scene.options.walker).toEqual({ x: 10, y: 4, z: 8 })
   fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowDown' })
@@ -232,12 +319,41 @@ const touch = (animal: Animal, cell: Cell = animal) => act(() => scene.options.o
 const wheatCount = (n: number) => screen.getByLabelText(`もっている こむぎ ${n}こ`)
 /** はたけに たねを うえて、3かい タッチして こむぎを とる。 */
 async function harvest(user: ReturnType<typeof userEvent.setup>, times = 1) {
-  await user.click(screen.getByRole('button', { name: 'たね' }))
+  await choose(user, 'たね')
   tap({ x: 8, y: 2, z: 8 })
   const seed = { x: 8, y: 3, z: 8 }
   expect(blockAt(world(), { x: 8, y: 2, z: 8 })?.material).toBe('farmland')
   for (let i = 0; i < times * 3; i++) tap(seed)
 }
+
+it('bakes three harvested wheat into bread on an empty workbench and can undo both steps', async () => {
+  const user = await start()
+  const table = { x: 9, y: 3, z: 8 }
+  const loaf = { ...table, y: 4 }
+  const bake = () => screen.getByRole('button', { name: /パンを やく/ })
+  await choose(user, 'クラフト')
+  tap({ ...table, y: 2 })
+  tap(table)
+  expect(bake()).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  await harvest(user, 3)
+  tap(table)
+  await user.click(bake())
+  expect(wheatCount(0)).toBeInTheDocument()
+  expect(world().materialAt(loaf)).toBe('bread')
+  tap(table)
+  expect(bake()).toBeDisabled()
+  expect(bake()).toHaveTextContent('だいの うえを あけて')
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  tap(loaf)
+  expect(world().materialAt(loaf)).toBeUndefined()
+  const undo = screen.getByRole('button', { name: /もどす/ })
+  await user.click(undo)
+  expect(world().materialAt(loaf)).toBe('bread')
+  await user.click(undo)
+  expect(world().materialAt(loaf)).toBeUndefined()
+  expect(wheatCount(3)).toBeInTheDocument()
+})
 
 it('makes an animal hop with a sound when it is tapped without wheat', async () => {
   await start()
@@ -320,12 +436,171 @@ it('shows a treasure map and jumps to the touched place, by camera or on foot', 
   await user.click(screen.getByRole('button', { name: 'ちず' }))
   await user.click(screen.getByRole('button', { name: 'とじる' }))
   expect(scene.options.cursor).toEqual({ x: 70, y: 0, z: 20 })
+  await user.click(map)
+  await user.click(screen.getByRole('button', { name: /ひろばへ かえる/ }))
+  expect(scene.options.cursor).toEqual({ x: 48, y: 0, z: 48 })
+  expect(scene.api.current.focus).toHaveBeenLastCalledWith(48, 48)
   await user.click(screen.getByRole('button', { name: '⛏️ こわす' }))
   const [treasure] = world().treasures
   for (let y = world().topY(treasure.x, treasure.z); y >= 1; y--) tap({ x: treasure.x, y, z: treasure.z })
   expect(screen.getByRole('status')).toHaveTextContent('みつけた')
   expect(screen.getByRole('button', { name: 'ちず' }).querySelectorAll('[data-treasure]')).toHaveLength(treasures - 1)
   expect(screen.getByLabelText(`みつけた たから 1こ（ぜんぶで ${treasures}こ）`)).toBeInTheDocument()
+})
+
+it('writes separate shelf books, discards a draft, and restores the note when undoing a removal', async () => {
+  const user = await start()
+  const shelf = { x: 8, y: 3, z: 8 }, other = { ...shelf, x: 9 }
+  await choose(user, 'ほんだな')
+  for (const p of [shelf, other]) tap({ ...p, y: 2 })
+  await choose(user, 'き')
+  tap(shelf)
+  await user.click(screen.getByRole('button', { name: 'かく' }))
+  const input = screen.getByRole('textbox', { name: 'ほんの ぶんしょう' })
+  fireEvent.change(input, { target: { value: 'きたに とうが ある\n🗺️' } })
+  await user.click(screen.getByRole('button', { name: 'ほんだなに しまう' }))
+  tap(other)
+  expect(screen.getByText('まだ なにも かいていないよ。')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  tap(shelf)
+  expect(screen.getByRole('dialog')).toHaveTextContent('きたに とうが ある')
+  await user.click(screen.getByRole('button', { name: 'かきなおす' }))
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'かわ' } })
+  await user.click(screen.getByRole('button', { name: 'やめる' }))
+  tap(shelf)
+  await user.click(screen.getByRole('button', { name: 'うつしを とる' }))
+  expect(screen.getByRole('button', { name: 'うつしを もっている' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  tap(other)
+  await user.click(screen.getByRole('button', { name: 'うつしを つかう' }))
+  expect(screen.getByRole('textbox')).toHaveValue('きたに とうが ある\n🗺️')
+  await user.click(screen.getByRole('button', { name: /ほんだなの ばしょを かく/ }))
+  expect(screen.getByRole('textbox')).toHaveValue('きたに とうが ある\n🗺️\nX 9 Y 3 Z 8')
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'とうの うつし' } })
+  await user.click(screen.getByRole('button', { name: 'ほんだなに しまう' }))
+  const index = world().index(shelf)
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.books?.[world().index(other)]).toBe('とうの うつし')
+  expect(readGame()?.copiedBook).toBe('きたに とうが ある\n🗺️')
+  expect(readGame()?.books?.[index]).toBe('きたに とうが ある\n🗺️')
+  await user.click(screen.getByRole('button', { name: /こわす/ }))
+  tap(shelf)
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.books?.[index]).toBeUndefined()
+  await user.click(screen.getByRole('button', { name: /もどす/ }))
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.books?.[index]).toBe('きたに とうが ある\n🗺️')
+})
+
+it('uses map coordinates to travel to an exact cell and prevents out-of-world travel', async () => {
+  const user = await start()
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'ちず' }))
+  await user.click(screen.getByRole('button', { name: /ざひょう/ }))
+  const x = screen.getByRole('spinbutton', { name: 'X' }), z = screen.getByRole('spinbutton', { name: 'Z' })
+  expect(x).toHaveValue(8)
+  fireEvent.change(x, { target: { value: '16' } })
+  await user.click(screen.getByRole('button', { name: 'ここへ いく' }))
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  fireEvent.change(x, { target: { value: '0' } })
+  fireEvent.change(z, { target: { value: '15' } })
+  await user.click(screen.getByRole('button', { name: 'ここへ いく' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(scene.options.cursor).toEqual({ x: 0, y: 0, z: 15 })
+  expect(scene.api.current.focus).toHaveBeenLastCalledWith(0, 15)
+})
+
+it('switches a wired lamp from a distant lever, saves it, and undoes cutting the wire', async () => {
+  const user = await startCrafted()
+  const lever = { x: 7, y: 3, z: 8 }, wire = { x: 8, y: 3, z: 8 }, lamp = { x: 9, y: 3, z: 8 }
+  for (const [label, at] of [['レバー', lever], ['あかい こな', wire], ['かいろランプ', lamp]] as const) {
+    await choose(user, label)
+    tap({ ...at, y: 2 })
+  }
+  tap(lever)
+  expect(world().materialAt(lamp)).toBe('redstone_lamp_on')
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.materialAt(lamp)).toBe('redstone_lamp_on')
+  await user.click(screen.getByRole('button', { name: /こわす/ }))
+  tap(wire)
+  expect(world().materialAt(lamp)).toBe('redstone_lamp')
+  await user.click(screen.getByRole('button', { name: /もどす/ }))
+  expect(world().materialAt(lamp)).toBe('redstone_lamp_on')
+})
+
+it('plays a wired note on the rising edge and keeps its instrument when it stays powered', async () => {
+  const user = await startCrafted()
+  const at = { x: 8, y: 3, z: 8 }, note = { ...at, y: 4 }, lever = { ...note, x: 9 }
+  editWorld(world(), { ...lever, y: 3 }, 'stone', 'place')
+  await choose(user, 'きん')
+  tap({ ...at, y: 2 })
+  await choose(user, 'おんぷ')
+  tap(at)
+  await choose(user, 'レバー')
+  tap({ ...lever, y: 3 })
+  tap(lever)
+  expect(playNote).toHaveBeenCalledExactlyOnceWith(noteStep(4), 'ベル')
+  expect(world().materialAt(note)).toBe('note_on')
+  tap(lever)
+  expect(playNote).toHaveBeenCalledTimes(1)
+  tap(lever)
+  tap(note)
+  expect(playNote).toHaveBeenCalledTimes(3)
+  expect(playNote).toHaveBeenLastCalledWith(noteStep(4), 'ベル')
+})
+
+it('extends a scaffold from below with bamboo and stops under a ceiling', async () => {
+  const user = await startCrafted()
+  const base = { x: 8, y: 3, z: 8 }
+  await choose(user, 'あしば')
+  tap({ ...base, y: 2 })
+  await choose(user, 'たけ')
+  tap(base)
+  tap(base)
+  expect(world().materialAt({ ...base, y: 5 })).toBe('scaffolding')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt({ ...base, y: 5 })).toBeUndefined()
+  await choose(user, 'いし')
+  tap({ ...base, y: 4 })
+  await choose(user, 'たけ')
+  tap(base)
+  expect(screen.getByRole('status')).toHaveTextContent('うえを あけてね')
+  expect(world().materialAt({ ...base, y: 5 })).toBe('stone')
+})
+
+it('attaches ladders facing away from each wall and extends them in the same plane', async () => {
+  const user = await startCrafted()
+  const wall = { x: 8, y: 4, z: 8 }
+  editWorld(world(), { ...wall, y: 3 }, 'stone', 'place')
+  editWorld(world(), wall, 'stone', 'place')
+  await choose(user, 'はしご')
+  editWorld(world(), { ...wall, y: 5 }, 'stone', 'place')
+  for (const [dx, dz, material] of [[1, 0, 'ladder_3'], [-1, 0, 'ladder_1'], [0, 1, 'ladder_2'], [0, -1, 'ladder']] as const) {
+    const at = { ...wall, x: wall.x + dx, z: wall.z + dz }
+    tap(wall, { x: dx, y: 0, z: dz })
+    expect(world().materialAt(at)).toBe(material)
+    tap(at)
+    expect(world().materialAt({ ...at, y: at.y + 1 })).toBe(material)
+  }
+})
+
+it('shows climbing controls on a ladder and moves one rung by touch or keyboard', async () => {
+  const placed = createWorld()
+  for (const y of [3, 4, 5]) editWorld(placed, { x: 8, y, z: 8 }, 'ladder_south', 'place')
+  const user = await start(placed)
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  const up = screen.getByRole('button', { name: 'のぼる' }), down = screen.getByRole('button', { name: 'おりる' })
+  expect(down).toBeDisabled()
+  await user.click(up)
+  expect(scene.options.walker?.y).toBe(4)
+  const sceneView = screen.getByRole('application')
+  fireEvent.keyDown(sceneView, { key: 'PageUp' })
+  fireEvent.keyDown(sceneView, { key: 'PageUp' })
+  expect(up).toBeDisabled()
+  expect(scene.options.walker?.y).toBe(6)
+  fireEvent.keyDown(sceneView, { key: 'PageDown' })
+  await user.click(down)
+  expect(scene.options.walker?.y).toBe(4)
 })
 
 it('keeps walking while a walk button is held, and takes one step for a tap', async () => {
@@ -401,11 +676,51 @@ it('feeds wheat to animals to make friends and babies, and keeps them in the sav
   expect(wheatCount(1)).toBeInTheDocument()
 })
 
+it('dyes a sheep from a flower or dye card, shears that color and crafts a matching carpet', async () => {
+  const user = await start(), button = (name: string | RegExp) => screen.getByRole('button', { name })
+  const sheep = herd()[0], table = { x: 8, y: 3, z: 8 }
+  await choose(user, 'クラフト')
+  tap({ ...table, y: 2 })
+  tap(table)
+  const locked = screen.getByRole('button', { name: 'あかの カーペットの レシピ' })
+  expect(locked).toBeDisabled()
+  await user.click(button('とじる'))
+  await choose(user, 'ポピー')
+  await user.click(button(/ぬる/))
+  touch(sheep)
+  expect(herd()[0].wool).toBe('red')
+  await choose(user, 'くさ')
+  touch(herd()[0])
+  const dyes = screen.getByRole('dialog')
+  await user.click(within(dyes).getByRole('button', { name: 'ラピスラズリで あおに そめる' }))
+  expect(herd()[0].wool).toBe('navy')
+  await user.click(button(/もどす/))
+  expect(herd()[0].wool).toBe('red')
+  await user.click(button(/こわす/))
+  touch(herd()[0])
+  expect(button('あか')).toBeEnabled()
+  await user.click(button(/おく/))
+  tap(table)
+  await user.click(button('あかの カーペットの レシピ'))
+  await user.click(button('あかの カーペットを つくる'))
+  const floor = { ...table, x: 7 }
+  tap({ ...floor, y: 2 })
+  expect(world().materialAt(floor)).toBe('carpet_red')
+  await choose(user, 'イカスミ')
+  await user.click(button(/ぬる/))
+  tap(floor)
+  await user.click(button(/ほぞん/))
+  expect(readGame()!.world.materialAt(floor)).toBe('carpet_black')
+  expect(readGame()!.herd[0]).toMatchObject({ wool: 'red', sheared: true })
+})
+
 it('shears sheep in mining mode to collect wool colors for the palette', async () => {
   const user = await start()
-  const locked = screen.getAllByRole('button', { name: 'ひつじの けを とると つかえる' })
-  expect(locked).toHaveLength(4)
+  let picker = await openPicker(user)
+  const locked = within(picker).getAllByRole('button', { name: 'ひつじの けを とると つかえる' })
+  expect(locked).toHaveLength(16)
   expect(locked.every(button => (button as HTMLButtonElement).disabled)).toBe(true)
+  await user.click(within(picker).getByRole('button', { name: 'とじる' }))
   await user.click(screen.getByRole('button', { name: '⛏️ こわす' }))
   const pink = herd().find(a => a.wool === 'pink')!
   touch(pink)
@@ -413,7 +728,7 @@ it('shears sheep in mining mode to collect wool colors for the palette', async (
   expect(screen.getByRole('status')).toHaveTextContent('ピンクの けいとが とれた')
   expect(herd().find(a => a.id === pink.id)?.sheared).toBe(true)
   expect(JSON.parse(localStorage.getItem(WOOL_KEY)!)).toEqual(['pink'])
-  await user.click(screen.getByRole('button', { name: 'ピンク' }))
+  await choose(user, 'ピンク')
   tap({ x: 8, y: 2, z: 8 })
   expect(blocks().some(b => b.material === 'wool_pink')).toBe(true)
   // けが ないと もう とれない
@@ -421,12 +736,13 @@ it('shears sheep in mining mode to collect wool colors for the palette', async (
   await user.click(screen.getByRole('button', { name: '⛏️ こわす' }))
   touch(herd().find(a => a.id === pink.id)!)
   expect(playCraftSound).toHaveBeenLastCalledWith('pet')
-  expect(screen.getAllByRole('button', { name: 'ひつじの けを とると つかえる' })).toHaveLength(3)
+  picker = await openPicker(user)
+  expect(within(picker).getAllByRole('button', { name: 'ひつじの けを とると つかえる' })).toHaveLength(15)
 })
 
 it('hardens lava that touches water with a sizzle', async () => {
   const user = await start()
-  await user.click(screen.getByRole('button', { name: 'ようがん' }))
+  await choose(user, 'ようがん')
   // みずうみ（z<2）の なかへ おくと すぐ かたまる
   tap({ x: 4, y: 2, z: 2 }, { x: 0, y: 0, z: -1 })
   expect(playCraftSound).toHaveBeenLastCalledWith('cool')
@@ -449,7 +765,7 @@ it('reports save failure and resumes the previous complete save', async () => {
   const saved = localStorage.getItem(SAVE_KEY)
   expect(saved).not.toBeNull()
   touch(herd()[0])
-  await user.click(screen.getByRole('button', { name: 'れんが' }))
+  await choose(user, 'れんが')
   tap({ x: 9, y: 2, z: 8 })
   const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError') })
   try {
@@ -467,7 +783,7 @@ it('reports save failure and resumes the previous complete save', async () => {
 it('undoes a reset after construction, harvesting and an animal edit, then undoes earlier edits', async () => {
   const user = await start()
   const undo = () => user.click(screen.getByRole('button', { name: '↩ もどす' }))
-  await user.click(screen.getByRole('button', { name: 'れんが' }))
+  await choose(user, 'れんが')
   tap({ x: 9, y: 2, z: 8 })
   await harvest(user, 2)
   touch(herd()[0])
@@ -503,8 +819,10 @@ const sounds = () => vi.mocked(playCraftSound).mock.calls.map(([sound]) => sound
 
 it('crafts new blocks at the crafting table and keeps them unlocked in other worlds', async () => {
   const user = await start()
-  expect(screen.getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length)
-  await user.click(screen.getByRole('button', { name: 'クラフト' }))
+  let picker = await openPicker(user)
+  expect(within(picker).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length)
+  await user.click(within(picker).getByRole('button', { name: 'とじる' }))
+  await choose(user, 'クラフト')
   tap({ x: 8, y: 2, z: 8 })
   expect(blockAt(world(), { x: 8, y: 3, z: 8 })?.material).toBe('workbench')
   const built = blocks()
@@ -514,9 +832,9 @@ it('crafts new blocks at the crafting table and keeps them unlocked in other wor
   expect(within(panel).getByRole('button', { name: 'まだ できない' })).toBeDisabled()
   await user.click(within(panel).getByRole('button', { name: 'きを ならべる' }))
   await user.click(within(panel).getByRole('button', { name: 'ひかりを ならべる' }))
-  // ランタンに つかう たいまつ・はなびに つかう ばくだん・オルゴールに つかう おんぷは まだ つくって いない
+  // クラフトが必要な材料は、初めて作るまで使えない。
   expect(within(panel).getByRole('button', { name: 'ランタンの レシピ' })).toBeDisabled()
-  expect(within(panel).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(3)
+  expect(within(panel).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(INGREDIENTS.filter(isCrafted).length)
   expect(within(panel).getByLabelText(`つくった ブロック 0こ（ぜんぶで ${CRAFTED.length}こ）`)).toHaveTextContent(`✓ 0/${CRAFTED.length}`)
   await user.click(within(panel).getByRole('button', { name: 'たいまつを つくる' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -549,8 +867,9 @@ it('crafts new blocks at the crafting table and keeps them unlocked in other wor
   // つくった ものは ほかの せかいでも つかえる
   await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
   await user.click(screen.getByRole('button', { name: 'さばく' }))
-  expect(screen.getByRole('button', { name: 'たいまつ' })).toBeEnabled()
-  expect(screen.getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length - 1)
+  picker = await openPicker(user)
+  expect(within(picker).getByRole('button', { name: 'たいまつ' })).toBeEnabled()
+  expect(within(picker).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length - 1)
 })
 
 it('keeps keyboard focus in the crafting table when full slots do not match a recipe', async () => {
@@ -574,13 +893,17 @@ it('chooses an already crafted block again from the crafting table, and by a lon
   const placed = createWorld()
   editWorld(placed, { x: 9, y: 3, z: 8 }, 'door', 'place')
   const user = await start(placed)
-  expect(screen.queryByRole('button', { name: 'ドア' })).not.toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length)
+  let picker = await openPicker(user)
+  expect(within(picker).queryByRole('button', { name: 'ドア' })).not.toBeInTheDocument()
+  expect(within(picker).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length)
+  await user.click(within(picker).getByRole('button', { name: 'とじる' }))
   // ほぞんした せかいに ある ドアを ながおしすると つかえる ように なる
   act(() => scene.options.onHold?.({ x: 9, y: 3, z: 8 }))
   expect(screen.getByRole('button', { name: 'ドア' })).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length - 1)
-  await user.click(screen.getByRole('button', { name: 'クラフト' }))
+  picker = await openPicker(user)
+  expect(within(picker).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length - 1)
+  await user.click(within(picker).getByRole('button', { name: 'とじる' }))
+  await choose(user, 'クラフト')
   tap({ x: 8, y: 2, z: 8 })
   tap({ x: 8, y: 3, z: 8 })
   const panel = screen.getByRole('dialog', { name: 'クラフトだい' })
@@ -588,7 +911,7 @@ it('chooses an already crafted block again from the crafting table, and by a lon
   await user.click(within(panel).getByRole('button', { name: 'ドアを つくる' }))
   expect(screen.getByRole('status')).toHaveTextContent('ドアを えらんだよ')
   expect(screen.getByRole('button', { name: 'ドア' })).toHaveAttribute('aria-pressed', 'true')
-  await user.click(screen.getByRole('button', { name: 'クラフト' }))
+  await choose(user, 'クラフト')
   tap({ x: 8, y: 3, z: 8 })
   await user.click(screen.getByRole('button', { name: 'とじる' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -596,7 +919,10 @@ it('chooses an already crafted block again from the crafting table, and by a lon
 
 it('sleeps in a bed only at night, waking up in the morning', async () => {
   const user = await startCrafted()
-  await user.click(screen.getByRole('button', { name: 'ベッド' }))
+  await choose(user, 'どう')
+  const copper = { x: 9, y: 3, z: 8 }
+  tap({ ...copper, y: 2 })
+  await choose(user, 'ベッド')
   tap({ x: 8, y: 2, z: 8 })
   const bed = { x: 8, y: 3, z: 8 }
   expect(blockAt(world(), bed)?.material).toBe('bed')
@@ -616,12 +942,23 @@ it('sleeps in a bed only at night, waking up in the morning', async () => {
     expect(playCraftSound).toHaveBeenLastCalledWith('morning')
     expect(screen.getByRole('button', { name: 'よる' })).toHaveAttribute('aria-pressed', 'false')
   } finally { vi.useRealTimers() }
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.materialAt(copper)).toBe('exposed_copper')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(copper)).toBe('copper_block')
+  expect(readGame()?.world.homeBed()).toEqual(bed)
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  await user.click(screen.getByRole('button', { name: 'ちず' }))
+  expect(screen.getByLabelText('ねた ベッド')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /ベッドへ/ }))
+  expect(scene.options.walker).toEqual({ ...bed, y: bed.y + 1 })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 it('opens and closes a door by touch, walks through it only while open, and undoes it', async () => {
   const user = await startCrafted()
   scene.api.current = api()
-  await user.click(screen.getByRole('button', { name: 'ドア' }))
+  await choose(user, 'ドア')
   const door = { x: 9, y: 3, z: 8 }
   tap({ x: 9, y: 2, z: 8 })
   // ドアの てまえから あるく
@@ -645,7 +982,7 @@ it('opens and closes a door by touch, walks through it only while open, and undo
 it('lights a bomb by touch, blows up the blocks around it after a moment, and undoes the blast', async () => {
   const user = await startCrafted()
   scene.api.current = api()
-  await user.click(screen.getByRole('button', { name: 'ばくだん' }))
+  await choose(user, 'ばくだん')
   const bomb = { x: 8, y: 3, z: 8 }
   tap({ x: 8, y: 2, z: 8 })
   const built = blocks()
@@ -681,7 +1018,7 @@ it('lights a bomb by touch, blows up the blocks around it after a moment, and un
 
 it('stops a lit fuse when leaving the game', async () => {
   const user = await startCrafted()
-  await user.click(screen.getByRole('button', { name: 'ばくだん' }))
+  await choose(user, 'ばくだん')
   tap({ x: 8, y: 2, z: 8 })
   vi.useFakeTimers()
   try {
@@ -692,32 +1029,194 @@ it('stops a lit fuse when leaving the game', async () => {
   } finally { vi.useRealTimers() }
 })
 
+it('plays the instrument selected by the block directly beneath each note', async () => {
+  const bases = [
+    ['plank', 'ベース'], ['gold', 'ベル'], ['quartz', 'もっきん'], ['stone', 'バスドラム'], ['sand', 'スネア'],
+    ['blue_glass', 'ハイハット'], ['clay', 'フルート'], ['hay', 'バンジョー'], ['pumpkin', 'ディジュリドゥ'], ['emerald', 'シンセ'],
+  ] as const
+  const stage = createWorld()
+  for (const [index, [base]] of bases.entries()) {
+    const x = 3 + index
+    stage.change(write => {
+      write({ x, y: 3, z: 8 }, materialCode(base))
+      write({ x, y: 4, z: 8 }, materialCode('note'))
+    })
+  }
+  await start(stage)
+  for (const [index, [, instrument]] of bases.entries()) {
+    tap({ x: 3 + index, y: 4, z: 8 })
+    expect(playNote).toHaveBeenLastCalledWith(noteStep(4), instrument)
+    expect(screen.getByRole('status')).toHaveTextContent(instrument)
+  }
+})
+
+it('remembers the chosen pitch for a powered bell, deletes it with the note and restores it on undo', async () => {
+  const stage = createWorld()
+  const note = { x: 8, y: 4, z: 8 }, lever = { ...note, x: 9 }
+  stage.change(write => {
+    write({ ...note, y: 3 }, materialCode('gold'))
+    write(note, materialCode('note'))
+    write(lever, materialCode('lever'))
+  })
+  localStorage.setItem(CRAFTED_KEY, JSON.stringify(['paper']))
+  const user = await start(stage)
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await choose(user, 'かみ')
+  tap(note)
+  await user.click(button('ひくい ド'))
+  expect(playNote).toHaveBeenLastCalledWith(0, 'ベル')
+  await user.click(button('この おとに する'))
+  tap(lever)
+  expect(world().materialAt(note)).toBe('note_on')
+  expect(playNote).toHaveBeenLastCalledWith(0, 'ベル')
+  tap(note)
+  await user.click(button('たかい ファ♯'))
+  await user.click(button('やめる'))
+  await choose(user, 'いし')
+  tap(note)
+  expect(playNote).toHaveBeenLastCalledWith(0, 'ベル')
+  await user.click(button(/こわす/))
+  tap(note)
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.notePitches).toBeUndefined()
+  await user.click(button(/もどす/))
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.notePitches).toEqual({ [stage.index(note)]: 0 })
+})
+
 it('plays a note block by touch and by walking onto it, higher as it goes up', async () => {
   const user = await startCrafted()
   scene.api.current = api()
-  await user.click(screen.getByRole('button', { name: 'おんぷ' }))
+  await choose(user, 'おんぷ')
   const note = { x: 9, y: 3, z: 8 }
   tap({ x: 9, y: 2, z: 8 })
   const built = blocks()
   tap(note)
-  expect(playNote).toHaveBeenLastCalledWith(noteStep(3))
+  expect(playNote).toHaveBeenLastCalledWith(noteStep(3), 'オルゴール')
   expect(screen.getByRole('status')).toHaveTextContent('🎵 ミ')
   expect(blocks()).toEqual(built)
   expect(screen.getByRole('button', { name: '↩ もどす' })).toBeEnabled()
-  expect([1, 2, 8, 9].map(noteStep)).toEqual([0, 1, 7, 0])
+  expect([1, 2, 8, 9].map(noteStep)).toEqual([12, 14, 24, 12])
   vi.mocked(playNote).mockClear()
   fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowLeft' })
   await user.click(screen.getByRole('button', { name: 'あるく' }))
   expect(scene.options.walker).toEqual({ x: 8, y: 3, z: 8 })
   await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
   expect(scene.options.walker).toEqual({ x: 9, y: 4, z: 8 })
-  expect(playNote).toHaveBeenLastCalledWith(noteStep(3))
+  expect(playNote).toHaveBeenLastCalledWith(noteStep(3), 'オルゴール')
   expect(playCraftSound).not.toHaveBeenLastCalledWith('step')
+})
+
+it('uses the saved note when a walker steps onto the block', async () => {
+  const stage = createWorld(), note = { x: 9, y: 3, z: 8 }
+  editWorld(stage, note, 'note', 'place')
+  writeGame({ world: stage, biome: 'meadow', wheat: 0, herd: [], seed: 0, notePitches: { [stage.index(note)]: 6 } })
+  mount()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /つづきから あそぶ/ }))
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  expect(playNote).toHaveBeenLastCalledWith(6, 'オルゴール')
+})
+
+it('weathers a patch of copper through three stages and polishes it again after saving', async () => {
+  const user = await startCrafted()
+  const center = { x: 8, y: 3, z: 8 }
+  const next = { ...center, x: 9 }, stone = { ...center, z: 9 }
+  await choose(user, 'どう')
+  for (const p of [center, next]) tap({ ...p, y: 2 })
+  await choose(user, 'いし')
+  tap({ ...stone, y: 2 })
+  await user.click(screen.getByRole('button', { name: /ぬる/ }))
+  await user.click(screen.getByRole('button', { name: /ひろく/ }))
+  await choose(user, 'みず')
+  for (const stage of ['exposed_copper', 'weathered_copper', 'oxidized_copper']) {
+    tap(center)
+    expect([center, next].map(p => world().materialAt(p))).toEqual([stage, stage])
+    expect(world().materialAt(stone)).toBe('stone')
+  }
+  tap(center)
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.materialAt(next)).toBe('oxidized_copper')
+  await choose(user, 'スポンジ')
+  tap(center)
+  expect(world().materialAt(next)).toBe('weathered_copper')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(next)).toBe('oxidized_copper')
+  act(() => scene.options.onHold?.(center))
+  expect(screen.getByRole('button', { name: 'どう' })).toHaveAttribute('aria-pressed', 'true')
+  await user.click(screen.getByRole('button', { name: /ひろく/ }))
+  tap(stone)
+  expect(world().materialAt(stone)).toBe('oxidized_copper')
+  await choose(user, 'どう')
+  tap(stone)
+  expect(world().materialAt(stone)).toBe('copper_block')
+})
+
+it('keeps the shape and recipe of a weathered copper grate when copying its waxed finish', async () => {
+  const user = await startCrafted()
+  const btn = (name: string | RegExp) => screen.getByRole('button', { name })
+  const from = { x: 8, y: 3, z: 8 }, to = { ...from, x: 9 }
+  await choose(user, 'どうの あみ')
+  tap({ ...from, y: 2 })
+  await user.click(btn(/ぬる/))
+  await choose(user, 'みず')
+  tap(from)
+  await choose(user, 'はちみつ')
+  tap(from)
+  act(() => scene.options.onHold?.(from))
+  expect(btn('どうの あみ')).toHaveAttribute('aria-pressed', 'true')
+  await user.click(btn(/おく/))
+  tap({ ...to, y: 2 })
+  expect(world().materialAt(to)).toBe('waxed_exposed_copper_grate')
+  await user.click(btn(/ほぞん/))
+  expect(readGame()?.world.materialAt(to)).toBe('waxed_exposed_copper_grate')
+})
+
+it('copies waxed copper, saves its finish and lets water through after a sponge removes the wax', async () => {
+  const user = await startCrafted()
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  const at = { x: 8, y: 3, z: 8 }, copy = { ...at, x: 9 }
+  await choose(user, 'どう')
+  for (const p of [at, copy]) tap({ ...p, y: 2 })
+  await user.click(button(/ぬる/))
+  await choose(user, 'みず')
+  tap(at)
+  await choose(user, 'はちみつ')
+  tap(at)
+  act(() => scene.options.onHold?.(at))
+  tap(copy)
+  await choose(user, 'みず')
+  tap(copy)
+  expect(screen.getByRole('status')).toHaveTextContent('ろうが いろを まもっているよ')
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.world.materialAt(copy)).toBe('waxed_exposed_copper')
+  await choose(user, 'スポンジ')
+  tap(copy)
+  expect(world().materialAt(copy)).toBe('exposed_copper')
+  await choose(user, 'みず')
+  tap(copy)
+  expect(world().materialAt(copy)).toBe('weathered_copper')
+  expect(world().materialAt(at)).toBe('waxed_exposed_copper')
+})
+
+it('plays the instrument of the refined metal under each note block', async () => {
+  const user = await startCrafted()
+  for (const [x, label, instrument] of [[8, 'てつ', 'てっきん'], [9, 'どう', 'ゴング']] as const) {
+    await choose(user, label)
+    tap({ x, y: 2, z: 8 })
+    await choose(user, 'おんぷ')
+    tap({ x, y: 3, z: 8 })
+    tap({ x, y: 4, z: 8 })
+    expect(playNote).toHaveBeenLastCalledWith(noteStep(4), instrument)
+    expect(screen.getByRole('status')).toHaveTextContent(instrument)
+  }
 })
 
 it('eats a cake in two bites', async () => {
   const user = await startCrafted()
-  await user.click(screen.getByRole('button', { name: 'ケーキ' }))
+  await choose(user, 'ケーキ')
   const cake = { x: 8, y: 3, z: 8 }
   tap({ x: 8, y: 2, z: 8 })
   tap(cake)
@@ -728,7 +1227,7 @@ it('eats a cake in two bites', async () => {
   expect(blockAt(world(), cake)).toBeUndefined()
   expect(screen.getByRole('status')).toHaveTextContent('ぜんぶ たべた')
   // クッキーは ひとくちで なくなり、もどすと また たべられる
-  await user.click(screen.getByRole('button', { name: 'クッキー' }))
+  await choose(user, 'クッキー')
   const cookie = { x: 9, y: 3, z: 8 }
   tap({ x: 9, y: 2, z: 8 })
   tap(cookie)
@@ -744,7 +1243,7 @@ it('rings a bell, plays a music box and greets from a snowman by touch, without 
   scene.api.current = api()
   const spots = [['ベル', 'bell', 'カラーン', 'twinkle'], ['オルゴール', 'musicbox', '♪', 'twinkle'], ['ゆきだるま', 'snowman', 'こんにちは', 'snow']] as const
   for (const [index, [label, material, message, sparkle]] of spots.entries()) {
-    await user.click(screen.getByRole('button', { name: label }))
+    await choose(user, label)
     const at = { x: 6 + index, y: 3, z: 8 }
     tap({ ...at, y: 2 })
     expect(blockAt(world(), at)?.material).toBe(material)
@@ -761,10 +1260,58 @@ it('rings a bell, plays a music box and greets from a snowman by touch, without 
   expect(blockAt(world(), { x: 7, y: 3, z: 8 })?.material).toBe('musicbox')
 })
 
+it('plays tuned rows together with rests, highlights duplicate voices, and stops when tapped or removed', async () => {
+  const stage = createWorld(), box = { x: 8, y: 7, z: 8 }
+  const east = { ...box, x: 9 }, north = { ...box, z: 7 }, west = { ...box, x: 7 }, last = { ...box, x: 11 }
+  stage.change(write => {
+    write(box, materialCode('musicbox'))
+    for (const at of [east, north, west, last]) {
+      write(at, materialCode('note'))
+      write({ ...at, y: at.y - 1 }, materialCode(at === west ? 'wood' : 'gold'))
+    }
+    write({ ...box, z: 9 }, materialCode('stone'))
+    write({ ...box, z: 10 }, materialCode('note'))
+    write({ ...box, x: 14 }, materialCode('note'))
+  })
+  const notePitches = { [stage.index(east)]: 2, [stage.index(north)]: 2, [stage.index(west)]: 9, [stage.index(last)]: 24 }
+  writeGame({ world: stage, biome: 'meadow', wheat: 0, herd: [], seed: 0, notePitches })
+  mount()
+  await userEvent.setup().click(screen.getByRole('button', { name: /つづきから あそぶ/ }))
+  scene.api.current = api()
+  expect(readMusicRows(world(), box)).toEqual([[east, west, north], [], [last]])
+  const notes = vi.mocked(playNote)
+  vi.useFakeTimers()
+  try {
+    tap(box)
+    expect(notes.mock.calls).toEqual([[2, 'ベル'], [9, 'ベース']])
+    expect(scene.api.current!.sparkle).toHaveBeenCalledWith(north, 'twinkle')
+    expect(screen.getByRole('button', { name: 'えんそうを とめる' })).toHaveTextContent('1 / 3')
+    act(() => vi.advanceTimersByTime(MUSIC_BEAT_MS))
+    expect(notes).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('button', { name: 'えんそうを とめる' })).toHaveTextContent('2 / 3')
+    act(() => vi.advanceTimersByTime(MUSIC_BEAT_MS))
+    expect(notes).toHaveBeenLastCalledWith(24, 'ベル')
+    act(() => vi.advanceTimersByTime(MUSIC_BEAT_MS))
+    expect(screen.queryByRole('button', { name: 'えんそうを とめる' })).toBeNull()
+    tap(box)
+    tap(box)
+    notes.mockClear()
+    act(() => vi.advanceTimersByTime(4 * MUSIC_BEAT_MS))
+    expect(notes).not.toHaveBeenCalled()
+    tap(box)
+    fireEvent.click(screen.getByRole('button', { name: /こわす/ }))
+    tap(box)
+    notes.mockClear()
+    act(() => vi.advanceTimersByTime(4 * MUSIC_BEAT_MS))
+    expect(notes).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'えんそうを とめる' })).toBeNull()
+  } finally { vi.useRealTimers() }
+})
+
 it('opens a gift into a surprise block, which can be undone back into the gift', async () => {
   const user = await startCrafted()
   scene.api.current = api()
-  await user.click(screen.getByRole('button', { name: 'プレゼント' }))
+  await choose(user, 'プレゼント')
   const gift = { x: 8, y: 3, z: 8 }
   tap({ ...gift, y: 2 })
   expect(blockAt(world(), gift)?.material).toBe('gift')
@@ -789,7 +1336,7 @@ it('counts crafted blocks at the table and celebrates the last new one', async (
   localStorage.setItem(CRAFTED_KEY, JSON.stringify(rest))
   const placed = createWorld()
   editWorld(placed, { x: 8, y: 3, z: 8 }, 'workbench', 'place')
-  const user = await start(placed)
+  const user = await start(placed, [], ['sun_sherd', 'wave_sherd'])
   tap({ x: 8, y: 3, z: 8 })
   let panel = screen.getByRole('dialog', { name: 'クラフトだい' })
   expect(within(panel).getByLabelText(`つくった ブロック ${rest.length}こ（ぜんぶで ${CRAFTED.length}こ）`)).toHaveTextContent(`✓ ${rest.length}/${CRAFTED.length}`)
@@ -806,6 +1353,206 @@ it('counts crafted blocks at the table and celebrates the last new one', async (
   await user.click(within(panel).getByRole('button', { name: `${materialDef(last).label}を つくる` }))
   expect(screen.getByRole('status')).toHaveTextContent('えらんだよ')
   expect(playCraftSound).toHaveBeenLastCalledWith('select')
+})
+
+it('makes a furnace, smelts the load on top and undoes the firing without removing the furnace', async () => {
+  const user = await startCrafted()
+  const floor = { x: 8, y: 2, z: 8 }
+  const kiln = { ...floor, y: 3 }, load = { ...floor, y: 4 }
+  await choose(user, 'かまど')
+  tap(floor)
+  await choose(user, 'すな')
+  tap(kiln)
+  await choose(user, 'たいまつ')
+  tap(load)
+  expect(world().materialAt(load)).toBe('glass')
+  expect(screen.getByRole('status')).toHaveTextContent('ガラスが やけた')
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.materialAt(load)).toBe('glass')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(load)).toBe('sand')
+  tap(kiln)
+  expect(world().materialAt(load)).toBe('glass')
+  expect(world().materialAt(kiln)).toBe('furnace')
+})
+
+it('dries, eats and packs kelp, then saves a partially used bundle from the furnace', async () => {
+  const user = await startCrafted(), button = (name: string | RegExp) => screen.getByRole('button', { name })
+  const floor = { x: 8, y: 2, z: 8 }, oven = { ...floor, y: 3 }, load = { ...floor, y: 4 }
+  await choose(user, 'かまど')
+  tap(floor)
+  await choose(user, 'コンブ')
+  tap(oven)
+  await choose(user, 'たいまつ')
+  tap(load)
+  expect(world().materialAt(load)).toBe('dried_kelp')
+  tap(load)
+  expect(screen.getByRole('status')).toHaveTextContent('パリパリ')
+  await user.click(button(/もどす/))
+  act(() => scene.options.onHold?.(load))
+  tap(load)
+  expect(world().materialAt(load)).toBe('kelp_block')
+  act(() => scene.options.onHold?.(load))
+  const fuel = { ...oven, z: 9 }, secondOven = { ...fuel, y: 4 }
+  tap({ ...fuel, y: 2 })
+  await choose(user, 'かまど')
+  tap(fuel)
+  await choose(user, 'たいまつ')
+  tap(secondOven)
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: /すな.*ガラス/ }))
+  expect(screen.getByRole('status')).toHaveTextContent('あと 2かい')
+  await user.click(button(/ほぞん/))
+  const saved = readGame()!.world
+  expect(saved.materialAt(fuel)).toBe('kelp_block_two')
+  expect(saved.materialAt({ ...secondOven, y: 5 })).toBe('glass')
+})
+
+it('paints and copies a honey sensor, and uses a comb to wax copper', async () => {
+  const user = await startCrafted(), button = (name: string | RegExp) => screen.getByRole('button', { name })
+  const at = { x: 8, y: 3, z: 8 }, other = { ...at, x: 7 }
+  await choose(user, 'しろい はしら')
+  tap({ ...at, y: 2 })
+  await choose(user, 'ハニカム')
+  await user.click(button(/ぬる/))
+  tap(at)
+  expect(world().materialAt(at)).toBe('hive_sensor')
+  act(() => scene.options.onHold?.(at))
+  await user.click(button(/おく/))
+  tap({ ...other, y: 2 })
+  expect(world().materialAt(other)).toBe('hive_sensor')
+  await choose(user, 'どう')
+  tap(other)
+  await choose(user, 'ハニカム')
+  await user.click(button(/ぬる/))
+  tap({ ...other, y: 4 })
+  expect(world().materialAt({ ...other, y: 4 })).toBe('waxed_copper')
+})
+
+it('rests at night, resumes the hive by daylight and saves a glass harvest', async () => {
+  const grid = createWorld(), hive = { x: 8, y: 3, z: 8 }
+  editWorld(grid, hive, 'beehive', 'place')
+  editWorld(grid, { ...hive, x: 7 }, 'poppy', 'place')
+  const user = await start(grid), button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await user.click(button('よる'))
+  tap(hive)
+  expect(screen.getByRole('status')).toHaveTextContent('おやすみ')
+  expect(scene.options.bee).toBeNull()
+  await user.click(button('よる'))
+  vi.useFakeTimers()
+  try {
+    tap(hive)
+    for (const state of ['beehive_one', 'beehive_two', 'beehive_full']) {
+      const trip = scene.options.bee!
+      act(() => { vi.advanceTimersByTime(trip.duration + 1) })
+      expect(world().materialAt(hive)).toBe(state)
+    }
+    expect(scene.options.bee).toBeNull()
+  } finally { vi.useRealTimers() }
+  await choose(user, 'ガラス')
+  tap(hive)
+  const top = { ...hive, y: 4 }
+  expect(world().materialAt(top)).toBe('honey')
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.world.materialAt(top)).toBe('honey')
+  await user.click(button(/もどす/))
+  expect(world().materialAt(hive)).toBe('beehive_full')
+  expect(world().materialAt(top)).toBeUndefined()
+})
+
+it('crafts a fishing rod from the workbench before visiting a lake', async () => {
+  const user = await start()
+  const table = { x: 8, y: 3, z: 8 }
+  await choose(user, 'クラフト')
+  tap({ ...table, y: 2 })
+  tap(table)
+  const bench = within(screen.getByRole('dialog'))
+  await user.click(bench.getByRole('button', { name: 'つりざおの レシピ' }))
+  await user.click(bench.getByRole('button', { name: 'つりざおを つくる' }))
+  expect(screen.getByRole('button', { name: 'つりざお' })).toHaveAttribute('aria-pressed', 'true')
+  tap({ x: 8, y: 2, z: 1 })
+  expect(screen.getByRole('dialog', { name: /さかなつり/ })).toBeInTheDocument()
+})
+
+it('retries an early reel and a missed bite, catches a fish, then cooks and saves it', async () => {
+  const user = await startCrafted(), button = (name: string | RegExp) => screen.getByRole('button', { name })
+  const lake = { x: 8, y: 2, z: 1 }
+  await choose(user, 'つりざお')
+  vi.useFakeTimers()
+  try {
+    tap(lake)
+    const dialog = within(screen.getByRole('dialog', { name: /さかなつり/ }))
+    fireEvent.click(dialog.getByRole('button', { name: 'ひきあげる' }))
+    expect(dialog.getByRole('status')).toHaveTextContent('まだ')
+    fireEvent.click(dialog.getByRole('button', { name: 'もういちど なげる' }))
+    act(() => { vi.advanceTimersByTime(2300) })
+    expect(dialog.getByRole('status')).toHaveTextContent('しずんだ')
+    act(() => { vi.advanceTimersByTime(6100) })
+    expect(dialog.getByRole('status')).toHaveTextContent('にげた')
+    fireEvent.click(dialog.getByRole('button', { name: 'もういちど なげる' }))
+    act(() => { vi.advanceTimersByTime(2300) })
+    const roll = vi.spyOn(Math, 'random').mockReturnValue(0.9)
+    try { fireEvent.click(dialog.getByRole('button', { name: 'ひきあげる' })) } finally { roll.mockRestore() }
+    expect(screen.getByRole('status')).toHaveTextContent('タラが つれた！ 1ひきめ')
+  } finally { vi.useRealTimers() }
+  expect(button('タラ')).toBeEnabled()
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.fish).toEqual({ cod: 1 })
+  const oven = { x: 8, y: 3, z: 8 }, load = { ...oven, y: 4 }
+  await choose(user, 'かまど')
+  tap({ ...oven, y: 2 })
+  await choose(user, 'タラ')
+  tap(oven)
+  await choose(user, 'たいまつ')
+  tap(load)
+  expect(button('やきタラ')).toBeEnabled()
+  expect(world().materialAt(load)).toBe('cooked_cod')
+  tap(load)
+  expect(screen.getByRole('status')).toHaveTextContent('いただきます')
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.fish).toEqual({ cod: 1, cooked_cod: 1 })
+})
+
+it('closes the fishing dialog without adding an entry', async () => {
+  const user = await startCrafted()
+  await choose(user, 'つりざお')
+  tap({ x: 8, y: 2, z: 1 })
+  await user.click(screen.getByRole('button', { name: 'やめる' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.fish).toBeUndefined()
+})
+
+it('switches a connected lamp fixture with a torch, saving and undoing one change for the whole fixture', async () => {
+  const user = await startCrafted()
+  const first = { x: 8, y: 3, z: 8 }
+  const second = { ...first, x: 9 }
+  const diagonal = { ...first, x: 10, z: 9 }
+  await choose(user, 'ひかり')
+  for (const p of [first, second, diagonal]) tap({ ...p, y: 2 })
+  await choose(user, 'たいまつ')
+  expect(scene.options.holdingTorch).toBe(true)
+  tap(first)
+  expect([first, second, diagonal].map(p => world().materialAt(p))).toEqual(['lamp_off', 'lamp_off', 'lamp'])
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.materialAt(second)).toBe('lamp_off')
+  tap(second)
+  expect(world().materialAt(first)).toBe('lamp')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect([first, second].map(p => world().materialAt(p))).toEqual(['lamp_off', 'lamp_off'])
+})
+
+it('lays logs along the face tapped and copies a beam as ordinary building wood', async () => {
+  const user = await start()
+  const post = { x: 8, y: 3, z: 8 }
+  tap({ ...post, y: 2 })
+  tap(post, { x: 1, y: 0, z: 0 })
+  tap(post, { x: 0, y: 0, z: -1 })
+  expect(world().materialAt(post)).toBe('wood')
+  expect(world().materialAt({ ...post, x: 9 })).toBe('wood_x')
+  expect(world().materialAt({ ...post, z: 7 })).toBe('wood_z')
+  await choose(user, 'いし')
+  act(() => scene.options.onHold?.({ ...post, z: 7 }))
+  expect(screen.getByRole('button', { name: 'き' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('places stairs that climb the way the player looks, and copies them by a long press in any direction', async () => {
@@ -875,6 +1622,44 @@ it('crafts a dragon egg from lava, fire (a torch) and lava, and hatches a baby d
   expect(herd()).toHaveLength(animals)
 })
 
+it('wakes a pumpkin on two snow blocks, saves the walking golem, and restores the statue with undo', async () => {
+  const user = await start()
+  scene.api.current = api()
+  const head = { x: 9, y: 5, z: 8 }
+  await choose(user, 'ゆき')
+  tap({ ...head, y: 2 })
+  tap({ ...head, y: 3 })
+  await choose(user, 'かぼちゃ')
+  tap({ ...head, y: 4 })
+  const statue = blocks()
+  const previousHerd = herd()
+  tap(head)
+  const golem = herd().at(-1)!
+  expect(golem).toMatchObject({ kind: 'snow_golem', x: 9, z: 8 })
+  expect(world().topY(9, 8)).toBe(2)
+  touch(golem, { x: 10, z: 8 })
+  expect(scene.api.current.sparkle).toHaveBeenLastCalledWith({ x: 10, y: 4, z: 8 }, 'snow')
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.herd.at(-1)).toEqual(golem)
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(blocks()).toEqual(statue)
+  expect(herd()).toEqual(previousHerd)
+})
+
+it('keeps a snow statue intact when the world has reached its animal limit', async () => {
+  const placed = createWorld()
+  const head = { x: 9, y: 5, z: 8 }
+  editWorld(placed, [{ ...head, y: 3 }, { ...head, y: 4 }], 'snow', 'place')
+  editWorld(placed, head, 'pumpkin', 'place')
+  const full = herdFrom(Array.from({ length: MAX_HERD }, (_, x) => ({ kind: 'rabbit' as const, x, z: 12 })))
+  await start(placed, full)
+  const statue = blocks()
+  tap(head)
+  expect(screen.getByRole('status')).toHaveTextContent('いっぱい')
+  expect(blocks()).toEqual(statue)
+  expect(herd()).toEqual(full)
+})
+
 it('keeps the egg when there is no room for another animal', async () => {
   const placed = createWorld()
   const egg = { x: 9, y: 3, z: 8 }
@@ -890,7 +1675,7 @@ it('keeps the egg when there is no room for another animal', async () => {
 it('warps between portals by touch and by walking onto one, after asking for a second portal', async () => {
   const user = await startCrafted()
   scene.api.current = api()
-  await user.click(screen.getByRole('button', { name: 'ワープ' }))
+  await choose(user, 'ワープ')
   const first = { x: 4, y: 3, z: 8 }, second = { x: 12, y: 3, z: 10 }
   tap({ ...first, y: 2 })
   tap(first)
@@ -919,7 +1704,7 @@ it('warps between portals by touch and by walking onto one, after asking for a s
 it('launches fireworks from the block by touch, without changing the world', async () => {
   const user = await startCrafted()
   scene.api.current = api()
-  await user.click(screen.getByRole('button', { name: 'はなび' }))
+  await choose(user, 'はなび')
   const fireworks = { x: 8, y: 3, z: 8 }
   tap({ ...fireworks, y: 2 })
   const built = blocks()
@@ -939,7 +1724,7 @@ it('paints touched blocks in ぬる mode, also 3×3, and keeps painting after ch
   const user = await start()
   const initial = blocks()
   const paint = screen.getByRole('button', { name: '🖌️ ぬる' })
-  await user.click(screen.getByRole('button', { name: 'いし' }))
+  await choose(user, 'いし')
   await user.click(paint)
   expect(paint).toHaveAttribute('aria-pressed', 'true')
   expect(screen.getByRole('button', { name: '🧱 おく' })).toHaveAttribute('aria-pressed', 'false')
@@ -948,7 +1733,7 @@ it('paints touched blocks in ぬる mode, also 3×3, and keeps painting after ch
   expect(blockAt(world(), { x: 8, y: 3, z: 8 })).toBeUndefined()
   expect(playCraftSound).toHaveBeenLastCalledWith('paint')
   // ほかの ブロックを えらんでも、ながおしで えらんでも ぬる まま
-  await user.click(screen.getByRole('button', { name: 'れんが' }))
+  await choose(user, 'れんが')
   expect(paint).toHaveAttribute('aria-pressed', 'true')
   await user.click(screen.getByRole('button', { name: '🔲 ひろく' }))
   tap({ x: 8, y: 2, z: 8 })
@@ -971,14 +1756,303 @@ it('paints touched blocks in ぬる mode, also 3×3, and keeps painting after ch
 
 it('attaches an unlocked ladder to the tapped wall face and saves its direction', async () => {
   const user = await start()
-  await user.click(screen.getByRole('button', { name: 'れんが' }))
+  await choose(user, 'れんが')
   tap({ x: 8, y: 2, z: 8 })
   const wall = { x: 8, y: 3, z: 8 }, rung = { ...wall, x: 9 }
-  await user.click(screen.getByRole('button', { name: 'はしご' }))
+  await choose(user, 'はしご')
   tap(wall)
   expect(world().materialAt({ ...wall, y: 4 })).toBeUndefined()
   tap(wall, { x: 1, y: 0, z: 0 })
   expect(world().materialAt(rung)).toBe('ladder_3')
   await user.click(screen.getByRole('button', { name: /ほぞん/ }))
   expect(readGame()?.world.materialAt(rung)).toBe('ladder_3')
+})
+
+it('filters blocks by category in the picker panel, adds picked block to quick bar, and restores focus on Escape', async () => {
+  const user = await start()
+  let picker = await openPicker(user)
+  await user.click(within(picker).getByRole('tab', { name: 'たべもの' }))
+  expect(within(picker).getByRole('button', { name: 'はちみつ' })).toBeInTheDocument()
+  expect(within(picker).queryByRole('button', { name: 'いし' })).not.toBeInTheDocument()
+  await user.click(within(picker).getByRole('button', { name: 'はちみつ' }))
+  expect(screen.queryByRole('dialog', { name: 'ブロックを えらぶ' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'はちみつ' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('application')).toHaveFocus()
+  // Escape で とじても せかいに フォーカスが もどる
+  picker = await openPicker(user)
+  await user.keyboard('{Escape}')
+  expect(picker).not.toBeInTheDocument()
+  expect(screen.getByRole('application')).toHaveFocus()
+})
+
+it('slides along a secondary diagonal direction when the primary step is blocked', async () => {
+  const placed = createWorld()
+  // +x ほうこうを 3だんの かべで ふさぐ
+  for (const y of [3, 4, 5]) editWorld(placed, { x: 9, y, z: 8 }, 'stone', 'place')
+  const user = await start(placed)
+  scene.api.current = { ...api(), headings: () => [{ x: 1, z: 0 }, { x: 0, z: -1 }] }
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(scene.options.walker).toEqual({ x: 8, y: 3, z: 8 })
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  expect(scene.options.walker).toEqual({ x: 8, y: 3, z: 7 })
+})
+
+it('teaches shearing before weaving a first flag', async () => {
+  const grid = createWorld(), loom = { x: 8, y: 3, z: 8 }
+  editWorld(grid, loom, 'loom', 'place')
+  const user = await start(grid)
+  tap(loom)
+  const panel = within(screen.getByRole('dialog', { name: /はたおりき/ }))
+  expect(panel.getByRole('button', { name: /はたを おる/ })).toBeDisabled()
+  expect(panel.getByText(/ひつじの けを とると/)).toBeVisible()
+  await user.click(panel.getByRole('button', { name: 'とじる' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('weaves a learned color, copies and turns its pattern, and visits the closest outdoor flag of that color', async () => {
+  localStorage.setItem(WOOL_KEY, JSON.stringify(['red', 'navy']))
+  const grid = createWorld(), loom = { x: 8, y: 3, z: 8 }
+  editWorld(grid, loom, 'loom', 'place')
+  const user = await start(grid)
+  scene.api.current = api()
+  tap(loom)
+  const panel = within(screen.getByRole('dialog', { name: /はたおりき/ }))
+  expect(panel.queryByRole('button', { name: 'みどり' })).toBeNull()
+  for (const name of ['あお', 'はなもよう', /はたを おる/]) await user.click(panel.getByRole('button', { name }))
+  const place = { x: 7, y: 3, z: 8 }
+  tap({ ...place, y: 2 }, { x: 0, y: 1, z: 0 }, { x: 1, y: -1, z: 0 })
+  expect(world().materialAt(place)).toBe('flag_navy_flower_x')
+  await choose(user, 'いし')
+  act(() => scene.options.onHold?.(place))
+  tap({ x: 5, y: 2, z: 8 })
+  expect(world().materialAt({ x: 5, y: 3, z: 8 })).toBe('flag_navy_flower_z')
+  const openFlags = async () => {
+    await user.click(screen.getByRole('button', { name: 'ちず' }))
+    await user.click(screen.getByRole('button', { name: 'はたを えらぶ' }))
+  }
+  fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowRight' })
+  fireEvent.keyDown(screen.getByRole('application'), { key: 'ArrowRight' })
+  await openFlags()
+  expect(screen.queryByRole('button', { name: /X 5 Z 8/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /あおの はなもようの はた X 7 Z 8/ }))
+  expect(scene.api.current.focus).toHaveBeenCalledWith(7, 8)
+  // A roof hides the closer flag, making the farther one the new destination.
+  await choose(user, 'いし')
+  tap(place)
+  await openFlags()
+  expect(screen.getByRole('button', { name: /あおの はなもようの はた X 5 Z 8/ })).toBeVisible()
+})
+
+it('keeps individual animal names and uses their live positions for the map and save', async () => {
+  localStorage.setItem(CRAFTED_KEY, JSON.stringify(['paper']))
+  const sheep: Animal = { id: 0, kind: 'sheep', wool: 'pink', x: 4, z: 7 }
+  const rabbit: Animal = { id: 1, kind: 'rabbit', x: 10, z: 8 }
+  const user = await start(createWorld(), [sheep, rabbit])
+  const sceneApi = api()
+  sceneApi.animalCell = id => id === 0 ? { x: 6, z: 8 } : { x: 11, z: 9 }
+  scene.api.current = sceneApi
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await choose(user, 'かみ')
+  for (const animal of [sheep, rabbit]) {
+    touch(animal)
+    await user.type(screen.getByRole('textbox'), 'そら')
+    await user.click(button('ちずに きろく'))
+  }
+  await user.click(button('ちず'))
+  await user.click(button('なまえの ある どうぶつを さがす'))
+  expect(button(/そら（うさぎ） X 11 Z 9/)).toBeVisible()
+  await user.click(button(/そら（ひつじ） X 6 Z 8/))
+  expect(sceneApi.focus).toHaveBeenCalledWith(6, 8)
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.herd[0]).toMatchObject({ name: 'そら', x: 6, z: 8 })
+  touch(herd()[0])
+  await user.clear(screen.getByRole('textbox'))
+  await user.click(button('ちずに きろく'))
+  expect(herd()[0].name).toBeUndefined()
+  await user.click(button(/もどす/))
+  expect(herd()[0].name).toBe('そら')
+})
+
+it('calls a cat to a rug in an older world, feeds it one fish, and undoes its collar and meal together', async () => {
+  const grid = createWorld(), mat = { x: 8, y: 3, z: 8 }
+  editWorld(grid, mat, 'carpet_orange', 'place')
+  writeGame({ world: grid, biome: 'meadow', herd: [], fish: { cod: 2 }, wheat: 3, seed: 5 })
+  const user = userEvent.setup()
+  mount()
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await user.click(button(/つづきから あそぶ/))
+  await choose(user, 'タラ')
+  tap(mat)
+  expect(herd()[0]).toMatchObject({ kind: 'cat', ...mat })
+  touch(herd()[0])
+  expect(herd()[0].collar).toBe('red')
+  await user.click(button(/ほぞん/))
+  expect(readGame()).toMatchObject({ fish: { cod: 2 }, fishBasket: { cod: 1 }, wheat: 3 })
+  await user.click(button(/もどす/))
+  expect(herd()[0].collar).toBeUndefined()
+  touch(herd()[0])
+  await choose(user, 'ポピー')
+  await user.click(button(/ぬる/))
+  touch(herd()[0])
+  await choose(user, 'ヤグルマギク')
+  await user.click(button(/ぬる/))
+  touch(herd()[0])
+  expect(herd()[0].collar).toBe('navy')
+  await user.click(button(/おく/))
+  touch(herd()[0])
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.herd[0]).toMatchObject({ kind: 'cat', collar: 'navy', sitting: true, ...mat })
+  expect(readGame()?.fishBasket?.cod).toBe(1)
+  await user.click(button(/こわす/))
+  tap({ ...mat, y: mat.y - 1 })
+  expect(herd()[0].y).toBe(mat.y - 1)
+  await user.click(button(/もどす/))
+  expect(herd()[0]).toMatchObject({ y: mat.y, sitting: true })
+})
+
+it('rotates waymarks and restores the compass binding and named flag together on undo', async () => {
+  const grid = createWorld(), compass = { x: 8, y: 3, z: 8 }
+  const flag = { ...compass, x: 6 }, mark = { ...compass, x: 7 }
+  editWorld(grid, compass, 'compass', 'place')
+  editWorld(grid, flag, 'flag_blue_diamond_x', 'place')
+  editWorld(grid, mark, 'waymark_north', 'place')
+  const user = userEvent.setup()
+  writeGame({ world: grid, biome: 'meadow', herd: [], wheat: 0, seed: 1, flagNames: { [grid.index(flag)]: '牧場' } })
+  mount()
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await user.click(button(/つづきから あそぶ/))
+  tap(compass)
+  tap(flag)
+  tap(mark)
+  expect(world().materialAt(mark)).toBe('waymark_east')
+  const guide = screen.getByRole('group', { name: 'コンパスの あんない' })
+  expect(guide).toHaveTextContent('牧場← にし 1マス')
+  await user.click(button(/こわす/))
+  tap(flag)
+  expect(guide).toHaveTextContent('ひろば')
+  await user.click(button(/もどす/))
+  expect(guide).toHaveTextContent('牧場')
+  await user.click(button(/おく/))
+  tap(flag)
+  expect(guide).toHaveTextContent('ひろば')
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.compassAt).toBeUndefined()
+})
+
+it('names a distant flag at the cartography table and restores its name when undoing removal', async () => {
+  const grid = createWorld(), desk = { x: 8, y: 3, z: 8 }
+  const near = { ...desk, x: 7 }, far = { ...desk, x: 5 }
+  for (const flag of [near, far]) editWorld(grid, flag, 'flag_navy_flower_x', 'place')
+  editWorld(grid, desk, 'cartography_table', 'place')
+  const user = await start(grid, [])
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  tap(desk)
+  await user.click(button(/なまえを かく X 5 Z 8/))
+  await user.type(screen.getByRole('textbox'), '野菜畑')
+  await user.click(button('ちずに きろく'))
+  expect(button(/野菜畑 X 5 Z 8/)).toBeVisible()
+  await user.click(button(/野菜畑 X 5 Z 8/))
+  await user.click(button(/こわす/))
+  tap(far)
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.flagNames).toBeUndefined()
+  await user.click(button(/もどす/))
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.flagNames?.[grid.index(far)]).toBe('野菜畑')
+})
+
+it('feeds a harvested carrot to a rabbit and restores the carrot and rabbit together on undo', async () => {
+  const grid = createWorld(), plot = { x: 8, y: 3, z: 8 }
+  editWorld(grid, plot, 'carrot_ripe', 'place')
+  const rabbit: Animal = { kind: 'rabbit', id: 3, x: 10, z: 9 }
+  const user = await start(grid, [rabbit])
+  tap(plot)
+  expect(screen.getByRole('button', { name: 'にんじん ×1' })).toHaveAttribute('aria-pressed', 'true')
+  expect(world().materialAt(plot)).toBe('carrot_start')
+  touch(rabbit)
+  expect(herd()[0].love).toBe(true)
+  expect(screen.queryByRole('button', { name: 'にんじん ×1' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /もどす/ }))
+  expect(herd()[0].love).toBeUndefined()
+  expect(screen.getByRole('button', { name: 'にんじん ×1' })).toBeEnabled()
+})
+
+it('turns a mixed harvest into soup, saves the basket, and restores three beets on undo', async () => {
+  const grid = createWorld(), at = { x: 8, y: 3, z: 8 }, table = { ...at, z: 10 }
+  for (const x of [7, 8, 9]) editWorld(grid, { ...at, x }, 'beetroot_ripe', 'place')
+  editWorld(grid, { ...at, z: 7 }, 'carrot_ripe', 'place')
+  editWorld(grid, table, 'workbench', 'place')
+  const user = await start(grid)
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await user.click(button(/ひろく/))
+  tap(at)
+  expect(button('にんじん ×1')).toBeEnabled()
+  expect(button('ビートルート ×3')).toBeEnabled()
+  tap(table)
+  await user.click(button(/ビートスープを つくる/))
+  const output = { ...table, y: 4 }
+  expect(world().materialAt(output)).toBe('beetroot_soup')
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.basket).toEqual({ carrot: 1 })
+  tap(output)
+  expect(world().materialAt(output)).toBeUndefined()
+  await user.click(button(/もどす/))
+  await user.click(button(/もどす/))
+  expect(button('ビートルート ×3')).toBeEnabled()
+  expect(world().materialAt(output)).toBeUndefined()
+})
+
+it('composts harvested roots and wheat, saves the filled bin, then fertilizes without disturbing the other seedlings', async () => {
+  const grid = createWorld(), bin = { x: 8, y: 3, z: 8 }, row = { ...bin, z: 9 }
+  editWorld(grid, bin, 'composter', 'place')
+  editWorld(grid, { ...bin, x: 7 }, 'carrot_ripe', 'place')
+  editWorld(grid, { ...bin, x: 9 }, 'beetroot_ripe', 'place')
+  editWorld(grid, row, 'wheat', 'place')
+  const user = await start(grid, [])
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  tap(bin)
+  expect(world().materialAt(bin)).toBe('composter')
+  tap({ ...bin, x: 7 })
+  tap(bin)
+  expect(world().materialAt(bin)).toBe('compost_one')
+  tap({ ...bin, x: 9 })
+  tap(bin)
+  expect(world().materialAt(bin)).toBe('compost_two')
+  tap(row)
+  await choose(user, 'たね')
+  tap(bin)
+  expect(world().materialAt(bin)).toBe('compost_ready')
+  await user.click(button(/ほぞん/))
+  expect(readGame()?.world.materialAt(bin)).toBe('compost_ready')
+  expect(readGame()?.wheat).toBe(0)
+  tap(bin)
+  expect(button('こっぷん ×1')).toHaveAttribute('aria-pressed', 'true')
+  tap({ ...bin, x: 7 })
+  expect(world().materialAt({ ...bin, x: 7 })).toBe('carrot_ripe')
+  expect(world().materialAt({ ...bin, x: 9 })).toBe('beetroot_start')
+  expect(screen.queryByRole('button', { name: 'こっぷん ×1' })).toBeNull()
+  await user.click(button(/もどす/))
+  expect(world().materialAt({ ...bin, x: 7 })).toBe('carrot_start')
+  expect(button('こっぷん ×1')).toBeEnabled()
+})
+
+it('puts the harvested crop in its own crate, protects stored food, and restores the inventory on undo', async () => {
+  const grid = createWorld(), crate = { x: 8, y: 3, z: 8 }, plot = { ...crate, x: 7 }
+  editWorld(grid, crate, 'crate_carrot', 'place')
+  editWorld(grid, plot, 'carrot_ripe', 'place')
+  const user = await start(grid, [])
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  tap(plot)
+  tap(crate)
+  const panel = within(screen.getByRole('dialog', { name: /にんじんの きばこ/ }))
+  await user.click(panel.getByRole('button', { name: '1こ いれる' }))
+  expect(panel.getByRole('button', { name: '1こ いれる' })).toBeDisabled()
+  expect(world().materialAt(crate)).toBe('bin_carrot_1')
+  await user.click(panel.getByRole('button', { name: 'とじる' }))
+  await user.click(button(/こわす/))
+  tap(crate)
+  expect(world().materialAt(crate)).toBe('bin_carrot_1')
+  await user.click(button(/もどす/))
+  expect(world().materialAt(crate)).toBe('crate_carrot')
+  expect(button('にんじん ×1')).toBeEnabled()
 })

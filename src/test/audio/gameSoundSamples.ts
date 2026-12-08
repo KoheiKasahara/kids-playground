@@ -1,3 +1,4 @@
+import { playBatoenSound, type BatoenSound } from '../../games/batoen/sounds'
 import { playBeeSound } from '../../games/bee-garden/sounds'
 /**
  * 音量をそろえるために測る、ゲームごとの「代表的な効果音」。
@@ -19,6 +20,7 @@ import { playJellySound } from '../../games/jelly-merge/sounds'
 import { playFishingSound } from '../../games/fishing-pond/sounds'
 import { scale } from '../../games/frog-chorus/music'
 import { playFrog, playPondTap } from '../../games/frog-chorus/sounds'
+import * as fukuwarai from '../../games/fukuwarai/sounds'
 import * as gochiso from '../../games/gochiso-race/sounds'
 import { playDerbySound } from '../../games/homerun-derby/sounds'
 import * as house from '../../games/house-builder/sounds'
@@ -61,6 +63,7 @@ import * as rokuro from '../../games/kurukuru-rokuro/sounds'
 import * as sandbox from '../../games/magic-sandbox/sounds'
 import * as marble from '../../games/marble-course/sounds'
 import * as mato from '../../games/mato-ate/sounds'
+import * as bidama from '../../games/bidama-shooter/sounds'
 import { playMiniSound, startMiniBgm } from '../../games/mini-4wd/sounds'
 import * as oekaki from '../../games/oekaki-korokoro/sounds'
 import * as onaji from '../../games/onaji-pon/sounds'
@@ -111,9 +114,23 @@ function pianoNotes(count: number): SoundSample['play'] {
 }
 
 export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSample[]>> = {
+  batoen: (['pick', 'start', 'roll', 'face', 'attack', 'heal', 'guard', 'transform', 'win', 'lose'] satisfies BatoenSound[])
+    .map(sound => sample(sound, () => playBatoenSound(sound))),
   'frog-chorus': [
     ...scale.map(({ id, note }) => sample(note + 'の かえる', () => playFrog(id))),
     sample('タップ', playPondTap),
+  ],
+  fukuwarai: [
+    sample('ぺたっ', fukuwarai.playStick),
+    sample('ひとつ もどす', fukuwarai.playUndo),
+    sample('ぜんぶ おけた', fukuwarai.playReady),
+    sample('めかくしを とる', fukuwarai.playReveal),
+    sample('ぽん', () => fukuwarai.playPop(2)),
+    sample('えらぶ', fukuwarai.playSelect),
+    sample('そっくり', () => fukuwarai.playResult('perfect')),
+    sample('にてる', () => fukuwarai.playResult('good')),
+    sample('おもしろい かお', () => fukuwarai.playResult('funny')),
+    background('BGM', 6, fukuwarai.startBgm),
   ],
   'bee-garden': [sample('とぶ', () => playBeeSound()), sample('クリア', () => playBeeSound(true))],
   'block-craft': [
@@ -497,6 +514,12 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('こわれる', () => robo.playBreakSound('wood')),
     sample('ロボ', robo.playRobotSound),
     sample('クリア', robo.playClearSound),
+  ],
+  'bidama-shooter': [
+    sample('うつ', () => bidama.playShootSound(1)),
+    sample('ビンに あたる', () => bidama.playHitSound('bottle', 1)),
+    sample('たおれる', bidama.playDownSound),
+    sample('クリア', bidama.playClearSound),
   ],
   'mato-ate': [sample('うつ', mato.playShootSound), sample('あたり', () => mato.playHitSound('normal', true, 1)), sample('はずれ', mato.playMissSound), sample('クリア', mato.playClearSound)],
   'dot-adventure': [
