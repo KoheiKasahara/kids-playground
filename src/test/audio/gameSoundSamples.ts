@@ -60,6 +60,7 @@ import * as rokuro from '../../games/kurukuru-rokuro/sounds'
 import * as sandbox from '../../games/magic-sandbox/sounds'
 import * as marble from '../../games/marble-course/sounds'
 import * as mato from '../../games/mato-ate/sounds'
+import * as bidama from '../../games/bidama-shooter/sounds'
 import { playMiniSound, startMiniBgm } from '../../games/mini-4wd/sounds'
 import * as oekaki from '../../games/oekaki-korokoro/sounds'
 import * as onaji from '../../games/onaji-pon/sounds'
@@ -496,6 +497,12 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('こわれる', () => robo.playBreakSound('wood')),
     sample('ロボ', robo.playRobotSound),
     sample('クリア', robo.playClearSound),
+  ],
+  'bidama-shooter': [
+    sample('うつ', () => bidama.playShootSound(1)),
+    sample('ビンに あたる', () => bidama.playHitSound('bottle', 1)),
+    sample('たおれる', bidama.playDownSound),
+    sample('クリア', bidama.playClearSound),
   ],
   'mato-ate': [sample('うつ', mato.playShootSound), sample('あたり', () => mato.playHitSound('normal', true, 1)), sample('はずれ', mato.playMissSound), sample('クリア', mato.playClearSound)],
   'dot-adventure': [

@@ -93,6 +93,9 @@ export const routes: RouteObject[] = [
   // ステージ選択とプレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
   // MatoAtePlay内でプレイ側の描画だけを条件付きに包んでいる。
   { path: '/games/mato-ate', element: lazyRoute(() => import('../games/mato-ate/MatoAtePlay')) },
+  // ステージ選択とプレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
+  // BidamaShooterPlay内でプレイ側の描画だけを条件付きに包んでいる。
+  { path: '/games/bidama-shooter', element: lazyRoute(() => import('../games/bidama-shooter/BidamaShooterPlay')) },
   // タイトル・プレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
   // DotAdventurePlay内でプレイ側の描画だけを条件付きに包んでいる。
   { path: '/games/dot-adventure', element: lazyRoute(() => import('../games/dot-adventure/DotAdventurePlay')) },
