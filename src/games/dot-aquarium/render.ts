@@ -5,7 +5,7 @@
 import { DECOR, SPECIES, decorDef, speciesDef, type DecorKind, type FoodKind, type SpeciesId } from './data'
 import { bake, fade, flipX } from './model'
 import { ANEMONE_FRAMES, CASTLE_WINDOWS, P, anemone, chest, clam, decorModel, foodModel } from './props'
-import { FRAMES, creatureModel, crabModel, pufferPuffed, type Model } from './sprites'
+import { FRAMES, creatureModel, crabModel, hermit, pufferPuffed, type Model } from './sprites'
 import { bayer, canvasFromPixels, fbm, hash2, hex, makeCanvas, mix, rgbCss, rng, valueNoise, type Rgb } from './pixel'
 import { SAND, SURFACE, bodySize, daylight, floorY, sandTop, type Creature, type Decor, type World } from './sim'
 
@@ -115,7 +115,12 @@ export class AquaRenderer {
 
   creatureSprite(id: SpeciesId, frame: number, level: number, variant = '') {
     const key = `c:${id}:${frame}:${level}:${variant}`
-    return this.sprite(key, () => (variant === 'puff' ? pufferPuffed(frame) : variant === 'wave' ? crabModel(frame, true) : creatureModel(id, frame)), FADES[level])
+    return this.sprite(key, () => {
+      if (variant === 'puff') return pufferPuffed(frame)
+      if (variant === 'wave') return crabModel(frame, true)
+      if (variant === 'shell') return hermit(frame, true)
+      return creatureModel(id, frame)
+    }, FADES[level])
   }
 
   decorSprite(d: { kind: DecorKind; seed: number; open?: number; pearl?: boolean }, level: number, frame = 0) {
@@ -354,7 +359,7 @@ export class AquaRenderer {
 
     // かげ。
     for (const c of world.creatures) {
-      if (c.species === 'eel' || c.species === 'crab') continue
+      if (speciesDef(c.species).zone === 'sand' || c.species === 'crab') continue
       const fy = floorY(world, c.z)
       const k = Math.max(0, 1 - (fy - c.y) / 110)
       if (k <= .05) continue
@@ -369,7 +374,7 @@ export class AquaRenderer {
     type Item = { z: number; y: number; draw: () => void }
     const items: Item[] = []
     for (const d of world.decor) items.push({ z: d.z, y: floorY(world, d.z), draw: () => this.drawDecor(g, world, d, t, view) })
-    for (const c of world.creatures) items.push({ z: c.z + (c.species === 'crab' || c.species === 'eel' ? .001 : 0), y: c.y, draw: () => this.drawCreature(g, world, c, t) })
+    for (const c of world.creatures) items.push({ z: c.z + (c.species === 'crab' || speciesDef(c.species).zone === 'sand' ? .001 : 0), y: c.y, draw: () => this.drawCreature(g, world, c, t) })
     for (const f of world.foods) {
       if (f.age < 0) continue
       items.push({
@@ -423,10 +428,28 @@ export class AquaRenderer {
       }
     }
 
+    if (world.showNames) this.drawNames(g, world)
     if (hover) this.drawHover(g, world, hover, t)
 
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(b.canvas, 0, 0, W * scale, H * scale)
+  }
+
+  private drawNames(g: CanvasRenderingContext2D, world: World) {
+    g.save()
+    g.font = 'bold 8px sans-serif'
+    g.textBaseline = 'top'
+    for (const c of world.creatures) {
+      if (!c.nickname || c.state === 'hide') continue
+      const width = Math.min(world.W, Math.ceil(g.measureText(c.nickname).width) + 6)
+      const x = Math.max(0, Math.min(world.W - width, Math.round(c.x - width / 2)))
+      const y = Math.max(0, Math.round(c.y - bodySize(c).h / 2 - 13))
+      g.fillStyle = 'rgb(9 29 54 / .85)'
+      g.fillRect(x, y, width, 11)
+      g.fillStyle = '#fff5ce'
+      g.fillText(c.nickname, x + 3, y + 1, width - 6)
+    }
+    g.restore()
   }
 
   private drawMotes(g: CanvasRenderingContext2D, world: World, t: number, front: boolean) {
@@ -513,7 +536,7 @@ export class AquaRenderer {
 
   private drawCreature(g: CanvasRenderingContext2D, world: World, c: Creature, t: number) {
     const level = fadeLevel(c.z)
-    const speed = c.species === 'neon' ? 10 : c.species === 'shark' ? 3.2 : c.species === 'turtle' ? 2.4 : c.species === 'seahorse' ? 3 : c.species === 'eel' ? 1.5 : c.species === 'octopus' || c.species === 'moray' || c.species === 'ray' || c.species === 'sunfish' || c.species === 'lionfish' ? 3 : 6.5
+    const speed = c.species === 'neon' ? 10 : c.species === 'shark' ? 3.2 : c.species === 'turtle' ? 2.4 : c.species === 'seahorse' ? 3 : speciesDef(c.species).zone === 'sand' ? 1.5 : c.species === 'octopus' || c.species === 'moray' || c.species === 'ray' || c.species === 'sunfish' || c.species === 'lionfish' ? 3 : 6.5
     let frame = Math.floor(c.phase * speed) % FRAMES
     let variant = ''
     if (c.species === 'jelly') frame = Math.floor(((c.phase % 2.6) / 2.6) * FRAMES) % FRAMES
@@ -522,12 +545,13 @@ export class AquaRenderer {
       else if (Math.abs(c.vx) < 1) frame = 0
       else frame = Math.floor(c.phase * 9) % FRAMES
     }
+    if (c.species === 'hermit' && c.state === 'hide') variant = 'shell'
     if (c.species === 'puffer' && c.puff > .45) variant = 'puff'
-    if (c.sleep && c.species !== 'eel') frame = Math.floor(c.phase * 1.5) % FRAMES
+    if (c.sleep && speciesDef(c.species).zone !== 'sand') frame = Math.floor(c.phase * 1.5) % FRAMES
     const s = this.creatureSprite(c.species, frame, level, variant)
     if (!s) return
 
-    if (c.species === 'eel') {
+    if (speciesDef(c.species).zone === 'sand') {
       const base = floorY(world, c.z)
       const vis = Math.max(0, Math.round(c.emerge * (s.h - 5)))
       // あな。
@@ -540,7 +564,7 @@ export class AquaRenderer {
     }
 
     // しょうめんを むいている いきものは ふりむかない。
-    const front = c.species === 'crab' || c.species === 'octopus'
+    const front = c.species === 'crab' || c.species === 'octopus' || c.species === 'clione'
     const facing = front ? 1 : c.turn < .5 ? -c.face : c.face
     const img = facing > 0 ? s.canvas : s.flip
     const squash = front ? 1 : Math.max(.2, Math.abs(1 - c.turn * 2))
@@ -555,6 +579,16 @@ export class AquaRenderer {
     const glow = this.glow
     g.globalCompositeOperation = 'lighter'
     for (const c of world.creatures) {
+      if (c.species === 'fireflySquid') {
+        const direction = c.turn < .5 ? -c.face : c.face
+        const stretch = Math.max(.2, Math.abs(1 - c.turn * 2))
+        g.globalAlpha = Math.min(1, k) * (.85 + .15 * Math.sin(c.phase * 2))
+        g.fillStyle = '#69eaff'
+        for (const offset of [-6, -3, 0, 3, 10]) {
+          g.fillRect(Math.round(c.x + offset * direction * stretch), Math.round(c.y + (offset === 10 ? 0 : 2)), 1, 1)
+        }
+        continue
+      }
       if (c.species !== 'jelly' || !glow) continue
       const p = .6 + Math.sin(c.phase * 2.4) * .25
       g.globalAlpha = .32 * k * p
@@ -664,7 +698,7 @@ export class AquaRenderer {
       else if (d.kind === 'castle' && r() < dt * .4) this.burst('bubble', d.x, base - 45)
     }
     for (const c of world.creatures) {
-      if (c.species === 'eel' || c.species === 'crab') continue
+      if (speciesDef(c.species).zone === 'sand' || c.species === 'crab') continue
       if (r() < dt / 9) this.burst('bubble', c.x + c.face * bodySize(c).w * .45, c.y - 2)
     }
     if (r() < dt * .6) this.burst('bubble', r() * world.W, sandTop(world) + 4)

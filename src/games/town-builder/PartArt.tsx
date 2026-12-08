@@ -3,7 +3,7 @@ import { findPart, isBuilding, sizeOf, spanOf, type BuildingId, type CategoryId,
 import { COLS, colOf, rowOf, type Ground, type Town } from './town'
 import { artId, bodyKey, railKey, roadKey, windowKey } from './sharedArt'
 import { directions, pathOf, segmentsOf } from './trackGeometry'
-import { CAR_COLORS, TRAIN_COLORS } from './vehicles'
+import { CAR_COLORS, SERVICE_COLORS, TRAIN_COLORS, type VehicleKind } from './vehicles'
 import styles from './PartArt.module.css'
 
 // まちの え。どの マスも 0〜100 の viewBox に えがく。
@@ -13,7 +13,7 @@ import styles from './PartArt.module.css'
 
 type Rect = readonly [x: number, y: number, width: number, height: number]
 type Bulb = readonly [cx: number, cy: number, r: number]
-type BuildingArt = { body: ReactElement; windows?: readonly Rect[]; bulbs?: readonly Bulb[] }
+type BuildingArt = { body: ReactElement; windows?: readonly Rect[]; bulbs?: readonly Bulb[]; nightDisplay?: ReactElement }
 
 const LINE = { stroke: '#46404f', strokeWidth: 2.4, strokeLinejoin: 'round' as const }
 const shadow = <ellipse cx="50" cy="88" rx="38" ry="5" fill="#00000026" />
@@ -59,6 +59,14 @@ function Cow({ x, y }: { x: number; y: number }) {
     <ellipse cx={x + 22} cy={y - 1} rx="4" ry="3" fill="#ffc9c9" />
   </g>
 }
+
+const chartStars: readonly Bulb[] = [[24, 31, 3], [35, 45, 3], [48, 28, 3], [61, 42, 3], [75, 27, 3]]
+
+const departureDisplay = <g>
+  <path d="M20 31 H48 M20 44 H41" stroke="#ffbd61" strokeWidth="4" strokeDasharray="5 2" />
+  <path d="M57 32 H77 L72 27 M77 32 L72 37 M76 46 H56 L61 41 M56 46 L61 51"
+        fill="none" stroke="#99dbac" strokeWidth="3" />
+</g>
 
 const BUILDINGS: Record<BuildingId, BuildingArt> = {
   house: {
@@ -203,6 +211,26 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
       <circle cx="40" cy="32" r="8" fill="#7dd181" />
     </g>,
   },
+  willow: {
+    body: <g>{shadow}
+      <path d="M42 84 Q48 64 43 37 L54 35 Q51 61 57 84 Z" fill="#916a45" {...LINE} />
+      <path d="M15 49 Q17 15 48 13 Q78 10 85 44 Q65 32 52 44 Q34 35 15 49 Z" fill="#83b65f" {...LINE} />
+      {[[21, 37, 69], [32, 31, 62], [44, 30, 54], [57, 29, 62], [69, 32, 71], [79, 38, 65]].map(([x, y, end]) =>
+        <path key={x} d={`M${x} ${y} Q${x + 6} ${y + 13} ${x - 2} ${end}`}
+          fill="none" stroke="#6b9f55" strokeWidth="6" strokeLinecap="round" />)}
+    </g>,
+  },
+  'apple-tree': {
+    body: <g>{shadow}
+      <path d="M43 85 L46 51 H54 L58 85 Z" fill="#92623e" {...LINE} />
+      <path d="M20 47 Q10 29 32 23 Q46 5 63 19 Q85 18 83 39 Q95 60 67 65 Q42 74 23 62 Q15 58 20 47 Z" fill="#73ad50" {...LINE} />
+      {[[30, 40], [52, 30], [69, 46], [45, 55]].map(([x, y]) => <g key={x}>
+        <path d={`M${x} ${y} q0 -5 3 -8`} stroke="#69462b" strokeWidth="2" fill="none" />
+        <circle cx={x} cy={y} r="5" fill="#df463f" />
+        <circle cx={x - 1.5} cy={y - 1.5} r="1.3" fill="#ffe7c7" />
+      </g>)}
+    </g>,
+  },
   sakura: {
     body: <g>{shadow}
       <rect x="45" y="56" width="10" height="31" rx="2" fill="#7b4a2c" {...LINE} />
@@ -299,6 +327,16 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
     windows: [[39, 40, 22, 4]],
     bulbs: [[50, 5, 2.6]],
   },
+  watermill: {
+    body: <g>{shadow}
+      <rect x="15" y="44" width="51" height="36" fill="#e2bf89" {...LINE} />
+      <path d="M9 45 L38 20 L72 45 Z" fill="#8c624c" {...LINE} />
+      <rect x="25" y="56" width="12" height="24" fill="#80573e" {...LINE} />
+      <circle cx="67" cy="63" r="19" fill="#c79461" {...LINE} />
+      {[0, 45, 90, 135].map((angle) => <path key={angle} d="M50 63 H84" transform={`rotate(${angle} 67 63)`} stroke="#754b34" strokeWidth="3" />)}
+      <circle cx="67" cy="63" r="4" fill="#5e4a40" />
+    </g>,
+  },
   windmill: {
     body: <g>{shadow}
       <path d="M36 86 L40 40 L60 40 L64 86 Z" fill="#f2e2c4" {...LINE} />
@@ -338,6 +376,16 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
     </g>,
     windows: [[22, 52, 28, 18]],
   },
+  chalet: {
+    body: <g>{shadow}
+      <path d="M14 79 L48 14 L87 79 Z" fill="#e7bb87" {...LINE} />
+      <path d="M10 79 L46 10 L54 10 L91 79 L83 82 L50 22 L18 82 Z" fill="#448e92" {...LINE} />
+      <rect x="42" y="58" width="16" height="22" rx="2" fill="#905533" {...LINE} />
+      <rect x="45" y="39" width="10" height="10" rx="2" fill="#bce6e9" {...LINE} />
+      <path d="M19 83 H82" stroke="#875f43" strokeWidth="5" />
+    </g>,
+    windows: [[45, 39, 10, 10]],
+  },
   'log-house': {
     body: <g>{shadow}
       <rect x="62" y="22" width="9" height="18" fill="#868e96" {...LINE} />
@@ -347,6 +395,140 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
       <rect x="44" y="62" width="13" height="24" rx="2" fill="#6b3e1e" {...LINE} />
     </g>,
     windows: [[24, 57, 13, 11], [64, 57, 13, 11]],
+  },
+  'bread-cart': {
+    body: <g>{shadow}
+      <circle cx="29" cy="77" r="8" fill="#48535b" {...LINE} />
+      <circle cx="67" cy="77" r="8" fill="#48535b" {...LINE} />
+      <path d="M24 33 V62 M71 33 V62" stroke="#93623e" strokeWidth="4" />
+      <path d="M15 35 L24 22 H70 L79 35 Z" fill="#81ada1" {...LINE} />
+      <rect x="17" y="57" width="62" height="16" rx="3" fill="#ddb579" {...LINE} />
+      {[29, 47, 65].map((x) => <g key={x} transform={`rotate(24 ${x} 50)`}>
+        <rect x={x - 5} y="38" width="10" height="23" rx="5" fill="#d99b54" {...LINE} />
+        <path d={`M${x - 3} 46 l5 -2 m-5 8 l5 -2`} stroke="#fff0cb" strokeWidth="2" />
+      </g>)}
+    </g>,
+  },
+  'flower-cart': {
+    body: <g>{shadow}
+      <path d="M20 62 L10 52 H5" fill="none" {...LINE} />
+      {[30, 66].map((x) => <circle key={x} cx={x} cy="73" r="8" fill="#63524d" {...LINE} />)}
+      <rect x="18" y="51" width="61" height="18" rx="3" fill="#d69a68" {...LINE} />
+      {['#ea849a', '#f7c454', '#b397e4'].map((fill, i) => <g key={fill} transform={`translate(${31 + i * 18} 0)`}>
+        <path d="M0 53 V35 M0 44 L-6 39" fill="none" stroke="#578957" strokeWidth="4" />
+        {[-5, 0, 5].map((x) => <circle key={x} cx={x} cy={x === 0 ? 27 : 32} r="5" fill={fill} />)}
+        <circle cy="32" r="3" fill="#ffe7a6" />
+      </g>)}
+    </g>,
+  },
+  'vegetable-stall': {
+    body: <g>{shadow}
+      <path d="M23 72 V29 M77 72 V29" stroke="#85613d" strokeWidth="5" />
+      <path d="M14 34 L24 18 H76 L86 34Z" fill="#8fbc66" {...LINE} />
+      <rect x="17" y="57" width="66" height="20" rx="2" fill="#c9985e" {...LINE} />
+      {[28, 40].map((x) => <g key={x}>
+        <path d={`M${x} 48 l7 1 -5 13Z`} fill="#ea903f" />
+        <path d={`M${x + 3} 48 l-2 -6 m2 6 4 -5`} stroke="#56824c" strokeWidth="3" />
+      </g>)}
+      {[56, 70].map((x) => <g key={x}>
+        <circle cx={x} cy="54" r="7" fill="#83aa5e" />
+        <path d={`M${x - 4} 53 q4 8 8 -1`} fill="none" stroke="#527641" strokeWidth="2" />
+      </g>)}
+    </g>,
+  },
+  'apple-juice-stand': {
+    body: <g>{shadow}
+      <path d="M24 30 V69 M76 30 V69" stroke="#976843" strokeWidth="5" />
+      <path d="M15 33 L24 19 H76 L85 33Z" fill="#c95f4d" {...LINE} />
+      <path d="M32 20 L27 32 M50 20 V32 M68 20 L73 32" stroke="#ffedc9" strokeWidth="6" />
+      <rect x="20" y="53" width="60" height="19" rx="2" fill="#d9a268" {...LINE} />
+      <rect x="28" y="36" width="15" height="17" rx="3" fill="#efb44f" {...LINE} />
+      <path d="M27 36 H44 M29 52 H42" stroke="#675f55" strokeWidth="3" />
+      <path d="M49 44 H57 L56 52 H50Z M61 44 H69 L68 52 H62Z" fill="#fff2d4" {...LINE} />
+    </g>,
+  },
+  'lemonade-stand': {
+    body: <g>{shadow}
+      <path d="M24 56 V26 M76 56 V26" stroke="#88684e" strokeWidth="5" />
+      <rect x="17" y="20" width="66" height="13" rx="4" fill="#66ac9c" {...LINE} />
+      <ellipse cx="50" cy="22" rx="14" ry="9" fill="#ffdb56" {...LINE} />
+      <path d="M54 15 Q58 5 68 10 Q64 18 54 15" fill="#5a935d" />
+      <rect x="17" y="54" width="66" height="23" rx="2" fill="#e6bf51" {...LINE} />
+      {[33, 50, 67].map((x) => <g key={x}>
+        <path d={`M${x - 5} 42 h10 l-2 11 h-6Z`} fill="#fff1a4" {...LINE} />
+        <path d={`M${x} 43 l3 -7`} stroke="#d47669" strokeWidth="2" />
+      </g>)}
+    </g>,
+  },
+  'yoyo-fishing': {
+    body: <g>{shadow}
+      <path d="M16 45H84L78 70Q50 83 22 70Z" fill="#498daf" {...LINE} />
+      <ellipse cx="50" cy="45" rx="34" ry="13" fill="#ade8eb" {...LINE} />
+      {([[32, 44, '#fa7184'], [50, 48, '#ffcb51'], [66, 41, '#9993de']] as const).map(([x, y, color]) => <g key={x}>
+        <circle cx={x} cy={y} r="7" fill={color} {...LINE} />
+        <path d={`M${x - 4} ${y - 2}q4 -3 8 0`} fill="none" stroke="#fff3d6" strokeWidth="2" />
+      </g>)}
+      <path d="M74 18L62 34q-4 4 -6 0" fill="none" stroke="#785841" strokeWidth="3" />
+    </g>,
+  },
+  'ekiben-stall': {
+    body: <g>{shadow}
+      <path d="M23 56V22 M77 56V22" stroke="#825b40" strokeWidth="5" />
+      <path d="M20 16H80L85 29H15Z" fill="#508579" {...LINE} />
+      <rect x="16" y="55" width="68" height="21" rx="2" fill="#bd895c" {...LINE} />
+      {[25, 53].map((x) => <g key={x}>
+        <rect x={x} y="42" width="23" height="13" rx="2" fill="#fff2d8" stroke="#944c40" strokeWidth="3" />
+        <circle cx={x + 6} cy="48" r="2" fill="#c95650" />
+        <path d={`M${x + 15} 47h5`} stroke="#eab751" strokeWidth="5" />
+      </g>)}
+    </g>,
+  },
+  'candy-apple-stall': {
+    body: <g>{shadow}
+      <path d="M22 60V22 M78 60V22" stroke="#805743" strokeWidth="5" />
+      <path d="M20 17H80L86 29H14Z" fill="#cb5059" {...LINE} />
+      {[32, 50, 68].map((x) => <g key={x}>
+        <path d={`M${x} 46V60`} stroke="#9f744c" strokeWidth="3" />
+        <circle cx={x} cy="44" r="8" fill="#dc3f42" {...LINE} />
+        <circle cx={x - 2} cy="41" r="2" fill="#fff1d8" />
+      </g>)}
+      <rect x="16" y="57" width="68" height="19" rx="2" fill="#e9b97e" {...LINE} />
+    </g>,
+  },
+  'shaved-ice': {
+    body: <g>{shadow}
+      <path d="M22 57 V22 M78 57 V22" stroke="#88664e" strokeWidth="5" />
+      <rect x="16" y="18" width="68" height="9" rx="3" fill="#77bccc" {...LINE} />
+      <path d="M58 27 H76 V44 L68 41 L58 44Z" fill="#fff5e1" {...LINE} />
+      <path d="M67 29 V38 M62 32 L65 34 L62 37 M69 33 L73 30 M69 34 L73 37" stroke="#de777d" fill="none" strokeWidth="2" />
+      <path d="M26 49 Q26 40 32 40 Q37 30 44 39 Q51 39 52 49Z" fill="#ef9aab" {...LINE} />
+      <path d="M24 49 H54 L48 57 H30Z" fill="#b9e1ea" {...LINE} />
+      <rect x="16" y="57" width="68" height="19" rx="2" fill="#77bccc" {...LINE} />
+    </g>,
+  },
+  'beach-hut': {
+    body: <g>{shadow}
+      <rect x="20" y="35" width="60" height="40" fill="#e8ce9d" {...LINE} />
+      <path d="M13 36 L48 16 L87 36Z" fill="#5aa6a4" {...LINE} />
+      <rect x="29" y="44" width="42" height="19" fill="#53696b" {...LINE} />
+      <path d="M27 43 H73 L78 52 H22Z" fill="#fff1ca" {...LINE} />
+      <path d="M34 44 H41 L39 51 H31Z M52 44 H59 L61 51 H52Z" fill="#e99677" />
+      <rect x="26" y="62" width="48" height="5" rx="1" fill="#bc8c60" {...LINE} />
+    </g>,
+  },
+  'fruit-stand': {
+    body: <g>{shadow}
+      <path d="M21 37 V82 M79 37 V82" stroke="#815636" strokeWidth="5" />
+      <path d="M23 20 H77 L88 40 H12 Z" fill="#ffd77f" {...LINE} />
+      <path d="M34 21 H44 L42 39 H29 Z M57 21 H67 L73 39 H59 Z" fill="#e67753" />
+      <rect x="16" y="61" width="68" height="23" rx="3" fill="#c68c56" {...LINE} />
+      {['#d7463c', '#f8a42d', '#84ad45'].map((color, i) => <g key={color} fill={color} stroke="#865a34" strokeWidth="1.5">
+        <circle cx={27 + i * 23} cy="54" r="5" />
+        <circle cx={22 + i * 23} cy="60" r="5" />
+        <circle cx={32 + i * 23} cy="60" r="5" />
+      </g>)}
+      <path d="M21 71 H79 M21 77 H79" stroke="#a26d42" strokeWidth="2" />
+    </g>,
   },
   'flower-shop': {
     body: <g>{shadow}
@@ -801,6 +983,1020 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
     </g>,
     windows: [[45, 73, 10, 9]],
   },
+  'clock-tower': {
+    body: <g>{shadow}
+      <rect x="34" y="43" width="32" height="39" fill="#c88b66" {...LINE} />
+      <rect x="29" y="23" width="42" height="33" rx="3" fill="#e4b28b" {...LINE} />
+      <path d="M25 24 L50 7 L75 24 Z" fill="#426c70" {...LINE} />
+      <circle cx="50" cy="39" r="12" fill="#fff9df" {...LINE} />
+      <path d="M50 31 V39 H56" fill="none" stroke="#46404f" strokeWidth="3" strokeLinecap="round" />
+      <path d="M30 80 H70 V86 H30 Z" fill="#96715d" {...LINE} />
+    </g>,
+  },
+  streetlamp: {
+    body: <g>{shadow}
+      <rect x="46" y="40" width="8" height="44" rx="2" fill="#44605d" {...LINE} />
+      <path d="M36 22 H64 L60 43 H40 Z" fill="#ffedb3" {...LINE} />
+      <path d="M32 22 L50 9 L68 22 Z M38 86 L42 78 H58 L62 86 Z" fill="#44605d" {...LINE} />
+    </g>,
+    bulbs: [[50, 32, 6]],
+  },
+  observatory: {
+    body: <g>{shadow}
+      <rect x="19" y="48" width="62" height="34" rx="5" fill="#dfd7cc" {...LINE} />
+      <path d="M15 49 A35 35 0 0 1 85 49 Z" fill="#7782ae" {...LINE} />
+      <path d="M44 49 Q44 30 55 15 L61 17 Q52 33 52 49 Z" fill="#354467" />
+      <path d="M48 36 L68 13 L74 18 L55 41 Z" fill="#a5c8d4" {...LINE} />
+      <rect x="43" y="62" width="14" height="20" rx="3" fill="#706c83" {...LINE} />
+      <rect x="25" y="57" width="11" height="10" fill="#b5dce5" {...LINE} />
+      <rect x="64" y="57" width="11" height="10" fill="#b5dce5" {...LINE} />
+    </g>,
+    windows: [[25, 57, 11, 10], [64, 57, 11, 10]],
+  },
+  'lookout-deck': {
+    body: <g>{shadow}
+      <path d="M19 57 L65 46 L86 62 L39 78 Z" fill="#ddb278" {...LINE} />
+      <path d="M20 57 V37 L64 26 V46 M64 26 L85 40 V62" fill="none" stroke="#835c39" strokeWidth="4" />
+      <path d="M21 61 V72 M39 77 V86 M83 64 V74" stroke="#805c42" strokeWidth="5" />
+      <path d="M50 40 V60 M50 54 L43 63 M50 54 L57 61" fill="none" stroke="#455f61" strokeWidth="3" />
+      <path d="M39 44 L59 31 L64 39 L43 49 Z" fill="#448b96" {...LINE} />
+      <path d="M58 30 L63 38" stroke="#d4f5f3" strokeWidth="4" />
+    </g>,
+  },
+  duck: {
+    body: <g>
+      <ellipse cx="48" cy="72" rx="38" ry="7" fill="none" stroke="#b7f5fb" strokeWidth="3" />
+      <path d="M16 42 Q26 54 46 50 Q61 39 68 52 Q80 71 49 73 Q21 75 16 42Z" fill="#ffe48b" {...LINE} />
+      <circle cx="65" cy="42" r="15" fill="#fff0a0" {...LINE} />
+      <path d="M77 42 L90 46 L77 51Z" fill="#eb923d" {...LINE} />
+      <circle cx="69" cy="38" r="2.8" fill="#3a3028" />
+      <path d="M30 54 Q40 66 53 56" fill="none" {...LINE} />
+    </g>,
+  },
+  turtle: {
+    body: <g transform="rotate(-18 50 50)">
+      <path d="M29 50 L12 54 L30 57" fill="#92ac63" {...LINE} />
+      {[35, 58].map((x) => <g key={x}>
+        <ellipse cx={x} cy="36" rx="7" ry="9" fill="#92ac63" {...LINE} />
+        <ellipse cx={x} cy="65" rx="7" ry="9" fill="#92ac63" {...LINE} />
+      </g>)}
+      <ellipse cx="76" cy="50" rx="13" ry="10" fill="#a5c774" {...LINE} />
+      <circle cx="81" cy="46" r="2.4" fill="#343e32" />
+      <ellipse cx="47" cy="51" rx="26" ry="19" fill="#748846" {...LINE} />
+      <path d="M35 50 L41 41 L54 41 L60 51 L53 60 L41 60Z M41 41 L37 34 M54 41 L60 35 M60 51 L72 52 M53 60 L57 68 M41 60 L35 67 M35 50 L22 49"
+        fill="none" stroke="#c7c97e" strokeWidth="2.5" />
+    </g>,
+  },
+  dragonfly: {
+    body: <g transform="rotate(25 50 50)">
+      <path d="M49 42 Q21 18 12 30 Q9 40 47 46 M51 42 Q79 18 88 30 Q91 40 53 46
+        M48 46 Q12 43 16 56 Q20 65 48 50 M52 46 Q88 43 84 56 Q80 65 52 50"
+        fill="#d5f4f3" stroke="#598b99" strokeWidth="2.5" />
+      <path d="M50 47 L50 76" stroke="#bf4b39" strokeWidth="5" strokeLinecap="round" />
+      <ellipse cx="50" cy="43" rx="6" ry="10" fill="#cf5946" {...LINE} />
+      <circle cx="46" cy="32" r="5" fill="#904532" />
+      <circle cx="54" cy="32" r="5" fill="#904532" />
+    </g>,
+  },
+  frog: {
+    body: <g>
+      <path d="M48 70 L22 80 A35 13 0 1 1 34 84Z" fill="#4a9462" {...LINE} />
+      <ellipse cx="32" cy="64" rx="13" ry="9" fill="#68a94d" {...LINE} />
+      <ellipse cx="68" cy="64" rx="13" ry="9" fill="#68a94d" {...LINE} />
+      <ellipse cx="50" cy="54" rx="24" ry="18" fill="#91cc65" {...LINE} />
+      {[36, 64].map((x) => <g key={x}>
+        <circle cx={x} cy="38" r="10" fill="#91cc65" {...LINE} />
+        <circle cx={x} cy="38" r="5" fill="#fff6d0" />
+        <circle cx={x} cy="38" r="2.7" fill="#354337" />
+      </g>)}
+      <path d="M37 55 Q50 65 63 55" fill="none" {...LINE} />
+    </g>,
+  },
+  cattails: {
+    body: <g>
+      <ellipse cx="50" cy="75" rx="32" ry="6" fill="none" stroke="#b7f5fb" strokeWidth="3" />
+      <path d="M36 73 L31 28 M49 74 L51 17 M61 73 L68 33" fill="none" stroke="#65894a" strokeWidth="4" />
+      <path d="M31 41 L29 24 M51 32 L52 14 M68 46 L70 30" fill="none" stroke="#875236" strokeWidth="9" strokeLinecap="round" />
+      <path d="M39 75 Q23 67 17 47 Q35 58 44 75 M51 75 Q54 53 62 44 L57 75 M59 75 Q68 60 82 53 Q76 70 64 75" fill="#78a557" />
+    </g>,
+  },
+  'water-lily': {
+    body: <g>
+      <path d="M43 60 L19 65 A26 15 0 1 1 24 70 Z" fill="#63a66d" {...LINE} />
+      <ellipse cx="68" cy="40" rx="17" ry="11" fill="#8cc57a" {...LINE} />
+      {[0, 60, 120, 180, 240, 300].map((angle) => <ellipse key={angle} cx="46" cy="44" rx="5" ry="10"
+        transform={`rotate(${angle} 46 51)`} fill="#f2a5c9" stroke="#bb7398" strokeWidth="1.5" />)}
+      <circle cx="46" cy="51" r="5" fill="#ffd464" />
+    </g>,
+  },
+  'lifebuoy-stand': {
+    body: <g>{shadow}
+      <path d="M50 76V19 M36 76H64" fill="none" stroke="#616f70" strokeWidth="6" />
+      <circle cx="50" cy="41" r="18" fill="none" stroke="#e87948" strokeWidth="10" />
+      <circle cx="50" cy="41" r="18" fill="none" stroke="#fff3df" strokeWidth="10"
+        pathLength="100" strokeDasharray="8 17" />
+    </g>,
+  },
+  'harbor-bell': {
+    body: <g>{shadow}
+      <path d="M23 76V24H77V76" fill="none" stroke="#805d45" strokeWidth="7" />
+      <path d="M50 23V34" stroke="#504e47" strokeWidth="4" />
+      <circle cx="50" cy="58" r="5" fill="#936836" />
+      <path d="M34 57q5 -4 5 -13a11 11 0 0 1 22 0q0 9 5 13Z" fill="#deb45d" {...LINE} />
+      <path d="M50 62l-3 10" stroke="#805d45" strokeWidth="3" />
+    </g>,
+  },
+  'floating-dock': {
+    body: <g>{shadow}
+      <path d="M16 57h68l-6 12H23Z" fill="#426573" {...LINE} />
+      <path d="M27 39h48l10 19H15Z" fill="#d2a470" {...LINE} />
+      <path d="M24 45h54 M20 51h61" stroke="#966d47" strokeWidth="2" />
+      <path d="M29 42V29 M71 42V29" stroke="#845c40" strokeWidth="6" />
+      <path d="M29 31q20 12 42 0" fill="none" stroke="#ddc79b" strokeWidth="3" />
+    </g>,
+  },
+  buoy: {
+    body: <g>
+      <ellipse cx="50" cy="70" rx="25" ry="10" fill="#ba453e" {...LINE} />
+      <path d="M36 68 L45 32 H55 L64 68 Q50 76 36 68 Z" fill="#e65d50" {...LINE} />
+      <path d="M40 52 L42 43 H58 L60 52 Z" fill="#fff4db" />
+      <rect x="47" y="22" width="6" height="12" fill="#425b65" />
+      <circle cx="50" cy="21" r="6" fill="#ffd361" {...LINE} />
+    </g>,
+    bulbs: [[50, 21, 5]],
+  },
+  sailboat: {
+    body: <g>
+      <path d="M48 14 V69" stroke="#805438" strokeWidth="4" />
+      <path d="M44 17 L16 59 H44 Z" fill="#fff7db" {...LINE} />
+      <path d="M53 27 L77 59 H53 Z" fill="#ed784e" {...LINE} />
+      <path d="M12 66 H87 L69 81 H27 Z" fill="#286c85" {...LINE} />
+    </g>,
+  },
+  seesaw: {
+    body: <g>{shadow}
+      <path d="M36 81 L46 55 Q50 50 54 55 L64 81 Z" fill="#38a89d" {...LINE} />
+      <g transform="rotate(-13 50 55)">
+        <rect x="8" y="50" width="84" height="9" rx="4" fill="#f4a553" {...LINE} />
+        <path d="M29 50 V39 H34 M71 50 V39 H66" fill="none" {...LINE} />
+        <rect x="8" y="45" width="18" height="6" rx="3" fill="#ef776c" {...LINE} />
+        <rect x="74" y="45" width="18" height="6" rx="3" fill="#68b3e4" {...LINE} />
+      </g>
+      <circle cx="50" cy="55" r="4" fill="#426067" />
+    </g>,
+  },
+  'picnic-table': {
+    body: <g>{shadow}
+      <path d="M27 47 L20 78 M64 47 L72 78 M36 47 L42 74 M72 47 L80 74" fill="none" stroke="#815b3a" strokeWidth="5" />
+      <path d="M13 63 H78 L85 70 H17 Z M22 41 H72 L82 51 H14 Z" fill="#dba36a" {...LINE} />
+      <path d="M46 31 Q46 17 54 24 L56 31" fill="none" stroke="#40635a" strokeWidth="3" />
+      <rect x="45" y="30" width="13" height="15" rx="3" fill="#ffda81" {...LINE} />
+      <path d="M44 30 H59 M44 45 H59" stroke="#40635a" strokeWidth="4" />
+    </g>,
+    bulbs: [[51.5, 37.5, 4.5]],
+  },
+  'town-map-board': {
+    body: <g>{shadow}
+      <path d="M29 50 V77 M71 50 V77" stroke="#705849" strokeWidth="6" />
+      <rect x="15" y="20" width="70" height="40" rx="3" fill="#e9dbbb" {...LINE} />
+      <rect x="22" y="27" width="19" height="11" rx="2" fill="#80aa84" />
+      <path d="M20 44 H76 M48 24 V56 M62 44 V54" stroke="#fff9e7" strokeWidth="4" />
+      <path d="M67 48 Q54 36 61 31 Q67 26 73 31 Q80 36 67 48Z" fill="#d85e4c" />
+      <circle cx="67" cy="35" r="2.8" fill="#fff9e7" />
+    </g>,
+  },
+  'bike-rack': {
+    body: <g>{shadow}
+      <path d="M12 68 L27 45 H88 L76 70Z" fill="#c9cebc" {...LINE} />
+      {['#539c95', '#d97e58'].map((color, index) => <g key={color} transform={index ? 'translate(-10 12)' : undefined}>
+        <g fill="none" stroke="#414f54" strokeWidth="3">
+          <circle cx="39" cy="50" r="9" /><circle cx="73" cy="50" r="9" />
+        </g>
+        <path d="M39 50 L47 37 L54 50Z M47 37 H65 L54 50 M73 50 L64 31 H69" fill="none" stroke={color} strokeWidth="3" />
+        <path d="M43 35 H50" stroke="#414f54" strokeWidth="3" />
+      </g>)}
+    </g>,
+  },
+  'shopping-arch': {
+    bulbs: [[20, 39, 2.6], [34, 29, 2.6], [50, 25, 2.6], [66, 29, 2.6], [80, 39, 2.6]],
+    body: <g>{shadow}
+      <path d="M17 79 V41 Q50 5 83 41 V79" fill="none" stroke="#536e73" strokeWidth="6" />
+      <path d="M13 39 Q50 5 87 39 L82 49 Q50 20 18 49Z" fill="#c75e56" {...LINE} />
+      <path d="M26 36 L31 46 L35 32 M45 29 L50 40 L55 29 M65 32 L70 46 L75 36" fill="#ffd166" />
+      <circle cx="17" cy="77" r="5" fill="#526a6c" /><circle cx="83" cy="77" r="5" fill="#526a6c" />
+    </g>,
+  },
+  'flower-bucket': {
+    body: <g>{shadow}
+      <path d="M46 60 L32 35 M50 60 L51 27 M53 60 L68 36" fill="none" stroke="#59824e" strokeWidth="4" />
+      {([[32, 35, '#e587a1'], [51, 27, '#f2c953'], [68, 36, '#b99acd']] as const).map(([x, y, color]) =>
+        <g key={x} transform={`translate(${x} ${y})`}>
+          {[0, 72, 144, 216, 288].map((angle) => <ellipse key={angle} cy="-5" rx="4" ry="6" fill={color} transform={`rotate(${angle})`} />)}
+          <circle r="3.4" fill="#fff1b6" />
+        </g>)}
+      <path d="M34 54 H66 L61 77 H39Z" fill="#8aa5a5" {...LINE} />
+    </g>,
+  },
+  taiko: {
+    body: <g>{shadow}
+      <path d="M33 55 L65 79 M67 55 L35 79" stroke="#72523f" strokeWidth="6" />
+      <path d="M22 35 Q17 53 26 63 Q49 75 74 63 Q83 51 78 35Z" fill="#bb6651" {...LINE} />
+      <ellipse cx="50" cy="35" rx="28" ry="12" fill="#fff1c9" {...LINE} />
+      <path d="M28 45 Q49 57 72 45 M28 59 Q50 71 72 59" fill="none" stroke="#583e35" strokeWidth="3" strokeDasharray="3 4" />
+    </g>,
+  },
+  'music-stand': {
+    body: <g>{shadow}
+      <path d="M50 44 V72 M50 67 L32 79 M50 67 L68 79" fill="none" stroke="#465357" strokeWidth="4" />
+      <path d="M24 26 Q39 23 50 29 Q61 23 76 26 L73 52 Q60 49 50 55 Q40 49 27 52Z" fill="#fff4d2" {...LINE} />
+      <path d="M50 29 V52 M31 34 H44 M31 40 H44 M56 34 H69 M56 40 H69" stroke="#b4a78d" fill="none" />
+      <path d="M38 40 V31 H42 M62 43 V34 H66" stroke="#475459" fill="none" strokeWidth="2" />
+      <ellipse cx="36" cy="41" rx="3" ry="2" /><ellipse cx="60" cy="44" rx="3" ry="2" />
+    </g>,
+  },
+  'street-piano': {
+    body: <g>{shadow}
+      <rect x="21" y="26" width="58" height="47" rx="3" fill="#698f91" {...LINE} />
+      <path d="M20 49 H80 L84 60 H16Z" fill="#fff5de" {...LINE} />
+      {[28, 36, 52, 60, 68].map((x) => <rect key={x} x={x} y="50" width="4" height="6" fill="#36454d" />)}
+      <path d="M23 61 V78 M77 61 V78" stroke="#526e70" strokeWidth="5" />
+      <path d="M43 38 Q48 35 50 38 Q53 35 58 38 V45 H43Z" fill="#fff1c7" />
+    </g>,
+  },
+  'music-shop': {
+    body: <g>{shadow}
+      <rect x="18" y="32" width="64" height="46" fill="#b7a1c5" {...LINE} />
+      <path d="M13 34 L20 23 H80 L87 34Z" fill="#71607f" {...LINE} />
+      <rect x="26" y="48" width="25" height="20" fill="#d5e4d9" {...LINE} />
+      <rect x="58" y="45" width="15" height="33" fill="#586a74" {...LINE} />
+      <rect x="24" y="25" width="52" height="16" rx="2" fill="#fff9dd" {...LINE} />
+      {[31, 38, 45, 52, 59, 66].map((x) => <path key={x} d={`M${x} 26v14`} stroke="#998e87" />)}
+      {[31, 38, 52, 59, 66].map((x) => <rect key={x} x={x - 2} y="26" width="4" height="9" fill="#383946" />)}
+    </g>,
+  },
+  'photo-shop': {
+    body: <g>{shadow}
+      <rect x="17" y="34" width="66" height="45" fill="#a9bac8" {...LINE} />
+      <path d="M13 35 L19 24 H81 L87 35Z" fill="#596a80" {...LINE} />
+      <rect x="60" y="44" width="15" height="34" fill="#536c79" {...LINE} />
+      <rect x="23" y="47" width="31" height="22" fill="#fff8df" {...LINE} />
+      <path d="M26 63 L34 53 L39 59 L44 56 L51 63Z" fill="#79a78b" />
+      <path d="M34 20 H43 L46 16 H55 L58 20 H66 V35 H34Z" fill="#344958" {...LINE} />
+      <circle cx="51" cy="27" r="7" fill="#b8d6d9" /><circle cx="51" cy="27" r="4" fill="#536880" />
+    </g>,
+  },
+  barbershop: {
+    body: <g>{shadow}
+      <rect x="20" y="30" width="58" height="47" fill="#d69d87" {...LINE} />
+      <path d="M16 32 L22 22 H75 L81 32Z" fill="#815d59" {...LINE} />
+      <rect x="26" y="42" width="21" height="34" fill="#50757f" {...LINE} />
+      <rect x="51" y="42" width="18" height="20" fill="#c4e1da" {...LINE} />
+      <rect x="73" y="39" width="10" height="28" rx="3" fill="#fff5e5" {...LINE} />
+      <g className={styles.poleWindow}>
+        <g className={styles.poleStripes}>
+          {[32, 44, 56, 68, 80].map((y) => <g key={y}>
+            <path d={`M73 ${y} l10 -5`} stroke="#cc5750" strokeWidth="4" />
+            <path d={`M73 ${y + 6} l10 -5`} stroke="#507cab" strokeWidth="3" />
+          </g>)}
+        </g>
+      </g>
+      <circle cx="78" cy="36" r="5" fill="#fff5e5" {...LINE} />
+    </g>,
+  },
+  'stationery-shop': {
+    body: <g>{shadow}
+      <rect x="19" y="32" width="62" height="45" fill="#87b4ba" {...LINE} />
+      <path d="M16 32 L22 23 H78 L84 32Z" fill="#47778b" {...LINE} />
+      <rect x="26" y="42" width="23" height="35" fill="#486878" {...LINE} />
+      <rect x="54" y="44" width="21" height="20" fill="#d2ebdf" {...LINE} />
+      <g transform="rotate(-9 50 28)">
+        <path d="M27 23 H66 L76 28 L66 33 H27Z" fill="#edbd55" {...LINE} />
+        <path d="M66 23 L76 28 L66 33Z" fill="#e8d4a5" /><path d="M72 26 L76 28 L72 30Z" fill="#494950" />
+        <rect x="23" y="23" width="7" height="10" rx="2" fill="#d98c89" />
+      </g>
+    </g>,
+  },
+  bookshop: {
+    body: <g>{shadow}
+      <rect x="18" y="29" width="64" height="51" fill="#c18c70" {...LINE} />
+      <path d="M13 30 L21 20 H79 L87 30Z" fill="#775b53" {...LINE} />
+      <rect x="23" y="45" width="34" height="24" fill="#574b43" />
+      <rect x="61" y="43" width="15" height="36" fill="#83ada6" {...LINE} />
+      <path d="M34 28 Q43 25 50 30 Q57 25 66 28 V39 Q58 36 50 41 Q43 36 34 39Z" fill="#fff0c8" {...LINE} />
+      <path d="M50 30 V40" stroke="#886e53" strokeWidth="2" />
+      {['#dd9674', '#89bca7', '#e8c666'].map((color, i) =>
+        <rect key={color} x={25 + i * 10} y="53" width="8" height="13" fill={color} />)}
+    </g>,
+  },
+  newsstand: {
+    body: <g>{shadow}
+      <rect x="22" y="28" width="56" height="49" fill="#548574" {...LINE} />
+      <rect x="27" y="34" width="46" height="27" fill="#334e4a" />
+      <path d="M17 35 L23 20 H77 L83 35Z" fill="#79ab89" {...LINE} />
+      {[28, 43, 58].map((x) => <g key={x}>
+        <rect x={x} y="45" width="14" height="19" fill="#fff3d9" stroke="#9a9685" />
+        <path d={`M${x + 2} 49 h10 M${x + 2} 53 h7 M${x + 2} 57 h9`} stroke="#56676b" strokeWidth="1.6" />
+      </g>)}
+      <rect x="21" y="62" width="58" height="6" fill="#bf945d" {...LINE} />
+    </g>,
+  },
+  'phone-booth': {
+    nightDisplay: <rect x="35" y="28" width="30" height="7" rx="2" fill="#ffe680" />,
+    body: <g>{shadow}
+      <rect x="29" y="22" width="42" height="58" rx="3" fill="#c05147" {...LINE} />
+      <path d="M25 23 Q29 14 50 13 Q71 14 75 23Z" fill="#dc6c58" {...LINE} />
+      <rect x="35" y="28" width="30" height="7" rx="2" fill="#fff1c8" />
+      <rect x="35" y="40" width="30" height="31" fill="#bedcd7" {...LINE} />
+      <rect x="40" y="47" width="18" height="19" rx="3" fill="#60956a" />
+      <path d="M44 49 Q40 54 45 60" fill="none" stroke="#304842" strokeWidth="4" strokeLinecap="round" />
+      <path d="M49 53 H55 M49 57 H55" stroke="#e4eed1" strokeWidth="2" />
+    </g>,
+  },
+  'taxi-stand': {
+    body: <g>{shadow}
+      <path d="M50 48 V79 M35 80 H65" stroke="#58646a" strokeWidth="6" />
+      <rect x="21" y="20" width="58" height="36" rx="6" fill="#314e61" {...LINE} />
+      <path d="M29 40 H34 L40 31 H57 L64 39 L71 41 V47 H29Z" fill="#ffcb55" />
+      <path d="M40 38 L43 33 H55 L59 38Z" fill="#d6f2f3" />
+      <circle cx="37" cy="47" r="4" fill="#172c38" /><circle cx="63" cy="47" r="4" fill="#172c38" />
+    </g>,
+  },
+  'bus-timetable': {
+    body: <g>{shadow}
+      <path d="M50 49 V79 M37 80 H63" fill="none" stroke="#596d72" strokeWidth="5" />
+      <rect x="29" y="17" width="42" height="47" rx="3" fill="#fff6d9" {...LINE} />
+      <path d="M31 20 H69 V32 H31Z" fill="#47798c" />
+      <path d="M35 40 H65 M35 47 H65 M35 54 H65 M45 36 V59" fill="none" stroke="#aab5a6" strokeWidth="2" />
+      <path d="M36 25 H49" stroke="#fff6d9" strokeWidth="3" />
+    </g>,
+  },
+  'bus-stop': {
+    body: <g>{shadow}
+      <rect x="19" y="34" width="48" height="32" rx="2" fill="#cce6e9" {...LINE} />
+      <path d="M20 33 V83 M66 33 V83 M77 41 V84" fill="none" stroke="#4b626b" strokeWidth="4" />
+      <path d="M13 34 Q13 23 26 23 H62 Q72 23 73 34 Z" fill="#5496ae" {...LINE} />
+      <path d="M26 65 H60 M30 66 V74 M56 66 V74" fill="none" stroke="#996a46" strokeWidth="5" />
+      <circle cx="77" cy="40" r="9" fill="#ffcf69" {...LINE} />
+      <rect x="71" y="37" width="12" height="6" rx="2" fill="#436575" />
+    </g>,
+  },
+  'flower-clock': {
+    body: <g>
+      <ellipse cx="50" cy="55" rx="42" ry="32" fill="#93b865" {...LINE} />
+      {Array.from({ length: 12 }, (_, hour) => {
+        const angle = hour * Math.PI / 6
+        return <circle key={hour} cx={50 + 33 * Math.sin(angle)} cy={55 - 24 * Math.cos(angle)}
+          r="5" fill={hour % 2 ? '#ffd478' : '#ed86ae'} />
+      })}
+      <path d="M50 37 V55 H66" fill="none" stroke="#374d53" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="50" cy="55" r="4" fill="#fff4cc" {...LINE} />
+    </g>,
+  },
+  'drinking-fountain': {
+    body: <g>{shadow}
+      <path d="M40 52 H60 L63 80 Q50 86 37 80Z" fill="#549699" {...LINE} />
+      <path d="M22 44 Q50 34 78 44 L72 55 Q50 67 28 55Z" fill="#79babb" {...LINE} />
+      <ellipse cx="50" cy="44" rx="27" ry="8" fill="#caf0ed" {...LINE} />
+      <path d="M32 43 V27 H41" fill="none" stroke="#576d74" strokeWidth="6" strokeLinecap="round" />
+      <path d="M42 27 Q56 19 58 43" fill="none" stroke="#4cb9df" strokeWidth="4" strokeLinecap="round" />
+    </g>,
+  },
+  signpost: {
+    body: <g>{shadow}
+      <rect x="46" y="15" width="9" height="68" rx="2" fill="#805535" {...LINE} />
+      <path d="M24 22 H72 L83 31 L72 40 H24 Z" fill="#e7b371" {...LINE} />
+      <path d="M69 46 H28 L17 55 L28 64 H69 Z" fill="#b97f45" {...LINE} />
+      <path d="M35 31 H66 M32 55 H56" stroke="#82552f" strokeWidth="3" />
+    </g>,
+  },
+  'vending-machine': {
+    body: <g>{shadow}
+      <rect x="26" y="13" width="48" height="69" rx="4" fill="#548abb" {...LINE} />
+      <rect x="31" y="19" width="38" height="32" rx="2" fill="#dceffc" />
+      {[25, 38].map((y) => ['#e57c59', '#62ac75', '#efb94c'].map((fill, i) =>
+        <rect key={y + i} x={35 + i * 11} y={y} width="7" height="10" rx="2" fill={fill} />))}
+      <rect x="35" y="66" width="29" height="8" rx="2" fill="#2e475a" />
+    </g>,
+    bulbs: [[38, 55, 2], [49, 55, 2], [60, 55, 2]],
+  },
+  postbox: {
+    body: <g>{shadow}
+      <rect x="44" y="57" width="12" height="28" fill="#53616a" {...LINE} />
+      <rect x="24" y="19" width="52" height="47" rx="6" fill="#d74a3e" {...LINE} />
+      <rect x="33" y="28" width="34" height="6" rx="2" fill="#442f30" />
+      <path d="M39 42 H61 M39 48 H61 M50 48 V59" stroke="#fff7e8" strokeWidth="4" />
+    </g>,
+  },
+  'ema-rack': {
+    body: <g>{shadow}
+      <path d="M22 78V30 M78 78V30 M20 38H80" stroke="#855936" strokeWidth="6" />
+      <path d="M14 31L23 20H77L86 31Z" fill="#955b42" {...LINE} />
+      {[32, 50, 68].map((x) => <g key={x}>
+        <path d={`M${x} 37v10`} stroke="#ba5046" strokeWidth="2" />
+        <path d={`M${x - 8} 50l8 -6 8 6v13h-16Z`} fill="#efc68c" {...LINE} />
+        <circle cx={x} cy="55" r="3" fill="#bd6153" />
+      </g>)}
+    </g>,
+  },
+  'festival-lantern': {
+    body: <g>{shadow}
+      <path d="M30 78V18H65 M58 18V29" fill="none" stroke="#694834" strokeWidth="5" />
+      <rect x="41" y="30" width="34" height="38" rx="14" fill="#ee6955" {...LINE} />
+      <path d="M48 30H68 M48 68H68" stroke="#493c37" strokeWidth="5" />
+      <path d="M43 42H73 M43 55H73" stroke="#ffd498" strokeWidth="3" />
+    </g>,
+    bulbs: [[58, 49, 6]],
+  },
+  'camp-lantern': {
+    body: <g>{shadow}
+      <path d="M38 33 V25 A12 12 0 0 1 62 25 V33" fill="none" stroke="#395c58" strokeWidth="5" />
+      <path d="M35 37 H65 L68 65 Q50 73 32 65Z" fill="#ffe5a0" {...LINE} />
+      <path d="M30 38 L37 29 H63 L70 38Z M31 69 H69 L72 77 H28Z" fill="#487971" {...LINE} />
+      <path d="M35 40 L38 65 M65 40 L62 65" fill="none" stroke="#487971" strokeWidth="3" />
+    </g>,
+    bulbs: [[50, 55, 7]],
+  },
+  telescope: {
+    body: <g>{shadow}
+      <path d="M50 47 L30 78 M50 47 V82 M50 47 L70 78" fill="none" stroke="#655f68" strokeWidth="5" strokeLinecap="round" />
+      <g transform="rotate(-32 50 41)">
+        <rect x="19" y="37" width="19" height="8" rx="2" fill="#515366" {...LINE} />
+        <rect x="32" y="34" width="39" height="14" rx="3" fill="#848dbd" {...LINE} />
+        <rect x="66" y="30" width="11" height="22" rx="3" fill="#b8daeb" {...LINE} />
+      </g>
+    </g>,
+  },
+  'beach-pail': {
+    body: <g>{shadow}
+      <path d="M21 44 Q22 13 41 18 Q53 20 55 43" fill="none" stroke="#e7b74d" strokeWidth="5" />
+      <path d="M17 43 H61 L55 70 Q39 79 23 70Z" fill="#e58a68" {...LINE} />
+      <ellipse cx="39" cy="43" rx="22" ry="7" fill="#f6c282" {...LINE} />
+      <path d="M65 63 L79 32" stroke="#51a3ae" strokeWidth="5" />
+      <path d="M75 32 L77 24 L87 28 L81 36Z M59 58 L71 63 L68 72 L59 77 L55 69Z" fill="#69bcc0" {...LINE} />
+    </g>,
+  },
+  'beach-chair': {
+    body: <g>{shadow}
+      <path d="M24 76 L56 51 M63 76 L33 55" fill="none" stroke="#836247" strokeWidth="5" />
+      <path d="M17 59 L38 48 L53 20 L77 25 L62 57 L41 68Z" fill="#62a9bb" {...LINE} />
+      <path d="M24 60 L45 50 L59 22 M35 64 L56 54 L70 24" fill="none" stroke="#fff4d8" strokeWidth="4" />
+    </g>,
+  },
+  surfboard: {
+    body: <g>{shadow}
+      <g transform="rotate(23 50 48)">
+        <path d="M50 12 Q71 32 62 66 L56 80 H44 L38 66 Q29 32 50 12Z" fill="#eb9178" {...LINE} />
+        <path d="M50 17 L54 76 H47Z" fill="#fff3c7" />
+        <path d="M37 45 Q49 52 64 44 L64 49 Q50 56 37 50Z" fill="#529caa" />
+      </g>
+    </g>,
+  },
+  'beach-ball': {
+    body: <g>{shadow}
+      <circle cx="50" cy="49" r="29" fill="#fff1be" {...LINE} />
+      <path d="M41 22 Q68 26 79 49 Q77 63 66 72 Q65 39 41 22Z" fill="#e57a60" />
+      <path d="M41 22 Q43 49 23 60 Q30 75 47 78 Q60 49 41 22Z" fill="#5baeb8" />
+      <ellipse cx="41" cy="24" rx="5" ry="3" fill="#f5b353" />
+    </g>,
+  },
+  'swim-ring': {
+    body: <g>
+      <ellipse cx="50" cy="55" rx="29" ry="19" fill="none" stroke="#bd6359" strokeWidth="15" />
+      <ellipse cx="50" cy="52" rx="29" ry="19" fill="none" stroke="#ea806a" strokeWidth="14" />
+      <ellipse cx="50" cy="52" rx="29" ry="19" pathLength="100" fill="none" stroke="#fff3cd" strokeWidth="14" strokeDasharray="7 18" />
+    </g>,
+  },
+  sandcastle: {
+    body: <g>{shadow}
+      <path d="M32 68 L36 38 H64 L68 68Z" fill="#e4bd7a" {...LINE} />
+      <path d="M50 38 V16 L67 21 L50 26" fill="#df7861" stroke="#825e43" strokeWidth="2" />
+      <path d="M14 74 L18 44 H24 V49 H31 V44 H37 L40 74Z M60 74 L63 44 H69 V49 H76 V44 H82 L86 74Z" fill="#edcb88" {...LINE} />
+      <path d="M39 73 V62 Q50 47 61 62 V73Z" fill="#956b47" />
+    </g>,
+  },
+  hammock: {
+    body: <g>{shadow}
+      <path d="M17 72 V28 M83 72 V28" stroke="#8f6442" strokeWidth="7" strokeLinecap="round" />
+      <path d="M17 32 Q50 60 83 32 Q52 89 17 32Z" fill="#54aea2" {...LINE} />
+      <path d="M27 43 Q50 67 72 43" fill="none" stroke="#fff2bd" strokeWidth="4" />
+    </g>,
+  },
+  'sunflower-bed': {
+    body: <g>{shadow}
+      <path d="M15 65H85L79 78H21Z" fill="#b07a52" {...LINE} />
+      {[[32, 39], [65, 30]].map(([x, y]) => <g key={x}>
+        <path d={`M${x} 66V${y}`} stroke="#53804e" strokeWidth="4" />
+        <ellipse cx={x + 6} cy="54" rx="8" ry="4" fill="#659854" />
+        {Array.from({ length: 8 }, (_, i) => <ellipse key={i} cx={x} cy={y - 9} rx="5" ry="8"
+          transform={`rotate(${45 * i} ${x} ${y})`} fill="#f7be32" />)}
+        <circle cx={x} cy={y} r="8" fill="#754d32" />
+      </g>)}
+    </g>,
+  },
+  'tulip-bed': {
+    body: <g>{shadow}
+      <path d="M12 60 L24 49 H77 L88 61 L82 76 H18Z" fill="#bc8462" {...LINE} />
+      <path d="M18 60 L26 53 H74 L82 60Z" fill="#78563d" />
+      {['#e77373', '#ffd265', '#bb93d6'].map((fill, i) => <g key={fill} transform={`translate(${30 + i * 20} 0)`}>
+        <path d="M0 59 V40 M0 54 Q-7 54 -8 46 Q-2 47 0 54" fill="#54824e" stroke="#54824e" strokeWidth="3" />
+        <path d="M-8 29 L-4 33 L0 26 L4 33 L8 29 Q10 43 0 44 Q-10 43 -8 29Z" fill={fill} {...LINE} />
+      </g>)}
+    </g>,
+  },
+  'flower-arch': {
+    body: <g>{shadow}
+      <path d="M22 78 V48 A28 28 0 0 1 78 48 V78" fill="none" stroke="#59845b" strokeWidth="8" />
+      {[[22, 51], [27, 32], [41, 21], [58, 21], [72, 32], [78, 51]].map(([x, y], index) =>
+        <g key={x} transform={`translate(${x} ${y})`}>
+          {[0, 90, 180, 270].map((angle) => <ellipse key={angle} cy="-3.8" rx="3.6" ry="4.4" transform={`rotate(${angle})`} fill={index % 2 ? '#fff2ce' : '#ea92b2'} />)}
+          <circle r="2.6" fill="#f2bf5e" />
+        </g>)}
+    </g>,
+  },
+  'parasol-table': {
+    body: <g>{shadow}
+      <path d="M40 64 L36 79 M60 64 L64 79" stroke="#775741" strokeWidth="5" />
+      <ellipse cx="50" cy="62" rx="23" ry="7" fill="#d4a876" {...LINE} />
+      <path d="M50 62 V29" stroke="#775741" strokeWidth="4" />
+      <path d="M13 40 Q24 22 50 13 Q77 23 87 40 Q51 51 13 40Z" fill="#ed9965" {...LINE} />
+      <path d="M50 16 Q42 26 37 43 Q50 46 62 43 Q58 27 50 16Z" fill="#fff0c3" />
+    </g>,
+  },
+  'apple-basket': {
+    body: <g>{shadow}
+      <path d="M28 54 Q27 12 50 14 Q73 12 72 54" fill="none" stroke="#986541" strokeWidth="5" />
+      {[[34, 48], [48, 39], [64, 47], [49, 53]].map(([x, y]) =>
+        <g key={x}><circle cx={x} cy={y} r="9" fill="#da594d" {...LINE} />
+          <path d={`M${x} ${y - 7} l3 -6`} stroke="#597d40" strokeWidth="3" /></g>)}
+      <path d="M19 51 Q50 60 81 51 L73 73 Q50 84 27 73Z" fill="#cc975b" {...LINE} />
+      <path d="M27 62 Q50 69 74 62 M31 69 Q50 76 70 69" fill="none" stroke="#a67648" strokeWidth="3" />
+    </g>,
+  },
+  scarecrow: {
+    body: <g>{shadow}
+      <path d="M50 80 V40 M17 47 H83" stroke="#855d40" strokeWidth="5" />
+      <path d="M20 43 L39 40 H61 L80 43 L77 54 L59 50 L63 66 H37 L41 50 L23 54Z" fill="#5a9eaa" {...LINE} />
+      <circle cx="50" cy="32" r="11" fill="#f3ce93" {...LINE} />
+      <path d="M30 26 L38 23 L41 13 H59 L62 23 L70 26Z" fill="#dfb457" {...LINE} />
+      <path d="M46 32 h1 M53 32 h1 M47 36 q3 3 6 0" fill="none" stroke="#654630" strokeWidth="2" />
+      <path d="M43 43 H57 L51 53Z" fill="#d66e53" />
+    </g>,
+  },
+  wheelbarrow: {
+    body: <g>{shadow}
+      <circle cx="28" cy="66" r="12" fill="#404d4c" {...LINE} />
+      <circle cx="28" cy="66" r="5" fill="#c5c7b7" />
+      <path d="M28 66 L65 48 L88 38 M60 51 L65 72" fill="none" stroke="#855e43" strokeWidth="5" strokeLinecap="round" />
+      <path d="M16 36 L72 40 L61 56 L32 54Z" fill="#539b84" {...LINE} />
+      <path d="M16 36 L27 29 L79 32 L72 40Z" fill="#a9ccaf" {...LINE} />
+    </g>,
+  },
+  'watering-can': {
+    body: <g>{shadow}
+      <path d="M35 44 C12 29 9 65 34 59" stroke="#448bb0" strokeWidth="7" fill="none" />
+      <path d="M57 52 L77 32 L81 38 L61 65Z" fill="#5cadd1" {...LINE} />
+      <path d="M30 40 Q46 34 61 40 L65 68 Q46 78 27 68Z" fill="#5cadd1" {...LINE} />
+      <ellipse cx="46" cy="40" rx="15" ry="4" fill="#397896" />
+      <ellipse cx="80" cy="34" rx="5" ry="9" transform="rotate(-36 80 34)" fill="#a8d5dd" {...LINE} />
+    </g>,
+  },
+  'hay-bale': {
+    body: <g>{shadow}
+      <path d="M25 39 L64 27 Q80 25 85 44 Q91 64 74 69 L38 79Z" fill="#d9ae54" {...LINE} />
+      <path d="M52 31 Q72 41 63 73 M65 28 Q85 38 76 68" fill="none" stroke="#a47b41" strokeWidth="3" />
+      <ellipse cx="33" cy="58" rx="18" ry="21" transform="rotate(-18 33 58)" fill="#f0cb73" {...LINE} />
+      <path d="M31 58 Q34 52 37 57 Q41 65 32 66 Q22 63 25 53 Q31 43 40 51" fill="none" stroke="#b58b40" strokeWidth="3" />
+    </g>,
+  },
+  'tool-shed': {
+    body: <g>{shadow}
+      <rect x="21" y="37" width="58" height="39" fill="#c99869" {...LINE} />
+      <path d="M14 39 L48 17 L86 39Z" fill="#648a76" {...LINE} />
+      <rect x="29" y="45" width="28" height="31" fill="#966e50" {...LINE} />
+      <path d="M31 48 L55 73 M32 73 L55 48" stroke="#dcb48b" strokeWidth="3" />
+      <path d="M66 46 L70 68" stroke="#78563f" strokeWidth="3" />
+      <path d="M65 65 L74 63 L75 71 L71 75 L66 71Z" fill="#849899" {...LINE} />
+    </g>,
+  },
+  'hand-pump': {
+    body: <g>{shadow}
+      <ellipse cx="46" cy="75" rx="24" ry="6" fill="#a9a999" {...LINE} />
+      <path d="M38 71 L41 34 H52 L55 71Z" fill="#4887a1" {...LINE} />
+      <path d="M42 45 H27 V53 H19 V40 H42Z" fill="#65a4bc" {...LINE} />
+      <path d="M43 31 L49 24 L78 39" fill="none" stroke="#405c69" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="47" cy="31" r="5" fill="#76acba" {...LINE} />
+    </g>,
+  },
+  'lifeguard-chair': {
+    body: <g>{shadow}
+      <path d="M34 43 L25 78 M64 43 L74 78 M34 29 V46 M65 29 V46" fill="none" stroke="#926c4c" strokeWidth="5" />
+      <rect x="32" y="40" width="36" height="8" rx="2" fill="#f7e9cc" {...LINE} />
+      <path d="M25 28 L46 15 L75 27 L72 31 H25Z" fill="#e67d69" {...LINE} />
+      <path d="M43 47 L38 78 M57 47 L52 78 M42 54 H56 M41 62 H54 M39 70 H53" fill="none" stroke="#a07c55" strokeWidth="3" />
+    </g>,
+  },
+  'path-light': {
+    body: <g>{shadow}
+      <ellipse cx="50" cy="71" rx="20" ry="5" fill="#536562" {...LINE} />
+      <rect x="39" y="44" width="22" height="27" rx="3" fill="#506361" {...LINE} />
+      <rect x="39" y="36" width="22" height="17" rx="3" fill="#ffe5a3" {...LINE} />
+      <path d="M35 37 L40 31 H60 L65 37Z" fill="#637774" {...LINE} />
+    </g>,
+    bulbs: [[50, 44, 6]],
+  },
+  'star-chart': {
+    body: <g>{shadow}
+      <path d="M32 47 V73 M68 47 V73" stroke="#8d7055" strokeWidth="5" />
+      <rect x="15" y="20" width="70" height="36" rx="4" fill="#36486d" {...LINE} />
+      <path d="M24 31 L35 45 L48 28 L61 42 L75 27" fill="none" stroke="#a2bad6" strokeWidth="2" />
+      {chartStars.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill="#ffe69b" />)}
+    </g>,
+    bulbs: chartStars,
+  },
+  'trail-marker': {
+    body: <g>{shadow}
+      <rect x="46" y="19" width="8" height="57" rx="2" fill="#976d49" {...LINE} />
+      <path d="M26 24 H69 L80 34 L69 44 H26Z" fill="#487f68" {...LINE} />
+      <path d="M33 39 L42 28 L49 36 L53 31 L60 39Z" fill="#fff3d9" />
+      <path d="M64 30 L69 34 L64 38" fill="none" stroke="#fff3d9" strokeWidth="3" />
+    </g>,
+  },
+  'hiking-pack': {
+    body: <g>{shadow}
+      <path d="M42 30 V23 Q50 13 58 23 V30" fill="none" stroke="#514d49" strokeWidth="5" />
+      <rect x="27" y="28" width="46" height="45" rx="11" fill="#b8654d" {...LINE} />
+      <rect x="31" y="25" width="38" height="16" rx="7" fill="#dc9270" {...LINE} />
+      <rect x="35" y="50" width="30" height="16" rx="4" fill="#d58461" {...LINE} />
+      <path d="M38 54 H60" stroke="#71523f" strokeWidth="2" />
+      <rect x="47" y="37" width="6" height="9" rx="2" fill="#f1c672" />
+    </g>,
+  },
+  bedroll: {
+    body: <g>{shadow}
+      <path d="M28 43 L68 34 Q82 33 84 49 Q85 61 75 65 L32 74Z" fill="#89996d" {...LINE} />
+      <path d="M43 40 Q55 46 53 69 M61 36 Q73 41 72 65" fill="none" stroke="#665645" strokeWidth="5" />
+      <ellipse cx="30" cy="59" rx="13" ry="16" fill="#b3bf8a" {...LINE} />
+      <path d="M24 68 Q17 53 28 50 Q39 48 38 61 Q37 69 30 66 Q24 62 29 57" fill="none" stroke="#70825a" strokeWidth="3" strokeLinecap="round" />
+    </g>,
+  },
+  'water-jug': {
+    body: <g>{shadow}
+      <path d="M29 60 H63 L67 74 H60 L57 66 H35 L32 74 H25Z" fill="#8a694e" {...LINE} />
+      <rect x="27" y="29" width="38" height="32" rx="7" fill="#75aaa2" {...LINE} />
+      <rect x="26" y="24" width="40" height="8" rx="4" fill="#efe8cc" {...LINE} />
+      <path d="M36 24 V19 H55 V24" fill="none" stroke="#546767" strokeWidth="4" />
+      <path d="M59 52 H69 V57" fill="none" stroke="#4f6266" strokeWidth="4" />
+      <path d="M64 61 H76 L74 72 H66Z" fill="#fff4d4" {...LINE} />
+    </g>,
+  },
+  'camp-chair': {
+    body: <g>{shadow}
+      <path d="M27 48 L61 76 M68 47 L32 76" stroke="#51616a" strokeWidth="4" strokeLinecap="round" />
+      <path d="M32 22 L68 25 L64 48 L35 45Z" fill="#d28352" {...LINE} />
+      <path d="M35 45 L64 48 L72 57 L27 54Z" fill="#efac76" {...LINE} />
+      <path d="M30 23 L34 46 M69 25 L65 49" stroke="#51616a" strokeWidth="3" />
+    </g>,
+  },
+  'camp-cooler': {
+    body: <g>{shadow}
+      <rect x="22" y="43" width="56" height="29" rx="5" fill="#67a6b9" {...LINE} />
+      <rect x="20" y="36" width="60" height="10" rx="4" fill="#f6f3df" {...LINE} />
+      <path d="M28 40 V31 Q28 26 34 26 H66 Q72 26 72 31 V40" fill="none" stroke="#486471" strokeWidth="4" />
+      <rect x="46" y="43" width="8" height="8" rx="2" fill="#efc776" {...LINE} />
+    </g>,
+  },
+  'orchard-sign': {
+    body: <g>{shadow}
+      <rect x="46" y="43" width="8" height="31" rx="2" fill="#986e49" {...LINE} />
+      <rect x="21" y="21" width="58" height="35" rx="5" fill="#e7c28c" {...LINE} />
+      <path d="M50 34 C37 26 36 45 45 49 Q48 51 50 49 Q57 52 61 44 C66 33 58 29 50 34Z" fill="#cd5547" />
+      <path d="M50 34 Q51 26 59 26 Q58 33 50 34Z" fill="#548650" />
+    </g>,
+  },
+  'orchard-ladder': {
+    body: <g>{shadow}
+      <path d="M44 25 L57 69 M63 25 L77 69" stroke="#8f6944" strokeWidth="5" strokeLinecap="round" />
+      <path d="M43 25 L27 74 M63 25 L47 74" stroke="#b58551" strokeWidth="6" strokeLinecap="round" />
+      <path d="M31 64 H50 M35 52 H54 M39 40 H58" stroke="#dfb777" strokeWidth="5" strokeLinecap="round" />
+      <rect x="39" y="22" width="28" height="6" rx="2" fill="#dfb777" {...LINE} />
+    </g>,
+  },
+  'apple-wagon': {
+    body: <g>{shadow}
+      <path d="M64 52 L83 41 H89" fill="none" stroke="#886646" strokeWidth="5" strokeLinecap="round" />
+      {[29, 57].map(x => <circle key={x} cx={x} cy="68" r="8" fill="#4f5551" {...LINE} />)}
+      {[25, 40, 55].map(x => <g key={x}>
+        <circle cx={x + 2} cy="43" r="8" fill="#d95245" {...LINE} />
+        <path d={`M${x + 2} 36 q0 -5 4 -7`} fill="none" stroke="#628849" strokeWidth="3" />
+      </g>)}
+      <path d="M14 47 H71 L65 63 H20Z" fill="#c98b5e" {...LINE} />
+      <path d="M20 54 H66" stroke="#986845" strokeWidth="2" />
+    </g>,
+  },
+  beehive: {
+    body: <g>{shadow}
+      <path d="M31 61 V75 M68 61 V75" stroke="#846647" strokeWidth="6" />
+      {[32, 43, 54].map(y => <rect key={y} x="25" y={y} width="50" height="12" rx="2" fill="#e5b45e" {...LINE} />)}
+      <path d="M20 32 L25 24 H75 L80 32Z" fill="#879b8c" {...LINE} />
+      <rect x="40" y="58" width="20" height="4" rx="2" fill="#594731" />
+      <path d="M33 62 H66 L69 68 H30Z" fill="#b58146" {...LINE} />
+    </g>,
+  },
+  birdhouse: {
+    body: <g>{shadow}
+      <rect x="46" y="48" width="8" height="27" rx="2" fill="#997351" {...LINE} />
+      <path d="M31 32 L50 17 L69 32 V55 H31Z" fill="#deb57c" {...LINE} />
+      <path d="M25 32 L50 12 L75 32 L71 37 L50 21 L29 37Z" fill="#c46551" {...LINE} />
+      <circle cx="50" cy="35" r="7" fill="#514334" />
+      <rect x="47" y="46" width="8" height="4" rx="2" fill="#936746" />
+    </g>,
+  },
+  birdbath: {
+    body: <g>{shadow}
+      <path d="M43 48 H57 L55 65 L65 72 Q50 79 35 72 L45 65Z" fill="#adb6a7" {...LINE} />
+      <path d="M20 39 Q24 57 50 57 Q76 57 80 39Z" fill="#bfc8b6" {...LINE} />
+      <ellipse cx="50" cy="39" rx="30" ry="8" fill="#85cbd3" {...LINE} />
+      <ellipse cx="66" cy="33" rx="7" ry="5" fill="#b38359" {...LINE} />
+      <circle cx="61" cy="28" r="4" fill="#d1a474" /><path d="M58 27 L53 29 L58 30Z" fill="#d68c42" />
+      <path d="M35 39 Q42 43 50 40" fill="none" stroke="#daf5f1" strokeWidth="2" />
+    </g>,
+  },
+  'garden-hedge': {
+    body: <g>{shadow}
+      <path d="M8 65 L8 47 Q10 36 22 39 Q29 30 40 35 Q48 29 58 35 Q71 29 77 38 Q88 34 92 45 V65 Q83 72 68 68 Q55 74 41 69 Q23 75 8 65Z" fill="#598b52" {...LINE} />
+      <path d="M17 48 Q23 42 28 46 M38 44 Q44 39 49 43 M62 47 Q69 40 76 44" stroke="#99bf72" strokeWidth="4" fill="none" strokeLinecap="round" />
+    </g>,
+  },
+  'brick-gateposts': {
+    body: <g>{shadow}
+      {[17, 62].map(x => <g key={x} transform={`translate(${x} 0)`}>
+        <rect x="2" y="35" width="19" height="37" fill="#bd7963" {...LINE} />
+        <path d="M3 44 H20 M3 54 H20 M3 64 H20 M11 35 V44 M15 44 V54 M10 54 V64" stroke="#f0c9a5" strokeWidth="2" />
+        <rect x="0" y="29" width="23" height="7" rx="2" fill="#e7d4b1" {...LINE} />
+        <rect x="0" y="71" width="23" height="5" fill="#9f715c" {...LINE} />
+      </g>)}
+    </g>,
+  },
+  'flower-planter': {
+    body: <g>{shadow}
+      {['#ea8cb0', '#ffcd67', '#aa93d5'].map((color, i) => <g key={color} transform={`translate(${29 + 21 * i} ${i === 1 ? 31 : 37})`}>
+        <path d="M0 0 V22 M0 16 L-6 11" fill="none" stroke="#518951" strokeWidth="3" />
+        {[0, 72, 144, 216, 288].map(a => <ellipse key={a} cy="-5" rx="4" ry="5" fill={color} transform={`rotate(${a})`} />)}
+        <circle r="3" fill="#fff1ae" />
+      </g>)}
+      <path d="M18 53 H82 L77 73 H23Z" fill="#c17d63" {...LINE} />
+      <rect x="16" y="51" width="68" height="7" rx="2" fill="#e2a282" {...LINE} />
+    </g>,
+  },
+  'platform-shelter': {
+    body: <g>{shadow}
+      <path d="M25 29 V73 M74 29 V73" stroke="#697e82" strokeWidth="5" />
+      <path d="M28 54 H71 V61 H28Z M24 62 H75 V68 H24Z" fill="#d59760" {...LINE} />
+      <path d="M31 69 V74 M68 69 V74" stroke="#695948" strokeWidth="4" />
+      <path d="M13 34 L24 19 H76 L87 34Z" fill="#638eae" {...LINE} />
+      <path d="M14 34 H86 V39 H14Z" fill="#b4d2dc" {...LINE} />
+    </g>,
+  },
+  'departure-board': {
+    nightDisplay: departureDisplay,
+    body: <g>
+      <path d="M26 55 V79 M74 55 V79" stroke="#536571" strokeWidth="6" />
+      <rect x="11" y="21" width="78" height="37" rx="5" fill="#263b44" {...LINE} />
+      {departureDisplay}
+    </g>,
+  },
+  'route-board': {
+    body: <g>{shadow}
+      <path d="M29 50 V75 M71 50 V75" stroke="#586e73" strokeWidth="6" />
+      <rect x="16" y="20" width="68" height="39" rx="3" fill="#fff4d9" {...LINE} />
+      <path d="M23 34 H74" stroke="#dc775e" strokeWidth="4" />
+      <path d="M49 34 V48 H74" fill="none" stroke="#5387ad" strokeWidth="4" />
+      {[27, 49, 70].map(x => <circle key={x} cx={x} cy="34" r="3" fill="white" stroke="#435a60" />)}
+      <circle cx="70" cy="48" r="3" fill="white" stroke="#435a60" />
+    </g>,
+  },
+  'stamp-board': {
+    body: <g>{shadow}
+      <path d="M26 58v18 M74 58v18" stroke="#835d3b" strokeWidth="6" />
+      <rect x="13" y="19" width="74" height="44" rx="5" fill="#fff3cf" stroke="#aa7941" strokeWidth="5" />
+      <text x="50" y="39" fontSize="16" textAnchor="middle">🚂 🐚</text>
+      <text x="50" y="56" fontSize="16" textAnchor="middle">🌷 ⛰️</text>
+    </g>,
+  },
+  'station-stamp': {
+    body: <g>{shadow}
+      <path d="M24 48h52v26H24Z" fill="#a75c52" {...LINE} />
+      <path d="M18 44h64v8H18Z" fill="#e5bb88" {...LINE} />
+      <rect x="27" y="39" width="23" height="5" rx="2" fill="#454760" />
+      <path d="M57 40v-6h3v-7h7v7h3v6Z" fill="#915044" {...LINE} />
+      <circle cx="63" cy="24" r="7" fill="#db876b" {...LINE} />
+      <circle cx="50" cy="63" r="7" fill="#fff2cc" />
+    </g>,
+  },
+  'lost-property-box': {
+    body: <g>{shadow}
+      <path d="M61 50L68 23q2 -9 8 -5q4 3 0 8" fill="none" stroke="#9d6755" strokeWidth="4" />
+      <path d="M28 45q0 -16 13 -16q12 0 13 16Z" fill="#e9b960" {...LINE} />
+      <path d="M22 44h36v5H22Z" fill="#be854c" {...LINE} />
+      <path d="M17 47h66l-5 29H22Z" fill="#598d91" {...LINE} />
+      <rect x="39" y="53" width="22" height="13" rx="2" fill="#fff0cb" />
+      <path d="M47 57q4 -5 7 0q1 2 -4 4" fill="none" stroke="#486769" strokeWidth="2" />
+    </g>,
+  },
+  'coin-locker': {
+    body: <g>{shadow}
+      <rect x="19" y="21" width="62" height="55" rx="4" fill="#48677d" {...LINE} />
+      {[24, 42, 60].map(x => [26, 49].map(y => <g key={`${x}-${y}`}>
+        <rect x={x} y={y} width="16" height="21" rx="2" fill="#a2cad9" />
+        <rect x={x + 4} y={y + 3} width="8" height="2" fill="#eff4ed" />
+        <circle cx={x + 12} cy={y + 13} r="2" fill="#a37738" />
+      </g>))}
+    </g>,
+  },
+  'ticket-gate': {
+    body: <g>{shadow}
+      {[18, 58].map(x => <g key={x} transform={`translate(${x} 0)`}>
+        <path d="M0 41 L9 30 H26 V61 L17 73 H0Z" fill="#a8b8b9" {...LINE} />
+        <path d="M0 41 L9 30 H26 L17 41Z" fill="#439d94" {...LINE} />
+        <rect x="3" y="45" width="11" height="10" rx="2" fill="#294754" />
+        <path d="M5 51 H12 M9 48 L12 51 L9 53" fill="none" stroke="#9dea97" strokeWidth="2" />
+      </g>)}
+      <path d="M36 50 L44 47 V59 L36 63Z M59 46 L52 49 V61 L59 57Z" fill="#ed997e" {...LINE} />
+    </g>,
+  },
+  'ticket-machine': {
+    body: <g>{shadow}
+      <rect x="26" y="16" width="48" height="62" rx="5" fill="#65a28d" {...LINE} />
+      <rect x="32" y="23" width="36" height="22" rx="3" fill="#d6f3ea" {...LINE} />
+      <path d="M37 37 H43 L49 30 H62" fill="none" stroke="#5387ac" strokeWidth="3" />
+      <circle cx="62" cy="51" r="3" fill="#f8cc69" />
+      <rect x="34" y="59" width="29" height="7" rx="2" fill="#344953" />
+      <path d="M40 62 H58 L54 70 H36Z" fill="#ffe9ae" {...LINE} />
+    </g>,
+  },
+  'station-clock': {
+    body: <g>{shadow}
+      <rect x="46" y="40" width="8" height="34" fill="#517d79" {...LINE} />
+      <rect x="35" y="71" width="30" height="6" rx="3" fill="#40645f" {...LINE} />
+      <circle cx="50" cy="32" r="20" fill="#517d79" {...LINE} />
+      <Clock cx={50} cy={32} r={16} />
+    </g>,
+  },
+  'carrot-crate': {
+    body: <g>{shadow}
+      <path d="M20 44 L32 35 H79 V63 L69 74 H20Z" fill="#a26b44" {...LINE} />
+      {[30, 45, 60].map(x => <g key={x} transform={`translate(${x} 0) rotate(12 0 42)`}>
+        <path d="M0 41 L-5 29 M0 41 L4 26" stroke="#51854c" strokeWidth="4" strokeLinecap="round" />
+        <path d="M-6 42 Q0 34 7 42 L0 63Z" fill="#f29342" {...LINE} />
+      </g>)}
+      <path d="M19 52 H69 V74 H19Z" fill="#d6a16b" {...LINE} />
+      <path d="M20 63 H68" stroke="#a26b44" strokeWidth="2" />
+    </g>,
+  },
+  'milk-can': {
+    body: <g>{shadow}
+      <path d="M31 52 Q18 49 24 37 Q28 33 36 39 M65 39 Q74 33 78 40 Q82 49 69 52" fill="none" stroke="#698491" strokeWidth="4" />
+      <path d="M36 30 H64 V38 L70 46 V71 Q50 79 30 71 V46 L36 38Z" fill="#afc8d0" {...LINE} />
+      <ellipse cx="50" cy="29" rx="16" ry="5" fill="#dce7e9" {...LINE} />
+      <path d="M31 60 Q50 65 69 60 M31 66 Q50 71 69 66" fill="none" stroke="#7394a2" strokeWidth="2" />
+    </g>,
+  },
+  'beach-kite': {
+    body: <g>{shadow}
+      <path d="M24 76Q48 73 58 39" fill="none" stroke="#71624f" strokeWidth="2" />
+      <path d="M57 12L79 30L60 56L39 32Z" fill="#f39d49" {...LINE} />
+      <path d="M57 12L60 56L39 32Z" fill="#3c9faa" />
+      <path d="M60 55q11 6 6 15" fill="none" stroke="#bf584c" strokeWidth="2" />
+      <path d="M61 62l10 5v-7l-10 7Z" fill="#bf584c" />
+    </g>,
+  },
+  windsock: {
+    body: <g>{shadow}
+      <path d="M30 78V21" stroke="#69787e" strokeWidth="5" />
+      <path d="M30 26L42 18V40Z" fill="none" stroke="#69787e" strokeWidth="2" />
+      <path d="M42 18L83 29V38L42 40Z" fill="#ed7947" {...LINE} />
+      <path d="M51 22L58 24V38L51 39Z M66 26L72 28V37L66 38Z" fill="#fff4db" />
+      <ellipse cx="42" cy="29" rx="4" ry="11" fill="#a44c37" />
+    </g>,
+  },
+  'sand-flag': {
+    body: <g>{shadow}
+      <path d="M16 72 Q24 67 33 55 Q47 37 58 51 Q66 62 83 71 Q59 83 16 72Z" fill="#edc885" {...LINE} />
+      <path d="M32 66 Q38 62 43 55" fill="none" stroke="#fff0bc" strokeWidth="3" strokeLinecap="round" />
+      <path d="M48 53 V19" stroke="#926f50" strokeWidth="3" strokeLinecap="round" />
+      <path d="M50 21 H72 L67 27 L72 33 H50Z" fill="#ee735c" {...LINE} />
+    </g>,
+  },
+  'changing-hut': {
+    body: <g>{shadow}
+      <path d="M26 42 H73 V77 H26Z" fill="#fff1d5" {...LINE} />
+      <path d="M20 43 L50 19 L80 43Z" fill="#9e88c4" {...LINE} />
+      <path d="M36 47 H63 V77 H36Z" fill="#74bbc1" {...LINE} />
+      <path d="M42 49 V74 M50 49 V74 M57 49 V74" stroke="#55999e" strokeWidth="2" />
+      <path d="M33 47 H66" stroke="#785e55" strokeWidth="4" strokeLinecap="round" />
+    </g>,
+  },
+  'beach-towel': {
+    body: <g>{shadow}
+      <g transform="matrix(1 -.25 .45 .68 17 42)">
+        <rect width="43" height="52" rx="3" fill="#ee9478" {...LINE} />
+        {[6, 13, 36, 43].map(y => <rect key={y} x="1" y={y} width="41" height="3" fill="#fff0c9" />)}
+      </g>
+    </g>,
+  },
+  'beach-shower': {
+    body: <g>{shadow}
+      <path d="M18 71 L35 61 H76 L84 72 L68 79 H27Z" fill="#b7cfca" {...LINE} />
+      <path d="M34 70 V29 Q34 21 43 21 H57 V28" fill="none" stroke="#5394ac" strokeWidth="6" />
+      <path d="M48 34 Q48 24 58 25 Q68 26 68 34Z" fill="#87b9c4" {...LINE} />
+      <path d="M52 39 L49 49 M58 40 V57 M64 39 L67 50" stroke="#72cce5" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="35" cy="49" r="4" fill="#ec9874" {...LINE} />
+    </g>,
+  },
+  silo: {
+    body: <g>{shadow}
+      <path d="M29 33 H71 V73 Q50 85 29 73Z" fill="#e2d5b9" {...LINE} />
+      <path d="M29 49 Q50 57 71 49 M29 64 Q50 72 71 64" fill="none" stroke="#b2a68d" strokeWidth="3" />
+      <path d="M24 34 L50 12 L76 34 Q50 45 24 34Z" fill="#bf6553" {...LINE} />
+      <path d="M57 39 V76 M65 37 V74 M57 47 H65 M57 55 H65 M57 63 H65 M57 71 H65" fill="none" stroke="#646d69" strokeWidth="2" />
+    </g>,
+  },
+  'water-tub': {
+    body: <g>{shadow}
+      <path d="M18 43 Q50 30 82 43 L75 69 Q50 82 25 69Z" fill="#c49265" {...LINE} />
+      <path d="M22 55 Q50 69 78 55 M24 64 Q50 77 76 64" fill="none" stroke="#716d60" strokeWidth="3" />
+      <ellipse cx="50" cy="43" rx="32" ry="11" fill="#d8af7c" {...LINE} />
+      <ellipse cx="50" cy="44" rx="26" ry="7" fill="#75bed1" />
+      <path d="M34 44 Q40 40 47 43" fill="none" stroke="#caedf2" strokeWidth="2" />
+    </g>,
+  },
+  seashell: {
+    body: <g>{shadow}
+      <path d="M42 73 L18 52 Q12 43 22 40 Q19 29 31 29 Q34 17 45 24 Q54 14 61 26 Q75 22 76 36 Q88 36 82 50 L56 73Z" fill="#e9b2a9" {...LINE} />
+      <path d="M48 68 L24 43 M49 68 L33 32 M50 68 L46 27 M52 68 L60 29 M53 68 L72 38 M54 68 L78 47" fill="none" stroke="#ca8c89" strokeWidth="2.5" />
+      <path d="M40 74 L44 66 H55 L60 74Z" fill="#f4cbba" {...LINE} />
+    </g>,
+  },
+  'beach-crab': {
+    body: <g>{shadow}
+      {[-1, 1].map((side) => <g key={side} transform={`translate(50 52) scale(${side} 1)`}>
+        {[-4, 3, 10, 16].map((y) => <path key={y} d={`M14 ${y - 4} L25 ${y} L31 ${y + 5}`} fill="none" stroke="#ab5842" strokeWidth="3" />)}
+        <path d="M12 -6 L22 -18 L27 -13 L19 -2Z" fill="#d96d55" />
+        <path d="M21 -13 Q12 -21 20 -30 L24 -23 L30 -31 Q40 -20 29 -12Z" fill="#ec8564" {...LINE} />
+      </g>)}
+      <ellipse cx="50" cy="52" rx="19" ry="13" fill="#dc7155" {...LINE} />
+      <circle cx="43" cy="42" r="3" fill="#463a34" /><circle cx="57" cy="42" r="3" fill="#463a34" />
+    </g>,
+  },
+  seagull: {
+    body: <g>{shadow}
+      <path d="M42 62 V73 H36 M55 62 V73 H61" stroke="#ce973e" strokeWidth="4" fill="none" />
+      <path d="M16 39 L39 46 Q52 48 57 34 Q59 25 69 28 Q78 31 72 43 L65 48 Q62 67 43 65 Q28 63 16 39Z" fill="#fffaf0" {...LINE} />
+      <path d="M19 40 Q39 42 56 50 Q45 59 30 53Z" fill="#c3d0d6" {...LINE} />
+      <path d="M72 35 L85 39 L72 42Z" fill="#e8af48" {...LINE} />
+      <circle cx="68" cy="33" r="2" fill="#39444a" />
+    </g>,
+  },
+  starfish: {
+    body: <g>{shadow}
+      <path d="M49 17 Q52 13 54 21 L59 39 L79 36 Q88 35 80 42 L64 54 L72 73 Q76 82 68 76 L50 63 L32 75 Q24 81 28 71 L35 54 L18 43 Q10 37 20 38 L41 40Z" fill="#f4ae87" {...LINE} />
+      {[0, 72, 144, 216, 288].map((angle) => <g key={angle} transform={`rotate(${angle} 50 50)`}>
+        <circle cx="50" cy="38" r="2.6" fill="#db794c" />
+        <circle cx="50" cy="31" r="1.7" fill="#db794c" />
+      </g>)}
+    </g>,
+  },
+  woodpile: {
+    body: <g>{shadow}
+      {[[29, 63], [48, 63], [67, 63], [38, 46], [57, 46], [48, 29]].map(([x, y]) =>
+        <g key={x + '-' + y}>
+          <path d={`M${x - 8} ${y - 5} l11 -8 q14 -5 16 9 l-11 11Z`} fill="#946545" {...LINE} />
+          <circle cx={x} cy={y} r="9" fill="#e3b47c" {...LINE} />
+          <circle cx={x} cy={y} r="4" fill="none" stroke="#b18355" strokeWidth="1.5" />
+        </g>)}
+    </g>,
+  },
+  'flower-bench': {
+    body: <g>{shadow}
+      <path d="M30 42 V76 M70 42 V76" stroke="#65574a" strokeWidth="5" />
+      <rect x="22" y="38" width="56" height="12" rx="3" fill="#d99755" {...LINE} />
+      <path d="M24 55 H76 L81 64 H19Z" fill="#e7ac6e" {...LINE} />
+      {[17, 83].map((x) => <g key={x}>
+        <path d={`M${x - 9} 56 h18 l-3 16 h-12Z`} fill="#bf7557" {...LINE} />
+        <ellipse cx={x} cy="53" rx="10" ry="6" fill="#60945b" />
+        <circle cx={x - 4} cy="49" r="4" fill="#f17e9e" />
+        <circle cx={x + 4} cy="51" r="4" fill="#ffcf67" />
+      </g>)}
+    </g>,
+  },
+  bench: {
+    body: <g>{shadow}
+      <path d="M29 36 V80 M71 36 V80" fill="none" stroke="#495a52" strokeWidth="5" />
+      <rect x="17" y="33" width="66" height="13" rx="3" fill="#d99755" {...LINE} />
+      <path d="M19 55 H81 L88 65 H12 Z" fill="#e7ac6e" {...LINE} />
+      <path d="M20 66 V83 M80 66 V83" stroke="#495a52" strokeWidth="5" />
+    </g>,
+  },
   pine: {
     body: <g>{shadow}
       <rect x="45" y="66" width="10" height="21" rx="2" fill="#7b4a2c" {...LINE} />
@@ -951,6 +2147,7 @@ export type TileArtProps = {
 function windowsOf(part: BuildingId, lit: boolean): ReactElement {
   const building = BUILDINGS[part]
   return <g>
+    {building.nightDisplay && <g className={styles.lamp}>{building.nightDisplay}</g>}
     {building.windows?.map(([x, y, width, height]) => <rect key={`${x}-${y}`} className={styles.window} data-lit={lit} x={x} y={y} width={width} height={height} rx="1.5" />)}
     {building.bulbs?.map(([cx, cy, r]) => <circle key={`${cx}-${cy}`} className={styles.bulb} cx={cx} cy={cy} r={r} />)}
   </g>
@@ -998,7 +2195,7 @@ export function TileArt({ ground, bank, part, roadMask, railMask, waterMask, che
       {buildingId && building && <Shared name={bodyKey(buildingId)} transform={shift} inline={here(<g transform={shift}>{building.body}</g>)} />}
     </g>
     <rect className={styles.shade} width="100" height="100" />
-    {buildingId && building && (building.windows || building.bulbs) && <Shared name={windowKey(buildingId, lit)} transform={shift}
+    {buildingId && building && (building.windows || building.bulbs || building.nightDisplay) && <Shared name={windowKey(buildingId, lit)} transform={shift}
       inline={here(<g transform={shift}>{windowsOf(buildingId, lit)}</g>)} />}
     {hasRoad && !bridge && <g className={styles.lamp}><circle cx="11" cy="11" r="9" fill="#ffe680" opacity="0.45" /><circle cx="11" cy="11" r="3.5" fill="#fff3b0" /></g>}
     {wantsRoad && <g className={styles.wants}>
@@ -1037,6 +2234,7 @@ export function ToolIcon({ tool }: { tool: ToolId }) {
   else if (tool === 'rail') art = <g><rect width="100" height="100" rx="18" fill="#92ce66" /><Rail mask={10} bridge={false} overRoad={false} /></g>
   else if (tool === 'water') art = <g><rect width="100" height="100" rx="18" fill="#5bbde8" /><path d="M18 34 q8 -6 16 0 M58 70 q8 -6 16 0 M36 54 q8 -6 16 0" stroke="#d6f3ff" strokeWidth="4" fill="none" strokeLinecap="round" /></g>
   else if (tool === 'sand') art = <g><rect width="100" height="100" rx="18" fill="#f4dfa6" /><path d="M14 40 q12 -10 24 0 t24 0 t24 0 M14 66 q12 -10 24 0 t24 0 t24 0" stroke="#d9b96a" strokeWidth="4" fill="none" strokeLinecap="round" /></g>
+  else if (tool === 'grass') art = <g><rect width="100" height="100" rx="18" fill="#92ce66" /><path d="M17 53 L25 63 L29 48 M58 34 L65 43 L71 29 M59 75 L67 82 L72 68" fill="none" stroke="#589d48" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></g>
   else if (tool === 'snow') art = <g><rect width="100" height="100" rx="18" fill="#dcebf7" />{[0, 60, 120].map((angle) => <path key={angle} transform={`rotate(${angle} 50 50)`} d="M50 18 L50 82 M42 26 L50 34 L58 26 M42 74 L50 66 L58 74" stroke="#ffffff" strokeWidth="6" fill="none" strokeLinecap="round" />)}</g>
   else {
     const building = BUILDINGS[tool]
@@ -1051,7 +2249,7 @@ export function ToolIcon({ tool }: { tool: ToolId }) {
 // ---- のりもの -----------------------------------------------------------
 
 /** うえ（きた）むきの くるま・でんしゃ。しゅるいと いろが おなじ あいだは かきなおさない。 */
-export const VehicleArt = memo(function VehicleArt({ kind, variant }: { kind: 'car' | 'train'; variant: number }) {
+export const VehicleArt = memo(function VehicleArt({ kind, variant }: { kind: VehicleKind; variant: number }) {
   if (kind === 'train') {
     const color = TRAIN_COLORS[variant % TRAIN_COLORS.length]
     return <svg viewBox="0 0 40 60" className={styles.vehicle} aria-hidden="true" focusable="false">
@@ -1061,11 +2259,41 @@ export const VehicleArt = memo(function VehicleArt({ kind, variant }: { kind: 'c
       <circle className={styles.headlight} cx="20" cy="4" r="2.5" />
     </svg>
   }
-  const color = CAR_COLORS[variant % CAR_COLORS.length]
+  if (kind === 'plane' || kind === 'helicopter' || kind === 'boat' || kind === 'yacht') {
+    return <svg viewBox="0 0 40 40" className={styles.vehicle} aria-hidden="true" focusable="false">
+      {kind === 'plane' && <>
+        <path d="M20 4l3 3v11l14 8v4l-14-3v5l5 4v2l-8-2-8 2v-2l5-4v-5L3 30v-4l14-8V7z" fill="#f4faff" {...LINE} />
+        <path d="M17 20h6M17 24h6" stroke="#4dabf7" strokeWidth="2" />
+      </>}
+      {kind === 'helicopter' && <>
+        <path d="M18 21v13l-5 3h14l-5-3V21" fill="#fab005" {...LINE} />
+        <rect x="13" y="5" width="14" height="22" rx="6" fill="#fab005" {...LINE} />
+        <path d="M16 12q4-6 8 0v4h-8z" fill="#bce9ff" />
+        <path d="M5 19h30" stroke="#46404f" strokeWidth="2.5" strokeLinecap="round" />
+      </>}
+      {(kind === 'boat' || kind === 'yacht') && <>
+        <path d="M12 31l-4 7M28 31l4 7" stroke="#e3faff" strokeWidth="2" strokeLinecap="round" />
+        <path d="M20 3q10 8 11 18l-3 13H12L9 21q1-10 11-18z" fill={kind === 'boat' ? '#1971c2' : '#f08c00'} {...LINE} />
+        {kind === 'boat'
+          ? <path d="M13 21q1-7 7-10 6 3 7 10z" fill="#e7f5ff" />
+          : <path d="M20 8l7 20H13z" fill="#fff7e6" {...LINE} strokeWidth="1.3" />}
+      </>}
+    </svg>
+  }
+  const color = SERVICE_COLORS.get(kind) ?? CAR_COLORS[variant % CAR_COLORS.length]
   return <svg viewBox="0 0 40 40" className={styles.vehicle} aria-hidden="true" focusable="false">
     <rect x="10" y="3" width="20" height="34" rx="7" fill={color} {...LINE} strokeWidth={2} />
     <rect x="13" y="10" width="14" height="7" rx="2" fill="#cfeefe" />
-    <rect x="13" y="27" width="14" height="5" rx="2" fill="#cfeefe" />
+    {kind === 'car' && <rect x="13" y="27" width="14" height="5" rx="2" fill="#cfeefe" />}
+    {kind === 'fire-engine' && <path d="M16 20v13m8-13v13m-8-10h8m-8 4h8m-8 4h8" stroke="#fff3bf" strokeWidth="1.8" />}
+    {kind === 'police-car' && <path d="M11 20h18v7H11z" fill="#243653" />}
+    {kind === 'ambulance' && <path d="M20 21v11m-5-5.5h10" stroke="#e03131" strokeWidth="3" />}
+    {kind === 'mail-van' && <>
+      <rect x="14" y="22" width="12" height="9" rx="1" fill="#fff7e6" />
+      <path d="M14 23l6 4 6-4" fill="none" stroke="#d9480f" />
+    </>}
+    {kind === 'bus' && <path d="M13 20h3v13h-3zm11 0h3v13h-3z" fill="#cfeefe" />}
+    {(kind === 'police-car' || kind === 'fire-engine' || kind === 'ambulance') && <rect x="15" y="17" width="10" height="3" rx="1" fill={kind === 'police-car' ? '#4dabf7' : '#ff6b6b'} />}
     <circle className={styles.headlight} cx="14" cy="5" r="2" />
     <circle className={styles.headlight} cx="26" cy="5" r="2" />
   </svg>

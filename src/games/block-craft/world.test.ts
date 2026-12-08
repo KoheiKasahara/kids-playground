@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  arriveAt, blockAt, brushCells, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key,
-  materialCode, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, wheatAt,
-  ladderStep, ladderForFace, LADDER_WALLS, settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, topBlock, TREASURES, walk, World, type Block, type Material, type Position,
+  arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key, landingNear, markHomeBed, materialCode, nearestConduit, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, weatherOutdoorCopper, wheatAt, settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, smeltBlock, topBlock, TREASURES, walk, World, type Block, type Material, type Position, BLOCK_CATEGORIES, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, QUICK_PALETTE_SIZE, ladderStep, ladderForFace, LADDER_WALLS,
 } from './world'
 
 import { CRAFTED } from './recipes'
@@ -104,10 +102,24 @@ describe('minecraft-like features', () => {
     expect(snapshot(decodeWorld(JSON.stringify(snapshot(loaded)))!)).toEqual(snapshot(loaded))
     expect(decodeWorld(JSON.stringify(legacy.slice(1)))).toBeNull()
   })
-  it('fills both palette layouts with complete rows', () => {
-    // 2だんでも 3だんでも さいごの れつが うまる
-    expect(PALETTE.at(-1)?.id).toBe('ladder')
-    expect((PALETTE.length - 1) % 6).toBe(0)
+  it('starts with a full quick palette and offers ladders in the picker', () => {
+    expect(PALETTE.some(item => item.id === 'ladder')).toBe(true)
+    expect(DEFAULT_QUICK_MATERIALS).toHaveLength(QUICK_PALETTE_SIZE)
+  })
+  it('assigns every palette block to exactly one category and keeps quick palette bounded', () => {
+    const categorized = BLOCK_CATEGORIES.flatMap(category => category.items)
+    const paletteIds = PALETTE.map(item => item.id)
+    expect(new Set(categorized).size).toBe(categorized.length)
+    expect([...categorized].sort()).toEqual([...paletteIds].sort())
+    expect(DEFAULT_QUICK_MATERIALS[0]).toBe('workbench')
+    expect(DEFAULT_QUICK_MATERIALS.length).toBeLessThanOrEqual(QUICK_PALETTE_SIZE)
+    expect(DEFAULT_QUICK_MATERIALS.every(id => paletteIds.includes(id))).toBe(true)
+    // すでにある ブロックは ならびを かえず、あたらしい ブロックは クラフトだいの つぎへ いれる
+    expect(pushQuickMaterial(DEFAULT_QUICK_MATERIALS, 'brick')).toBe(DEFAULT_QUICK_MATERIALS)
+    const updated = pushQuickMaterial(DEFAULT_QUICK_MATERIALS, 'honey')
+    expect(updated[0]).toBe('workbench')
+    expect(updated[1]).toBe('honey')
+    expect(updated).toHaveLength(QUICK_PALETTE_SIZE)
   })
 })
 
@@ -187,7 +199,7 @@ describe('saplings, treasure and walking', () => {
     world = editWorld(world, first, 'wood', 'remove')
     expect(foundTreasures(world)).toEqual([first])
   })
-  it('walks one cell at a time, climbs one step, drops down and never leaves the world', () => {
+  it('walks one cell at a time, climbs up to two steps, drops down and never leaves the world', () => {
     let world = createWorld()
     const start = startWalker(world, 8, 8)
     expect(start).toEqual({ x: 8, y: 3, z: 8 })
@@ -195,7 +207,10 @@ describe('saplings, treasure and walking', () => {
     const up = walk(world, start, { x: 1, z: 0 })
     expect(up).toEqual({ x: 9, y: 4, z: 8 })
     expect(walk(world, up, { x: 0, z: 1 })).toEqual({ x: 9, y: 3, z: 9 })
+    // 2だんまでは じどうで のぼれ、3だんは のぼれない
     world = editWorld(world, { x: 9, y: 4, z: 8 }, 'stone', 'place')
+    expect(walk(world, start, { x: 1, z: 0 })).toEqual({ x: 9, y: 5, z: 8 })
+    world = editWorld(world, { x: 9, y: 5, z: 8 }, 'stone', 'place')
     expect(walk(world, start, { x: 1, z: 0 })).toBe(start)
     const edge = startWalker(world, 0, 8)
     expect(walk(world, edge, { x: -1, z: 0 })).toBe(edge)
@@ -223,6 +238,27 @@ describe('saplings, treasure and walking', () => {
     expect(blockAt(world, { x: 9, y: 3, z: 8 })?.material).toBe('stone')
     expect(blockAt(world, { x: 10, y: 3, z: 8 })?.material).toBe('grass')
     expect(stackSlabs(world, [{ x: 9, y: 3, z: 8 }])).toEqual([])
+  })
+  it('stacks sea half-blocks to make sea tiles without altering nearby stone slabs', () => {
+    const at = { x: 8, y: 3, z: 8 }, side = { ...at, x: 9 }, world = createWorld()
+    mutateWorld(world, at, 'prismarine_slab', 'place')
+    mutateWorld(world, side, 'slab', 'place')
+    const changes = stackSlabs(world, [at, side], 'prismarine_slab')
+    expect(world.materialAt(at)).toBe('prismarine_bricks')
+    expect(world.materialAt(side)).toBe('slab')
+    undoChanges(world, changes)
+    expect(world.materialAt(at)).toBe('prismarine_slab')
+  })
+  it('locates the nearest sea beacon and lands beside one below a low ceiling', () => {
+    const at = { x: 8, y: 2, z: 8 }, near = { ...at, x: 9 }, far = { ...at, x: 3 }
+    const world = new World(DEFAULT_WORLD, [
+      { ...near, material: 'conduit' }, { ...far, material: 'conduit' },
+      { ...near, y: 4, material: 'stone' }, { ...at, material: 'prismarine_bricks' },
+    ])
+    expect(nearestConduit(world, at)).toEqual(near)
+    expect(landingNear(world, near)).toEqual({ ...at, y: 3 })
+    mutateWorld(world, near, 'stone', 'remove')
+    expect(nearestConduit(world, at)).toEqual(far)
   })
   it('moves the walker up when a block fills its feet and down when the ground is dug', () => {
     let world = createWorld()
@@ -289,6 +325,20 @@ describe('lava, ice and farming', () => {
     expect(tendCrops(plain, [{ x: 8, y: 2, z: 8 }])).toEqual({ world: plain, harvested: 0 })
     expect([pickAs('wheat'), pickAs('sprout'), pickAs('farmland'), pickAs('stone')]).toEqual(['seed', 'seed', 'dirt', 'stone'])
   })
+  it('ripens seeds beside an irrigation channel and still requires a separate harvest', () => {
+    const seed = { x: 8, y: 3, z: 8 }
+    const ditch = { x: 9, y: 2, z: 8 }
+    const world = createWorld()
+    mutateWorld(world, seed, 'seed', 'place')
+    mutateWorld(world, ditch, 'stone', 'remove')
+    mutateWorld(world, ditch, 'water', 'place')
+    expect(mutateCrops(world, [seed]).harvested).toBe(0)
+    expect(world.materialAt(seed)).toBe('wheat')
+    expect(mutateCrops(world, [seed]).harvested).toBe(1)
+    mutateWorld(world, ditch, 'stone', 'remove')
+    mutateCrops(world, [seed])
+    expect(world.materialAt(seed)).toBe('sprout')
+  })
   it('takes away plants when the ground under them is dug', () => {
     const world = editWorld(createWorld(), { x: 6, y: 2, z: 9 }, 'wood', 'remove')
     expect(blockAt(world, { x: 6, y: 3, z: 9 })).toBeUndefined()
@@ -311,6 +361,88 @@ describe('lava, ice and farming', () => {
 
 describe('blocks made at the crafting table', () => {
   const east = { x: 1, z: 0 }
+  it.each([
+    ['sand', 'glass'], ['stone', 'smooth_stone'], ['stonebrick', 'cracked_brick'], ['clay', 'terracotta'],
+    ['wood', 'charcoal'], ['wood_x', 'charcoal'], ['wood_z', 'charcoal'],
+    ['iron_ore', 'iron_block'], ['copper_ore', 'copper_block'], ['gold_ore', 'gold'], ['diamond_ore', 'diamond'],
+  ] as const)('fires %s into %s and consumes exactly one charcoal block beneath the furnace', (input, output) => {
+    const fuel = { x: 8, y: 1, z: 8 }, kiln = { ...fuel, y: 2 }, load = { ...fuel, y: 3 }
+    const world = new World(DEFAULT_WORLD, [{ ...fuel, material: 'charcoal' }, { ...kiln, material: 'furnace' }])
+    const changes = mutateWorld(world, load, input, 'place')
+    expect(world.materialAt(load)).toBe(output)
+    expect(world.materialAt(fuel)).toBeUndefined()
+    undoChanges(world, changes)
+    expect(world.materialAt(fuel)).toBe('charcoal')
+    expect(world.materialAt(load)).toBeUndefined()
+    mutateWorld(world, load, 'glass', 'place')
+    expect(world.materialAt(fuel)).toBe('charcoal')
+    expect(smeltBlock(world, load)).toEqual([])
+  })
+  it('climbs continuous rungs in both directions, steps onto a deck and stops at gaps and ceilings', () => {
+    const x = 8, z = 8
+    const blocks: Block[] = [
+      { x, y: 1, z, material: 'stone' }, { x: 9, y: 5, z, material: 'plank' },
+      ...(['ladder', 'ladder_east', 'scaffolding', 'ladder'] as const).map((material, i) => ({ x, y: i + 2, z, material })),
+    ]
+    const world = new World(DEFAULT_WORLD, blocks)
+    let at = { x, y: 2, z }
+    expect(climb(world, at, -1)).toBeNull()
+    for (let y = 3; y <= 6; y++) {
+      at = climb(world, at, 1)!
+      expect(at).toEqual({ x, y, z })
+      expect(settleWalker(world, at)).toEqual(at)
+    }
+    expect(climb(world, at, 1)).toBeNull()
+    const deck = walk(world, at, { x: 1, z: 0 })
+    expect(deck).toEqual({ x: 9, y: 6, z })
+    at = walk(world, deck, { x: -1, z: 0 })
+    for (let y = 5; y >= 2; y--) {
+      at = climb(world, at, -1)!
+      expect(at.y).toBe(y)
+    }
+    mutateWorld(world, { x, y: 3, z }, 'stone', 'remove')
+    expect(climb(world, { x, y: 3, z }, 1)).toBeNull()
+    mutateWorld(world, { x, y: 4, z }, 'stone', 'paint')
+    expect(climb(world, at, 1)).toBeNull()
+  })
+
+  it('moves the home between beds and returns to an open spot inside the bedroom', () => {
+    const old = { x: 6, y: 3, z: 8 }, bed = { x: 9, y: 3, z: 8 }
+    const floor: Block[] = []
+    for (let x = 5; x <= 10; x++) for (let z = 7; z <= 9; z++) floor.push({ x, y: 2, z, material: 'plank' })
+    const world = new World(DEFAULT_WORLD, floor)
+    mutateWorld(world, [old, bed], 'bed', 'place')
+    markHomeBed(world, old)
+    const changes = markHomeBed(world, bed)
+    expect(world.materialAt(old)).toBe('bed')
+    expect(world.homeBed()).toEqual(bed)
+    expect(bedArrival(world, bed)).toEqual({ ...bed, y: 4 })
+    mutateWorld(world, { ...bed, y: 4 }, 'stone', 'place')
+    const beside = bedArrival(world, bed)!
+    expect(beside.y).toBe(3)
+    expect(Math.abs(beside.x - bed.x) + Math.abs(beside.z - bed.z)).toBe(1)
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      mutateWorld(world, { x: bed.x + dx, y: 4, z: bed.z + dz }, 'stone', 'place')
+    }
+    expect(bedArrival(world, bed)).toBeNull()
+    undoChanges(world, changes)
+    expect(world.homeBed()).toEqual(old)
+    mutateWorld(world, old, 'stone', 'remove')
+    expect(world.homeBed()).toBeNull()
+  })
+
+  it('opens one fence gate at a time and lets a walker pass through it', () => {
+    const world = createWorld()
+    const gate = { x: 9, y: 3, z: 8 }
+    const from = { x: 8, y: 3, z: 8 }
+    mutateWorld(world, gate, 'gate', 'place')
+    expect(walk(world, from, east)).toBe(from)
+    toggleDoor(world, gate)
+    expect(world.materialAt(gate)).toBe('gate_open')
+    expect(walk(world, from, east)).toEqual(gate)
+    toggleDoor(world, gate)
+    expect(world.materialAt(gate)).toBe('gate')
+  })
   it('opens and closes stacked doors together, and only an open door lets the walker through', () => {
     const world = createWorld()
     for (const z of [7, 9]) for (const y of [3, 4]) mutateWorld(world, { x: 9, y, z }, 'stone', 'place')
@@ -340,6 +472,7 @@ describe('blocks made at the crafting table', () => {
     const world = createWorld()
     // みずうみは z = 0, 1 の y = 2
     mutateWorld(world, { x: 8, y: 3, z: 1 }, 'sponge', 'place')
+    expect(world.materialAt({ x: 8, y: 3, z: 1 })).toBe('wet_sponge')
     for (const x of [4, 8, 12]) expect(world.materialAt({ x, y: 2, z: 1 })).toBeUndefined()
     for (const x of [3, 13]) expect(world.materialAt({ x, y: 2, z: 1 })).toBe('water')
     const pool = new World(DEFAULT_WORLD, (function* () {
@@ -351,6 +484,60 @@ describe('blocks made at the crafting table', () => {
     const changes = mutateWorld(pool, { x: 8, y: 2, z: 8 }, 'sponge', 'place')
     // スポンジが おきかえた 1つと、すいとった ぶん
     expect(netMaterialChange(changes, materialCode('water'))).toBe(-(SPONGE_LIMIT + 1))
+  })
+  it('rewets a dry sponge when water reaches it and dries a wet sponge on either type of furnace', () => {
+    const at = { x: 8, y: 3, z: 8 }, source = { ...at, x: 6 }
+    const world = createWorld()
+    mutateWorld(world, at, 'sponge', 'place')
+    expect(world.materialAt(at)).toBe('sponge')
+    const water = mutateWorld(world, source, 'water', 'place')
+    expect(world.materialAt(at)).toBe('wet_sponge')
+    const second = mutateWorld(world, source, 'water', 'place')
+    expect(world.materialAt(source)).toBe('water')
+    undoChanges(world, second)
+    undoChanges(world, water)
+    expect(world.materialAt(at)).toBe('sponge')
+    for (const fuel of [false, true]) {
+      const kiln = { ...at, material: 'furnace' as const }, load = { ...at, y: 4 }
+      const charcoal = { ...at, y: 2, material: 'charcoal' as const }
+      const oven = new World(DEFAULT_WORLD, fuel ? [kiln, charcoal] : [kiln])
+      const changes = mutateWorld(oven, load, 'wet_sponge', 'place')
+      if (!fuel) {
+        expect(oven.materialAt(load)).toBe('wet_sponge')
+        const dry = smeltBlock(oven, load)
+        expect(oven.materialAt(load)).toBe('sponge')
+        undoChanges(oven, dry)
+        expect(oven.materialAt(load)).toBe('wet_sponge')
+      } else {
+        expect(oven.materialAt(load)).toBe('sponge')
+        expect(oven.materialAt(charcoal)).toBeUndefined()
+        undoChanges(oven, changes)
+        expect(oven.materialAt(charcoal)).toBe('charcoal')
+      }
+    }
+  })
+
+  it('uses a dried kelp bundle for exactly three smelts across reloads and preserves fuel for unsupported loads', () => {
+    const fuel = { x: 8, y: 2, z: 8 }, furnace = { ...fuel, y: 3 }, load = { ...fuel, y: 4 }
+    let world = new World(DEFAULT_WORLD, [{ ...fuel, material: 'kelp_block' }, { ...furnace, material: 'furnace' }])
+    mutateWorld(world, load, 'glass', 'place')
+    expect(world.materialAt(fuel)).toBe('kelp_block')
+    mutateWorld(world, load, 'stone', 'remove')
+    for (const remainder of ['kelp_block_two', 'kelp_block_one', undefined]) {
+      const before = world.materialAt(fuel)
+      const firing = mutateWorld(world, load, 'kelp', 'place')
+      expect(world.materialAt(fuel)).toBe(remainder)
+      expect(world.materialAt(load)).toBe('dried_kelp')
+      undoChanges(world, firing)
+      expect(world.materialAt(fuel)).toBe(before)
+      expect(world.materialAt(load)).toBeUndefined()
+      mutateWorld(world, load, 'kelp', 'place')
+      world = new World(DEFAULT_WORLD, world.blocks())
+      eatFood(world, load)
+      expect(world.materialAt(load)).toBeUndefined()
+    }
+    mutateWorld(world, load, 'kelp', 'place')
+    expect(world.materialAt(load)).toBe('kelp')
   })
   it('blows up the blocks around a bomb, sets off bombs nearby, and keeps obsidian and the floor', () => {
     const world = createWorld()
@@ -466,6 +653,23 @@ describe('painting blocks', () => {
 })
 
 describe('warp gates', () => {
+  it('cycles among portals on the same wool, including when a stacked gate is touched at its top', () => {
+    const a = { x: 4, y: 4, z: 8 }, b = { x: 7, y: 4, z: 8 }, c = { x: 10, y: 4, z: 8 }
+    const world = new World(DEFAULT_WORLD, [a, b, c].flatMap((gate): Block[] => [
+      { ...gate, y: 3, material: gate === b ? 'wool_blue' : 'wool_pink' },
+      { ...gate, material: 'portal' },
+    ]))
+    const upper = { ...a, y: 5 }
+    mutateWorld(world, upper, 'portal', 'place')
+    expect(nextPortal(world, upper)).toEqual(c)
+    expect(nextPortal(world, c)).toEqual(a)
+    expect(nextPortal(world, b)).toBeNull()
+    const changes = mutateWorld(world, { ...c, y: 3 }, 'wool_blue', 'paint')
+    expect(nextPortal(world, b)).toEqual(c)
+    expect(nextPortal(world, a)).toBeNull()
+    undoChanges(world, changes)
+    expect(nextPortal(world, upper)).toEqual(c)
+  })
   it('jumps to the next gate in turn, counting joined portal blocks as one gate', () => {
     const world = createWorld()
     const a = { x: 3, y: 3, z: 8 }, b = { x: 12, y: 3, z: 12 }, c = { x: 8, y: 3, z: 4 }
@@ -516,4 +720,41 @@ describe('wall ladders', () => {
     mutateWorld(world, rung, 'stone', 'remove')
     expect(ladderStep(world, foot, 1)).toBeUndefined()
   })
+})
+
+it('waxes all four copper finishes individually and removes only the coating on the first polish', () => {
+  const base = ['copper_block', 'exposed_copper', 'weathered_copper', 'oxidized_copper', 'stone'] as const
+  const blocks = base.map((material, x) => ({ x, y: 3, z: 2, material }))
+  const world = new World(DEFAULT_WORLD, blocks)
+  const read = () => blocks.map(p => world.materialAt(p))
+  const coated = ['waxed_copper', 'waxed_exposed_copper', 'waxed_weathered_copper', 'waxed_oxidized_copper', 'stone']
+  const change = brushCopper(world, blocks, 'honey')
+  expect(read()).toEqual(coated)
+  expect(brushCopper(world, blocks, 'water')).toEqual([])
+  expect(brushCopper(world, blocks, 'honey')).toEqual([])
+  const polish = brushCopper(world, blocks, 'sponge')
+  expect(read()).toEqual(base)
+  undoChanges(world, polish)
+  expect(read()).toEqual(coated)
+  undoChanges(world, change)
+  expect(read()).toEqual(base)
+})
+
+it('weathers the sky-facing copper once per night and restores a whole roof in one undo', () => {
+  const roof = [
+    { x: 2, y: 2, z: 4, material: 'copper_block' },
+    { x: 2, y: 3, z: 4, material: 'copper_block' },
+    { x: 3, y: 3, z: 4, material: 'weathered_copper' },
+    { x: 4, y: 3, z: 4, material: 'waxed_exposed_copper' },
+    { x: 5, y: 3, z: 4, material: 'exposed_copper' },
+    { x: 5, y: 7, z: 4, material: 'glass' },
+  ] as const
+  const world = new World(DEFAULT_WORLD, roof)
+  const dawn = weatherOutdoorCopper(world)
+  expect(dawn).toHaveLength(2)
+  expect(roof.map(p => world.materialAt(p))).toEqual([
+    'copper_block', 'exposed_copper', 'oxidized_copper', 'waxed_exposed_copper', 'exposed_copper', 'glass',
+  ])
+  undoChanges(world, dawn)
+  expect(roof.map(p => world.materialAt(p))).toEqual(roof.map(p => p.material))
 })

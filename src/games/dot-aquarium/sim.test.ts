@@ -21,6 +21,40 @@ describe('data', () => {
   })
 })
 
+describe('いきものの うごき', () => {
+  test.each(['sardine', 'anthias'] as const)('ネオンテトラと %s の群れがそれぞれの先頭を追う', species => {
+    const world = createWorld(8)
+    addCreature(world, 'neon', 60, 75)
+    addCreature(world, species, 330, 75)
+    const neon = addCreature(world, 'neon', 180, 75)
+    const follower = addCreature(world, species, 180, 75)
+    stepWorld(world, .05)
+    expect(neon.vx).toBeLessThan(0)
+    expect(follower.vx).toBeGreaterThan(0)
+  })
+
+  test('ヤドカリはタップで貝殻に隠れてから歩き出す', () => {
+    const world = createWorld(3)
+    const crab = addCreature(world, 'hermit', 150, 100)
+    poke(world, crab)
+    run(world, 1)
+    expect(crab.state).toBe('hide')
+    expect(crab.x).toBe(150)
+    run(world, 2)
+    expect(crab.state).toBe('swim')
+  })
+
+  test.each(['nudibranch', 'starfish', 'hermit', 'bandedShrimp', 'horseshoeCrab'] as const)('%s は すなの うえを はう', id => {
+    const world = createWorld(7)
+    const creature = addCreature(world, id, 180, 90)
+    for (let i = 0; i < 600; i++) {
+      stepWorld(world, .05)
+      expect(creature.vy).toBe(0)
+    }
+    expect(creature.x).not.toBe(180)
+  })
+})
+
 describe('おく きまり', () => {
   test('サメは 1ぴき まで', () => {
     const w = createWorld()

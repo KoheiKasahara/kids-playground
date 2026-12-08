@@ -1,6 +1,7 @@
+import { followCats } from './cats'
 import { describe, expect, it } from 'vitest'
-import { ANIMAL_SPAWNS, decodeHerd, feedAnimal, FLY_CLIMB, hatchDragon, herdFrom, MAX_HERD, chooseAnimalStep, shearSheep, type Cell } from './animals'
-import { createWorld, DEFAULT_WORLD, editWorld, surfaceOf, toggleDoor, type World } from './world'
+import { ANIMAL_SPAWNS, decodeHerd, feedAnimal, FLY_CLIMB, hatchDragon, herdFrom, MAX_HERD, chooseAnimalStep, shearSheep, type Animal, type Herd, type Cell } from './animals'
+import { createWorld, DEFAULT_WORLD, editWorld, materialCode, surfaceOf, toggleDoor, type World } from './world'
 
 const SIZE = DEFAULT_WORLD.size
 
@@ -144,4 +145,44 @@ describe('dragons', () => {
     expect(reach(world, true)).toEqual(['5,1', '5,3', '6,2'])
     expect(reach(world, true, { x: 0, z: 0 })).toEqual(['0,1', '1,0'])
   })
+})
+
+it('mixes both parents’ fleece colors when a lamb is born and leaves the adults unchanged', () => {
+  for (const [first, second] of [['red', 'yellow'], ['yellow', 'red']] as const) {
+    const herd = herdFrom([{ kind: 'sheep', x: 2, z: 2, wool: first }, { kind: 'sheep', x: 3, z: 2, wool: second }])
+    const friends = feedAnimal(herd, 0, herd[0])!
+    const born = feedAnimal(friends.herd, 1, herd[1])!
+    expect(born.result).toBe('baby')
+    expect(born.herd.map(a => a.wool)).toEqual([first, second, 'orange'])
+  }
+})
+
+
+it('guides a collared cat around water, underneath a roof, and leaves a seated cat in place', () => {
+  const world = createWorld(), owner = { x: 8, y: 3, z: 8 }
+  world.change(write => {
+    write({ x: 6, y: 2, z: 8 }, materialCode('water'))
+    for (let x = 4; x <= 9; x++) for (let z = 6; z <= 10; z++) write({ x, y: 6, z }, materialCode('plank'))
+  })
+  const sitting: Animal = { id: 1, kind: 'cat', x: 5, y: 3, z: 7, collar: 'blue', sitting: true }
+  const wild: Animal = { id: 2, kind: 'cat', x: 7, z: 11 }
+  let herd: Herd = [{ id: 0, kind: 'cat', x: 5, y: 3, z: 8, collar: 'red' }, sitting, wild]
+  for (let i = 0; i < 8; i++) {
+    herd = followCats(world, herd, owner)
+    expect(herd[0].y).toBe(3)
+    expect(world.materialAt({ x: herd[0].x, z: herd[0].z, y: 2 })).not.toBe('water')
+    expect(herd[1]).toBe(sitting)
+    expect(herd[2]).toBe(wild)
+  }
+  expect(Math.abs(herd[0].x - owner.x) + Math.abs(herd[0].z - owner.z)).toBe(1)
+  expect(followCats(world, herd, owner)).toBe(herd)
+  const jumped = followCats(world, [{ ...herd[0], x: 0, z: 0 }], owner)
+  expect(Math.abs(jumped[0].x - owner.x) + Math.abs(jumped[0].z - owner.z)).toBe(1)
+})
+
+
+it('keeps a readable animal name while ignoring invalid names in an otherwise usable herd', () => {
+  const base = { kind: 'chicken', x: 3, z: 5 }
+  const raw = ['  はな  ', '', 'x'.repeat(25), 42, null].map((name, id) => ({ ...base, id, name }))
+  expect(decodeHerd(raw)?.map(a => a.name)).toEqual(['はな', undefined, undefined, undefined, undefined])
 })

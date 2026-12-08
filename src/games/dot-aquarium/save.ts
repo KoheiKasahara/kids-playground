@@ -2,17 +2,18 @@
 // ばしょは すいそうの はばに たいする わりあいで のこす（がめんの おおきさが かわっても くずれない）。
 
 import { isDecor, isSpecies, speciesDef } from './data'
-import { SURFACE, addCreature, addDecor, checkCreature, checkCreatureCapacity, checkDecor, checkDecorCapacity, createWorld, floorY, sandTop, type World } from './sim'
+import { MAX_NICKNAME_LENGTH, SURFACE, addCreature, addDecor, checkCreature, checkCreatureCapacity, checkDecor, checkDecorCapacity, createWorld, floorY, sandTop, type World } from './sim'
 
 const KEY = 'dot-aquarium-v1'
 const MUSIC_KEY = 'dot-aquarium-music-v1'
 
 type Saved = {
-  c: { s: string; x: number; y: number; z: number; h: number }[]
+  c: { s: string; nickname?: string; x: number; y: number; z: number; h: number }[]
   d: { k: string; x: number; z: number; seed: number }[]
   m: { x: number; y: number; r: number; a: number; seed: number }[]
   clock: number
   pearls: number
+  showNames: boolean
 }
 
 const r2 = (v: number) => Math.round(v * 1000) / 1000
@@ -20,11 +21,12 @@ const r2 = (v: number) => Math.round(v * 1000) / 1000
 export function serialize(world: World): Saved {
   const waterH = sandTop(world) - SURFACE
   return {
-    c: world.creatures.map(c => ({ s: c.species, x: r2((c.species === 'eel' ? c.homeX : c.x) / world.W), y: r2((c.y - SURFACE) / waterH), z: r2(c.z), h: r2(c.hunger) })),
+    c: world.creatures.map(c => ({ s: c.species, nickname: c.nickname, x: r2((speciesDef(c.species).zone === 'sand' ? c.homeX : c.x) / world.W), y: r2((c.y - SURFACE) / waterH), z: r2(c.z), h: r2(c.hunger) })),
     d: world.decor.map(d => ({ k: d.kind, x: r2(d.x / world.W), z: r2(d.z), seed: d.seed })),
     m: world.moss.map(m => ({ x: r2(m.x / world.W), y: r2(m.y / world.H), r: Math.round(m.r), a: r2(m.a), seed: m.seed })),
     clock: r2(world.clock),
     pearls: world.pearls,
+    showNames: world.showNames,
   }
 }
 
@@ -34,7 +36,8 @@ const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'n
 export function restore(data: unknown, W = 400, H = 225, seed = 1): World {
   const world = createWorld(seed, W, H)
   if (!data || typeof data !== 'object') return world
-  const { c, d, m, clock, pearls } = data as Record<string, unknown>
+  const { c, d, m, clock, pearls, showNames } = data as Record<string, unknown>
+  world.showNames = showNames === true
   if (num(clock, 0, .9999)) { world.clock = clock; world.night = clock >= .7 }
   if (Number.isInteger(pearls) && (pearls as number) >= 0 && (pearls as number) < 100000) world.pearls = pearls as number
   const tapY = (z: number) => floorY(world, z)
@@ -53,13 +56,14 @@ export function restore(data: unknown, W = 400, H = 225, seed = 1): World {
     const waterH = sandTop(world) - SURFACE
     for (const o of c) {
       if (!o || typeof o !== 'object') continue
-      const { s, x, y, z, h } = o as Record<string, unknown>
+      const { s, nickname, x, y, z, h } = o as Record<string, unknown>
       if (!isSpecies(s) || !num(x, 0, 1) || !num(y, -.2, 1.5) || !num(z, 0, 1)) continue
       const zone = speciesDef(s).zone
       const floorish = zone === 'sand' || zone === 'floor'
       const px = x * W, py = floorish ? tapY(z) : SURFACE + y * waterH
       if (!checkCreatureCapacity(world, s).ok) continue
-      addCreature(world, s, px, py, { hunger: num(h, 0, 1) ? h : .4, ...(floorish ? {} : { z, tz: z }) })
+      const name = typeof nickname === 'string' && nickname.length <= MAX_NICKNAME_LENGTH ? nickname.trim() : ''
+      addCreature(world, s, px, py, { nickname: name || undefined, hunger: num(h, 0, 1) ? h : .4, ...(floorish ? {} : { z, tz: z }) })
     }
   }
   if (Array.isArray(m)) {

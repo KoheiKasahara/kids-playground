@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ANIMAL_SPAWNS, herdFrom, spawnHerd } from './animals'
 import { biome } from './biomes'
 import { CRAFTED_KEY, decodeExtra, decodeGame, encodeGame, EXTRA_KEY, MAX_WHEAT, newGame, readCrafted, readGame, readWool, SAVE_KEY, WOOL_KEY, writeCrafted, writeGame, writeWool, type Game } from './save'
-import { createWorld, editWorld, MATERIALS, World, type Block } from './world'
+import { createWorld, editWorld, materialCode, MATERIALS, World, type Block } from './world'
 import { encodeGrid, LEGACY_SAVE_KEY } from './saveCodec'
 import { NEW_WORLD } from './terrain'
 
@@ -26,6 +26,43 @@ it('saves and reads back the wide world with its land, seed, wheat and animals',
   expect(game.herd).toEqual(spawnHerd(game.world, biome('snow').animals, game.seed))
   expect(writeGame(game)).toBe(true)
   expect(packed(readGame()!)).toEqual(packed(game))
+})
+
+it('keeps a different note on each bookshelf and ignores damaged entries in an otherwise usable save', () => {
+  const game = newGame('meadow', { size: 16, height: 12 }, 3)
+  const first = { x: 8, y: game.world.topY(8, 8) + 1, z: 8 }
+  const second = { ...first, y: first.y + 1 }
+  editWorld(game.world, first, 'bookshelf', 'place')
+  editWorld(game.world, second, 'bookshelf', 'place')
+  const books = { [game.world.index(first)]: 'とうの ちず\nみぎへ', [game.world.index(second)]: 'つぎは おしろ' }
+  const record = JSON.parse(encodeGame({ ...game, books }))
+  expect(decodeGame(JSON.stringify({ ...record, books: { ...books, '-4': 'x', '0': 'y', nope: {} } }))?.books).toEqual(books)
+  expect(decodeGame(JSON.stringify({ ...record, books: null }))?.world.size).toBe(game.world.size)
+})
+
+it('reads chromatic tuning only for existing notes with an in-range integer pitch', () => {
+  const game = newGame('meadow', { size: 16, height: 12 }, 3)
+  const a = { x: 8, y: 10, z: 8 }, b = { ...a, x: 9 }, c = { ...a, x: 10 }
+  game.world.change(write => { for (const p of [a, b, c]) write(p, materialCode('note')) })
+  const [low, high, bad] = [a, b, c].map(p => game.world.index(p))
+  const notePitches = { [low]: 0, [high]: 24 }
+  const raw = JSON.parse(encodeGame({ ...game, notePitches }))
+  for (const pitch of [-1, 25, 1.1, '2', null]) {
+    expect(decodeGame(JSON.stringify({ ...raw, notePitches: {
+      ...notePitches, [bad]: pitch, '0': 5, ['0' + low]: 8, nope: 9,
+    } }))?.notePitches).toEqual(notePitches)
+  }
+  expect(decodeGame(encodeGame(game))?.notePitches).toBeUndefined()
+})
+
+it('starts a full-size castle with two readable books in its hall and keeps edited copies', () => {
+  const game = newGame('castle', NEW_WORLD, 5)
+  const shelves = [...game.world.indicesOf('bookshelf')]
+  expect(shelves).toHaveLength(2)
+  expect(game.books?.[shelves[0]]).toContain('たからちず')
+  expect(game.books?.[shelves[1]]).toContain('だいくさん')
+  const books = { ...game.books, [shelves[1]]: 'つぎは はしを つくる' }
+  expect(decodeGame(encodeGame({ ...game, books }))?.books).toEqual(books)
 })
 
 it('makes a different world each time, and the same world again from its seed', () => {
@@ -128,23 +165,61 @@ it.each(['meadow', 'desert', 'snow', 'island', 'sky', 'castle'] as const)('round
   const raw = encodeGame(game)
   expect(raw.length).toBeLessThan(JSON.stringify([...world.blocks()]).length / 10)
   expect(snapshot(decodeGame(raw)!)).toEqual(snapshot(game))
-  expect(snapshot(decodeGame(JSON.stringify({ version: 2, ...encodeGrid(world, 'columns'), biome, wheat: game.wheat, herd: game.herd, seed: game.seed }))!)).toEqual(snapshot(game))
+  expect(snapshot(decodeGame(JSON.stringify({ version: 2, ...encodeGrid(world, 'columns'), biome, wheat: game.wheat, herd: game.herd, seed: game.seed, books: game.books }))!)).toEqual(snapshot(game))
 })
 
-it('stores dense seeded random material layouts with the bounded byte fallback', () => {
+it.each([[190, 'bytes', 1], [MATERIALS.length, 'words', 2]] as const)(
+  'uses a bounded raw encoding for %i materials', (count, encoding, bytesPerCell) => {
   let seed = 72
   const dims = { size: 64, height: 12 }
   function* blocks(): IterableIterator<Block> {
     for (let y = 0; y < dims.height; y++) for (let z = 0; z < dims.size; z++) for (let x = 0; x < dims.size; x++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      yield { x, y, z, material: MATERIALS[(seed >>> 16) % MATERIALS.length].id }
+      yield { x, y, z, material: MATERIALS[(seed >>> 16) % count].id }
     }
   }
   const game = { ...newGame('meadow', dims), world: new World(dims, blocks()) }
   const raw = encodeGame(game)
-  expect(JSON.parse(raw).encoding).toBe('bytes')
-  expect(raw.length).toBeLessThan(70_000)
+  const record = JSON.parse(raw)
+  expect(record.encoding).toBe(encoding)
+  const payload = 4 * Math.ceil(game.world.volume * bytesPerCell / 3)
+  expect(record.cells).toHaveLength(payload)
+  const paletteBudget = JSON.stringify(MATERIALS.slice(0, count).map(m => m.id)).length
+  expect(raw.length).toBeLessThan(payload + paletteBudget + 2048)
   expect(snapshot(decodeGame(raw)!)).toEqual(snapshot(game))
+})
+
+it('keeps high material codes compact in small palettes and restores wide run-length saves in both orders', () => {
+  const game = newGame('meadow', { size: 32, height: 12 }, 4)
+  const world = createWorld({ size: 32, height: 12 })
+  const at = { x: 5, y: 3, z: 7 }
+  world.change(write => write(at, materialCode('ink_sac')))
+  const small = encodeGrid(world)
+  expect(materialCode('ink_sac')).toBeGreaterThan(255)
+  expect(small.encoding).toBe('rle')
+  expect(decodeGame(encodeGame({ ...game, world }))!.world.materialAt(at)).toBe('ink_sac')
+  const dims = { size: 64, height: 32 }
+  let state = 72
+  function* collection(): IterableIterator<Block> {
+    for (let z = 0; z < dims.size; z++) for (let x = 0; x < dims.size; x++) {
+      yield { x, y: 0, z, material: 'stone' }
+      if (x >= 32 || z >= 32) continue
+      for (let y = 1; y < 25; y++) {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+        yield { x, y, z, material: MATERIALS[(state >>> 16) % MATERIALS.length].id }
+      }
+    }
+  }
+  const gallery = new World(dims, collection())
+  for (const order of ['columns', 'layers'] as const) {
+    const grid = encodeGrid(gallery, order)
+    expect(grid.encoding).toBe('rle16')
+    const record = { ...grid, biome: 'meadow', version: 2, herd: [], wheat: 0 }
+    const loaded = decodeGame(JSON.stringify(record))!.world
+    expect([...loaded.blocks()]).toEqual([...gallery.blocks()])
+    expect(decodeGame(JSON.stringify({ ...record, cells: grid.cells.slice(4) }))).toBeNull()
+    expect(decodeGame(JSON.stringify({ ...record, encoding: 'rle' }))).toBeNull()
+  }
 })
 
 it('keeps the blocks made at the crafting table across worlds, ignoring unknown or broken data', () => {
@@ -159,4 +234,14 @@ it('keeps the blocks made at the crafting table across worlds, ignoring unknown 
   }
   vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota') })
   expect(() => writeCrafted(['bed'])).not.toThrow()
+})
+
+it('keeps a valid vegetable basket without changing worlds saved before vegetable farming', () => {
+  const game = newGame('meadow', { size: 16, height: 12 }, 51)
+  const raw = JSON.parse(encodeGame(game))
+  expect(decodeGame(JSON.stringify(raw))?.basket).toBeUndefined()
+  raw.basket = { carrot: 2, potato: 1.5, beetroot: -3, wheat: 4 }
+  expect(decodeGame(JSON.stringify(raw))?.basket).toEqual({ carrot: 2 })
+  raw.basket = { carrot: 12345, beetroot: 3 }
+  expect(decodeGame(JSON.stringify(raw))?.basket).toEqual({ carrot: 999, beetroot: 3 })
 })

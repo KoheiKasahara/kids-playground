@@ -257,6 +257,19 @@ button.window:focus-visible,
   pointer-events: none;
 }
 
+.visit {
+  pointer-events: auto;
+  min-height: 40px;
+  border: 1px solid #c8d0ff;
+  border-radius: 6px;
+  background: #303c72;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.visit:disabled { opacity: .65; cursor: default; }
+.visit:focus-visible { outline: 3px solid #fff27a; }
+
 .status small { font-size: 12px; opacity: .8; }
 
 .stars { letter-spacing: 0; font-size: 18px; }
@@ -325,6 +338,28 @@ button.window:focus-visible,
   transform: translateY(-2px);
 }
 
+.dock > .animalPreview {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+  padding: 3px 9px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.animalPreview button {
+  pointer-events: auto;
+  color: inherit;
+  background: #303c72;
+  border: 1px solid #c8d0ff;
+  border-radius: 4px;
+  font: inherit;
+  min-height: 32px;
+  cursor: pointer;
+}
+
 .tray {
   display: flex;
   gap: 4px;
@@ -334,6 +369,11 @@ button.window:focus-visible,
   scrollbar-width: thin;
   animation: trayIn .18s ease-out both;
 }
+
+.recipient { align-self: center; max-width: 100%; padding: 6px; font: inherit; }
+
+.traitFilter { display: flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 12px; }
+.speciesSearch { flex: 0 0 8em; width: 8em; align-self: center; padding: 6px; font: inherit; }
 
 @keyframes trayIn {
   from { opacity: 0; transform: translateY(10px); }
@@ -346,7 +386,7 @@ button.window:focus-visible,
   display: grid;
   justify-items: center;
   align-content: end;
-  width: 66px;
+  min-width: 66px;
   min-height: 70px;
   padding: 3px 2px 4px;
   border: 2px solid transparent;
@@ -462,7 +502,7 @@ button.window:focus-visible,
 
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 
-.chips span {
+.chips span, .chips button {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -470,6 +510,16 @@ button.window:focus-visible,
   border-radius: 4px;
   background: rgb(8 12 60 / 45%);
 }
+
+.chips button {
+  min-height: 44px;
+  border: 2px solid #c8d0ff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chips button:focus-visible { outline: 3px solid #fff27a; }
 
 .chips img {
   height: 18px;
@@ -539,9 +589,8 @@ button.window:focus-visible,
   -webkit-touch-callout: none;
 }
 
-.care { display: flex; gap: 6px; margin-top: 6px; }
+.care { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .care button {
-  flex: 1;
   min-height: 44px;
   border: 2px solid #c8d0ff;
   border-radius: 6px;
@@ -552,3 +601,28 @@ button.window:focus-visible,
   cursor: pointer;
 }
 .care button:focus-visible { outline: 3px solid #fff27a; outline-offset: 2px; }
+
+.rosterSearch { display: grid; gap: 3px; margin: 6px 0; }
+.rosterSearch input { min-width: 0; padding: 5px; font: inherit; }
+.naming { display: flex; gap: 4px; }
+.naming input { min-width: 0; width: 100%; padding: 4px; font: inherit; }
+.naming button { flex-shrink: 0; min-height: 44px; font: inherit; }
+.roster { margin-top: 6px; }
+.roster summary { padding: 8px 0; cursor: pointer; }
+.roster button[aria-pressed="true"] { border-color: #ffe060; }
+
+
+.observationTime {
+  position: absolute;
+  bottom: calc(var(--safe-bottom, 0px) + 8px);
+  right: calc(var(--safe-right) + 8px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: .8rem;
+}
+
+.observationTime select {
+  font: inherit;
+}

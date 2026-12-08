@@ -1,6 +1,13 @@
+import { crateId } from './freight'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { BLOCK_WIDTH, LADDER_DEPTH, LADDER_OFFSET, LADDER_WIDTH, blockShape, plantCenterY } from './raycast'
+import { CATCHES, FISH_MATERIALS } from './fishing'
+import { COMPOST } from './compost'
+import { potteryMesh } from './potteryMesh'
+import { fishMesh } from './fishMesh'
+import { isRailCode, trackMask } from './rails'
+import { piecesForTrack } from './railMeshes'
+import { BLOCK_WIDTH, LADDER_DEPTH, LADDER_OFFSET, LADDER_WIDTH, blockShape, connectedBoxes, plantCenterY } from './raycast'
 import { definitionAt, materialCode, MATERIAL_DEFS, type Changes, type World } from './world'
 
 export const CHUNK_SIZE = 16
@@ -13,19 +20,26 @@ export function viewDepth(camera: THREE.Camera, x: number, y: number, z: number)
 const water = materialCode('water') - 1
 const lava = materialCode('lava') - 1
 const portal = materialCode('portal') - 1
+const liveFish = CATCHES.map(fish => materialCode(fish) - 1)
+const tankFish = [0, ...MATERIAL_DEFS.map(def => def.aquarium && def.aquarium !== 'empty' ? materialCode(def.aquarium) : 0)]
+const cartCrate = [0, ...MATERIAL_DEFS.map(def => def.stock?.carrier === 'cart' ? materialCode(crateId(def.stock.crop ?? 'wheat')) : 0)]
+const greenery = materialCode('kelp')
+const pottedFlower = [0, ...MATERIAL_DEFS.map(def => def.pot && def.pot !== 'empty' ? materialCode(def.pot) : 0)]
 /** よるに ゆらめく あかり。 */
-const lights = (['lamp', 'torch', 'jack', 'candle'] as const).map(id => materialCode(id) - 1)
+const lights = (['lamp', 'torch', 'jack', 'candle', 'redstone_lamp_on', 'copper_bulb_lit', 'copper_bulb_lit_powered'] as const).map(id => materialCode(id) - 1)
 
 /** まわりを すきまなく かくす ブロック（くさばな・すける ブロック・すきまの ある ブロック・ちいさな ブロックは かくさない）。 */
 const SOLID = Uint8Array.from([0, ...MATERIAL_DEFS.map(m => Number(!m.plant && !m.passable && !m.cutout
   && m.opacity === undefined && m.width === undefined && m.height === undefined && m.stairs === undefined))])
 const SHAPES = MATERIAL_DEFS.map(def => {
-  const { width, height } = blockShape(def)
+  const { width, depth, height, offsetX, offsetZ } = blockShape(def)
   // おおきさと かいだんの むき（いちは あとで きめる）
   const local = new THREE.Matrix4().compose(new THREE.Vector3(),
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (def.stairs ?? def.ladder ?? 0) * Math.PI / 2),
-    new THREE.Vector3(width, height, width))
-  return { height, local }
+    new THREE.Vector3(width, height, depth))
+  if (def.id === 'wood_x') local.premultiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2))
+  if (def.id === 'wood_z') local.premultiply(new THREE.Matrix4().makeRotationX(Math.PI / 2))
+  return { height, local, offsetX, offsetZ }
 })
 /** ばってんの いたは ブロックの かどに とどくくらいの はば。 */
 const CROSS_PLANE = 1.2
@@ -40,6 +54,26 @@ function projectUv(geometry: THREE.BufferGeometry) {
     else if (Math.abs(normal.getX(i)) > 0.5) uv.setXY(i, at(normal.getX(i) > 0 ? -z : z), at(y))
     else uv.setXY(i, at(normal.getZ(i) > 0 ? x : -x), at(y))
   }
+  return geometry
+}
+
+/** 木箱の四方と底を組み、堆肥の面だけテクスチャ上端の土模様を使う。 */
+function compostGeometry(level: number) {
+  const board = (w: number, h: number, d: number, x: number, y: number, z: number, soil = false) => {
+    const geometry = new THREE.BoxGeometry(w * BLOCK_WIDTH, h * BLOCK_WIDTH, d * BLOCK_WIDTH)
+    geometry.translate(x * BLOCK_WIDTH, y * BLOCK_WIDTH, z * BLOCK_WIDTH)
+    projectUv(geometry)
+    const uv = geometry.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setY(i, soil ? 0.78 + uv.getY(i) * 0.2 : uv.getY(i) * 0.74)
+    return geometry
+  }
+  const parts = [board(1, 0.12, 1, 0, -0.44, 0)]
+  for (const sign of [-1, 1]) {
+    parts.push(board(0.11, 0.88, 1, sign * 0.445, 0.06, 0), board(0.78, 0.88, 0.11, 0, 0.06, sign * 0.445))
+  }
+  if (level) parts.push(board(0.78, 0.06, 0.78, 0, -0.35 + level * 0.24, 0, true))
+  const geometry = mergeGeometries(parts)
+  parts.forEach(part => part.dispose())
   return geometry
 }
 
@@ -63,11 +97,24 @@ export function createBlockGeometries() {
       .translate(0, row / 3, LADDER_OFFSET)),
   ]
   const ladder = mergeGeometries(ladderParts)
+  const bin = [
+    new THREE.BoxGeometry(0.91, 0.16, 0.91).translate(0, -0.28, 0),
+    ...[-1, 1].flatMap(sign => [
+      new THREE.BoxGeometry(0.09, 0.67, 0.91).translate(sign * 0.41, 0.15, 0),
+      new THREE.BoxGeometry(0.74, 0.67, 0.09).translate(0, 0.15, sign * 0.41),
+      ...[-1, 1].map(end => new THREE.BoxGeometry(0.15, 0.21, 0.22).translate(sign * 0.36, -0.38, end * 0.29)),
+    ]),
+  ].map(projectUv)
+  const cart = mergeGeometries(bin)
+  for (const part of bin) part.dispose()
   for (const part of [...planes, ...steps, ...ladderParts]) part.dispose()
+  const compost = COMPOST.map((_, level) => compostGeometry(level))
+  const urn = potteryMesh()
+  const fishShapes = new Map<string, THREE.BufferGeometry>(FISH_MATERIALS.map(fish => [fish, fishMesh(fish)]))
   return {
     box, cross, stairs,
-    forMaterial: MATERIAL_DEFS.map(m => m.ladder !== undefined ? ladder : m.cross ? cross : m.stairs !== undefined ? stairs : box) as readonly THREE.BufferGeometry[],
-    dispose() { box.dispose(); cross.dispose(); stairs.dispose(); ladder.dispose() },
+    forMaterial: MATERIAL_DEFS.map(m => fishShapes.get(m.id) ?? (m.ladder !== undefined ? ladder : m.compost !== undefined ? compost[m.compost] : m.id.endsWith('_urn') ? urn : m.cart ? cart : m.cross ? cross : m.stairs !== undefined ? stairs : box)) as readonly THREE.BufferGeometry[],
+    dispose() { box.dispose(); cross.dispose(); stairs.dispose(); ladder.dispose(); cart.dispose(); urn.dispose(); compost.forEach(shape => shape.dispose()); fishShapes.forEach(shape => shape.dispose()) },
   }
 }
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as const
@@ -89,6 +136,7 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
   const dirty = new Set<number>()
   const counts = new Uint32Array(materials.length)
   const matrix = new THREE.Matrix4()
+  const scale = new THREE.Vector3()
   let world: World | undefined
   let span = 0
   let unsubscribe: (() => void) | undefined
@@ -128,7 +176,21 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
     }
     let top = 0
     counts.fill(0)
-    visit((_x, y, _z, code) => { counts[code - 1]++; top = Math.max(top, y) })
+    visit((x, y, z, code) => {
+      const pieces = connectedBoxes[code]
+      if (pieces) pieces(grid, x, y, z, () => { counts[code - 1]++ })
+      else counts[code - 1]++
+      if (isRailCode(code)) {
+        for (const part of piecesForTrack(code, trackMask(grid, x, y, z))) counts[part.code - 1]++
+      }
+      if (cartCrate[code]) counts[cartCrate[code] - 1]++
+      if (pottedFlower[code]) counts[pottedFlower[code] - 1]++
+      if (tankFish[code]) {
+        counts[tankFish[code] - 1]++
+        counts[greenery - 1]++
+      }
+      top = Math.max(top, y)
+    })
     let chunk = chunks.get(key)
     if (!chunk) {
       chunk = { group: new THREE.Group(), meshes: [], bounds: new THREE.Box3() }
@@ -158,9 +220,42 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
     }
     visit((x, y, z, code) => {
       const mesh = meshes[code - 1]!
-      const { height, local } = SHAPES[code - 1]
-      matrix.copy(local).setPosition(x, plantCenterY(y, height), z)
+      const pieces = connectedBoxes[code]
+      if (pieces) {
+        pieces(grid, x, y, z, (cx, cy, cz, width, height, depth) => {
+          matrix.makeScale(width / BLOCK_WIDTH, height / BLOCK_WIDTH, depth / BLOCK_WIDTH).setPosition(cx, cy, cz)
+          mesh.setMatrixAt(mesh.count++, matrix)
+        })
+        return
+      }
+      const { height, local, offsetX, offsetZ } = SHAPES[code - 1]
+      matrix.copy(local).setPosition(x + offsetX, plantCenterY(y, height), z + offsetZ)
       mesh.setMatrixAt(mesh.count++, matrix)
+      if (cartCrate[code]) {
+        const crate = meshes[cartCrate[code] - 1]!
+        matrix.makeScale(0.63, 0.42, 0.63).setPosition(x, y + 0.03, z)
+        crate.setMatrixAt(crate.count++, matrix)
+      }
+      if (pottedFlower[code]) {
+        const blossom = meshes[pottedFlower[code] - 1]!
+        matrix.makeScale(0.52, 0.5, 0.52).setPosition(x, y + 0.12, z)
+        blossom.setMatrixAt(blossom.count++, matrix)
+      }
+      if (tankFish[code]) {
+        const fish = meshes[tankFish[code] - 1]!, plant = meshes[greenery - 1]!
+        matrix.makeScale(0.64, 0.53, 0.64).setPosition(x + 0.04, y + 0.02, z)
+        fish.setMatrixAt(fish.count++, matrix)
+        matrix.makeScale(0.3, 0.45, 0.3).setPosition(x - 0.24, y - 0.25, z - 0.22)
+        plant.setMatrixAt(plant.count++, matrix)
+      }
+      if (isRailCode(code)) {
+        for (const part of piecesForTrack(code, trackMask(grid, x, y, z))) {
+          const pieces = meshes[part.code - 1]!
+          matrix.makeRotationY(part.angle).scale(scale.set(part.width / BLOCK_WIDTH, part.height / BLOCK_WIDTH, part.depth / BLOCK_WIDTH))
+          matrix.setPosition(x + part.x, y + part.y, z + part.z)
+          pieces.setMatrixAt(pieces.count++, matrix)
+        }
+      }
     })
     for (const mesh of meshes) {
       if (!mesh) continue
@@ -194,7 +289,7 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
         // Cull only when even the nearest corner is fully fogged.
         const near = viewDepth(camera, m[2] > 0 ? max.x : min.x, m[6] > 0 ? max.y : min.y, m[10] > 0 ? max.z : min.z)
         group.visible = (!walking || near <= WALK_DRAW_DISTANCE) && frustum.intersectsBox(bounds)
-        if (group.visible && (meshes[water] || meshes[lava] || meshes[portal] || (night && lights.some(i => meshes[i])))) animated = true
+        if (group.visible && (meshes[water] || meshes[lava] || meshes[portal] || liveFish.some(i => meshes[i]) || (night && lights.some(i => meshes[i])))) animated = true
       }
       return animated
     },

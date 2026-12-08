@@ -37,6 +37,7 @@ export function buildTownModel(town: Town): TownModel {
     const scale = scaleOf(tile)
     const base = matrixOf([center.x, 0, center.z], [0, facingAngle(facingOf(town, index)), 0], [scale, scale, scale])
     buildBuilding(part, new Frame(kit, base), {
+      ground: tile.ground,
       lit: !findPart(part)?.needsRoad || isConnected(town, index),
       noise: (salt) => tileNoise(index, salt),
       animate: (object, tick) => {

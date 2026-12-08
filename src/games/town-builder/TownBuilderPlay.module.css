@@ -27,6 +27,43 @@
   text-align: center;
 }
 
+.mapSearch {
+  display: block;
+  width: min(100%, 320px);
+  min-height: 44px;
+  margin: 0 auto 10px;
+  padding: 6px 12px;
+  border: 2px solid #9ab389;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+}
+
+.noMaps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; text-align: center; }
+.noMaps p { flex-basis: 100%; }
+
+.noMaps button {
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 2px solid #9ab389;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.savedFilter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  margin: 0 auto 8px;
+  padding: 0 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.savedFilter input { width: 20px; height: 20px; accent-color: #387746; }
+
 .mapCards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
@@ -330,6 +367,7 @@
   font-weight: 900;
 }
 
+.pickHint,
 .saveFailed {
   position: absolute;
   top: 8px;
@@ -344,6 +382,21 @@
   font-weight: 800;
   white-space: nowrap;
 }
+
+.pickHint { top: auto; bottom: 8px; pointer-events: none; }
+
+.pickHint button {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 1px solid #d2a76b;
+  border-radius: 999px;
+  background: white;
+  color: inherit;
+  font: inherit;
+}
+
+.pickHint button + button { margin-left: 6px; }
 
 .celebrate {
   position: absolute;
@@ -414,7 +467,11 @@
   gap: 10px;
 }
 
-.dialogChoices button {
+.mapDestinations { display: flex; flex-wrap: wrap; gap: 8px; }
+.mapDestinations button { flex: 1 1 7em; }
+
+.dialogChoices button,
+.mapDestinations button {
   display: grid;
   justify-items: center;
   gap: 4px;
@@ -426,6 +483,8 @@
   font-size: 15px;
   font-weight: 800;
 }
+
+.mapDestinations button { min-height: 44px; align-items: center; }
 
 .dialogChoices button span { font-size: 36px; line-height: 1; }
 
@@ -453,6 +512,31 @@
   background: #93cf67;
   overflow: hidden;
 }
+
+.townMapSurface {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+}
+
+.townMap .transitMarker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 1.3em;
+  height: 1.3em;
+  font-size: clamp(10px, 2vmin, 15px);
+  line-height: 1;
+  border: 1px solid #42684b;
+  border-radius: 50%;
+  background: white;
+}
+
+.transitMarker:focus-visible { z-index: 1; }
 
 .townMap canvas {
   display: block;
@@ -616,7 +700,7 @@
   }
 
   .palette {
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     align-content: start;
     min-height: 0;
   }
@@ -671,4 +755,59 @@
 /* スマホの ヘッダーでは ちずの なまえを のこす ため、えもじを かくす。 */
 @media (max-width: 480px) {
   .titleEmoji { display: none; }
+}
+
+.vehicle[data-kind='bus'],
+.vehicle[data-kind='boat'],
+.vehicle[data-kind='yacht'] {
+  width: calc(var(--tile) * 0.48);
+  height: calc(var(--tile) * 0.55);
+}
+
+.flight {
+  position: absolute;
+  left: calc(var(--x) * var(--tile));
+  top: calc(var(--y) * var(--tile));
+  width: 0;
+  height: 0;
+  --angle: calc(var(--start) + var(--town-flight-angle));
+  animation: fly-around var(--period) linear infinite;
+}
+
+.flight span {
+  display: block;
+  width: calc(var(--tile) * 0.72);
+  height: calc(var(--tile) * 0.72);
+  transform: translate(
+    calc(-50% + var(--tile) * var(--radius-x) * sin(var(--angle))),
+    calc(-50% - var(--tile) * var(--radius-z) * cos(var(--angle)))
+  ) rotate(calc(90deg + atan2(var(--radius-z) * sin(var(--angle)), var(--radius-x) * cos(var(--angle)))));
+  filter: drop-shadow(1px 4px 2px #19365666);
+}
+
+.flight[data-kind='helicopter'] span {
+  width: calc(var(--tile) * 0.59);
+  height: calc(var(--tile) * 0.59);
+}
+
+@property --town-flight-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@keyframes fly-around {
+  to { --town-flight-angle: 360deg; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .mapTools:not(.mapToolsLeft) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flight { animation: none; }
 }

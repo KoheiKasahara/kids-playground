@@ -1,3 +1,6 @@
+import { createAnimalNameplate, disposeAnimalNameplate } from './animalNameplate'
+import { createBeeMesh } from './beeMesh'
+import type { BeeFlight } from './bees'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -6,14 +9,18 @@ import { chooseAnimalStep, flies, MAX_HERD, type Animal, type AnimalKind, type C
 import { hitBlock } from './raycast'
 import { createBlockGeometries, createTerrainMeshes, viewDepth, WALK_DRAW_DISTANCE } from './terrainMeshes'
 import { blockPixels, FACED, TEXTURE_SIZE, type Face } from './textures'
-import { materialCode, MATERIAL_DEFS, sinkAt, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
+import { FLEECE } from './textiles'
+import { materialCode, MATERIAL_DEFS, settleWalker, sinkAt, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
 
 /** direction は みている むき（かいだんの むきを きめる）。 */
 type Pick = (position: Position, normal: Position, direction: Position) => void
 export type Heading = { x: number; z: number }
 export type SceneApi = {
+  animalCell: (id: number) => Cell | undefined
   /** あるく ときに むいている ほうこう（まえ・うしろ・ひだり・みぎの どれか）。 */
   heading: () => Heading
+  /** ななめを むいている ときは、つぎに ちかい むきも あわせて かえす。 */
+  headings: () => readonly Heading[]
   turn: (side: 'left' | 'right') => void
   /** がめんの まんなかの ブロックを おく・こわす（pick）か えらぶ（hold）。 */
   actAtCenter: (kind: 'pick' | 'hold') => void
@@ -29,9 +36,15 @@ export type SceneApi = {
 export type CraftSceneOptions = {
   world: World
   cursor: Position
+  panelOpen?: boolean
   night?: boolean
+  onCompassHeading?: (heading: Heading) => void
+  viewing?: boolean
+  holdingTorch?: boolean
+  bee?: BeeFlight | null
   /** あるく モードの あしもと。null なら そらから ながめる。 */
   walker?: Position | null
+  cartHeading?: Heading | null
   /** せかいに いる どうぶつ。 */
   herd?: Herd
   /** ひるの そらの いろ（ちけいごとに かわる）。 */
@@ -40,6 +53,7 @@ export type CraftSceneOptions = {
   onHold?: (position: Position) => void
   /** どうぶつを タッチした。cell は いま いる ばしょ。 */
   onAnimal?: (animal: Animal, cell: Cell) => void
+  onInspectAnimal?: (animal: Animal, cell: Cell) => void
   /** ひが ついて、もうすぐ はじける ばくだん（ちかちか ひかる）。 */
   lit?: readonly Position[]
 }
@@ -103,6 +117,16 @@ export function clampTarget(target: THREE.Vector3, camera: THREE.Vector3, { size
   return true
 }
 
+/** あるく モードの しかく。たてがめん でも さゆうが せまく ならないよう たてのかくどを ひろげる。 */
+const WALK_BASE_FOV = 74
+const WALK_MIN_HORIZONTAL_FOV = 72
+const WALK_MAX_FOV = 90
+export function walkFov(aspect: number) {
+  const safeAspect = Math.max(0.25, aspect)
+  const minVertical = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(WALK_MIN_HORIZONTAL_FOV) / 2) / safeAspect) * 180 / Math.PI
+  return Math.min(WALK_MAX_FOV, Math.max(WALK_BASE_FOV, minVertical))
+}
+
 /** むいている かくどを、いちばん ちかい まえ・うしろ・ひだり・みぎ に そろえる。 */
 export function headingFromYaw(yaw: number): Heading {
   const x = -Math.sin(yaw)
@@ -110,13 +134,25 @@ export function headingFromYaw(yaw: number): Heading {
   return Math.abs(x) > Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) || -1 }
 }
 
+/** ななめを むいている ときは、しょうめんの むきに くわえて 2ばんめの じくも かえす（かどでの ひっかかりを やわらげる）。 */
+export function headingCandidatesFromYaw(yaw: number): readonly Heading[] {
+  const x = -Math.sin(yaw)
+  const z = -Math.cos(yaw)
+  const primary: Heading = Math.abs(x) > Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) || -1 }
+  const secondary: Heading = primary.x !== 0 ? { x: 0, z: Math.sign(z) } : { x: Math.sign(x), z: 0 }
+  const minor = primary.x !== 0 ? Math.abs(z) : Math.abs(x)
+  return minor >= 0.34 && (secondary.x !== 0 || secondary.z !== 0) ? [primary, secondary] : [primary]
+}
+
+const woolTints = Object.fromEntries(FLEECE.map(({ id, tint }) => [id, tint])) as Record<WoolColor, string>
 const ANIMAL_COLORS = {
+  ...woolTints,
   wool: '#f4f1ea', face: '#4a4038', leg: '#5b4a3e', comb: '#e2463c', beak: '#f2b632', fur: '#c9a27e',
-  pink: '#f5a8c8', yellow: '#f3d75e', blue: '#8fcdf2', skin: '#efcdb9', heart: '#ff4f7b',
-  scale: '#e4572e', belly: '#f7c948', wing: '#b8322a', horn: '#fff1d0',
+  tabby: '#bf7e48', bib: '#f4debd', collar: '#c34646', tag: '#eac571',
+  skin: '#efcdb9', heart: '#ff4f7b',
+  pumpkin: '#ee8c32', scale: '#e4572e', belly: '#f7c948', wing: '#b8322a', horn: '#fff1d0',
 } as const
 type AnimalColor = keyof typeof ANIMAL_COLORS
-const WOOL_PART: Record<WoolColor, AnimalColor> = { white: 'wool', pink: 'pink', yellow: 'yellow', blue: 'blue' }
 /** なかよしの しるしの ハート（はこ 3つ）。 */
 const HEART_PARTS: readonly (readonly [readonly [number, number, number], readonly [number, number, number], number])[] = [
   [[0.16, 0.16, 0.08], [-0.08, 0.06, 0], 0], [[0.16, 0.16, 0.08], [0.08, 0.06, 0], 0], [[0.18, 0.18, 0.08], [0, -0.04, 0], Math.PI / 4],
@@ -125,6 +161,19 @@ const HEART_PARTS: readonly (readonly [readonly [number, number, number], readon
 type Part = readonly [AnimalColor, readonly [number, number, number], readonly [number, number, number], (1 | -1)?]
 /** はこを くみあわせた どうぶつ（まえが +z）。 */
 const ANIMAL_PARTS: Record<AnimalKind, readonly Part[]> = {
+  cat: [
+    ['fur', [0.36, 0.34, 0.7], [0, 0.41, 0]], ['fur', [0.38, 0.33, 0.34], [0, 0.65, 0.34]],
+    ['fur', [0.12, 0.16, 0.1], [-0.12, 0.86, 0.31]], ['fur', [0.12, 0.16, 0.1], [0.12, 0.86, 0.31]],
+    ['lime', [0.055, 0.06, 0.025], [-0.11, 0.67, 0.52]], ['lime', [0.055, 0.06, 0.025], [0.11, 0.67, 0.52]],
+    ['skin', [0.075, 0.05, 0.04], [0, 0.6, 0.53]],
+    ['fur', [0.095, 0.26, 0.12], [-0.12, 0.13, 0.23]], ['fur', [0.095, 0.26, 0.12], [0.12, 0.13, 0.23]],
+    ['fur', [0.1, 0.26, 0.13], [-0.12, 0.13, -0.24]], ['fur', [0.1, 0.26, 0.13], [0.12, 0.13, -0.24]],
+    ['fur', [0.1, 0.13, 0.32], [0, 0.46, -0.47]], ['face', [0.10, 0.27, 0.11], [0, 0.56, -0.61]],
+    ['face', [0.37, 0.1, 0.08], [0, 0.54, -0.12]], ['face', [0.37, 0.1, 0.08], [0, 0.54, 0.10]],
+    ['bib', [0.18, 0.09, 0.08], [0, 0.56, 0.49]], ['fur', [0.26, 0.22, 0.20], [0, 0.43, 0.29]],
+    ['skin', [0.065, 0.085, 0.025], [-0.12, 0.86, 0.36]], ['skin', [0.065, 0.085, 0.025], [0.12, 0.86, 0.36]],
+    ['collar', [0.39, 0.085, 0.32], [0, 0.48, 0.32]], ['tag', [0.075, 0.07, 0.035], [0, 0.42, 0.49]],
+  ],
   sheep: [
     ['wool', [0.7, 0.5, 0.9], [0, 0.55, 0]], ['face', [0.36, 0.36, 0.36], [0, 0.75, 0.5]],
     ['leg', [0.14, 0.3, 0.14], [0.22, 0.15, 0.3]], ['leg', [0.14, 0.3, 0.14], [-0.22, 0.15, 0.3]],
@@ -139,6 +188,13 @@ const ANIMAL_PARTS: Record<AnimalKind, readonly Part[]> = {
     ['fur', [0.4, 0.36, 0.56], [0, 0.28, 0]], ['fur', [0.3, 0.3, 0.3], [0, 0.48, 0.3]],
     ['fur', [0.08, 0.3, 0.06], [0.08, 0.75, 0.28]], ['fur', [0.08, 0.3, 0.06], [-0.08, 0.75, 0.28]],
     ['wool', [0.14, 0.14, 0.1], [0, 0.34, -0.3]],
+  ],
+  snow_golem: [
+    ['wool', [0.72, 0.54, 0.72], [0, 0.27, 0]], ['wool', [0.54, 0.45, 0.54], [0, 0.76, 0]],
+    ['pumpkin', [0.5, 0.44, 0.5], [0, 1.2, 0]],
+    ['face', [0.09, 0.09, 0.03], [-0.12, 1.24, 0.25]], ['face', [0.09, 0.09, 0.03], [0.12, 1.24, 0.25]],
+    ['face', [0.22, 0.05, 0.03], [0, 1.1, 0.25]],
+    ['leg', [0.28, 0.06, 0.06], [-0.38, 0.82, 0]], ['leg', [0.28, 0.06, 0.06], [0.38, 0.82, 0]],
   ],
   dragon: [
     ['scale', [0.5, 0.42, 0.78], [0, 0.5, 0]], ['belly', [0.4, 0.08, 0.6], [0, 0.27, 0.02]],
@@ -159,6 +215,7 @@ const MOUTH = new THREE.Vector3(0, 0.76, 0.86)
 type AnimalState = {
   data: Animal; from: Cell; to: Cell; t: number; wait: number; hop: number
   fromY: number; toY: number; x: number; y: number; z: number; yaw: number; visible: boolean
+  nameplate?: ReturnType<typeof createAnimalNameplate>
   heartTime?: number
 }
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -209,6 +266,9 @@ export function useCraftScene(options: CraftSceneOptions) {
     controls.update()
     const hemisphere = new THREE.HemisphereLight('#ffffff', '#74705a', DAY.hemisphere)
     scene.add(hemisphere)
+    const handLight = new THREE.PointLight('#ffd58a', 9, 8, 2)
+    handLight.visible = false
+    scene.add(handLight)
     const sun = new THREE.DirectionalLight(DAY.sunColor, DAY.sun)
     sun.position.set(6, 18, 12)
     scene.add(sun)
@@ -232,6 +292,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     // ワープの うずまきは まんなかを じくに まわる
     const portalTexture = textures[materialCode('portal') - 1]
     portalTexture.center.set(0.5, 0.5)
+    const swimTime = { value: 0 }
     const surfaces = MATERIAL_DEFS.map((m, i) => {
       const material = (map: THREE.Texture) => new THREE.MeshLambertMaterial({
         map,
@@ -245,7 +306,21 @@ export function useCraftScene(options: CraftSceneOptions) {
         emissiveIntensity: m.glow ? DAY.glow : 0,
       })
       const faced = FACED.indexOf(m.id as Material)
-      if (faced < 0) return material(textures[i])
+      if (faced < 0) {
+        const surface = material(textures[i])
+        if (m.id === 'cod' || m.id === 'salmon' || m.id === 'tropical_fish') {
+          surface.onBeforeCompile = shader => {
+            shader.uniforms.swimTime = swimTime
+            shader.vertexShader = 'uniform float swimTime;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+              #ifdef USE_INSTANCING
+                float phase = swimTime + instanceMatrix[3].x + instanceMatrix[3].z * 0.73;
+                transformed.x += sin(phase) * 0.12;
+                transformed.y += sin(phase * 1.7) * 0.045;
+              #endif`)
+          }
+        }
+        return surface
+      }
       // BoxGeometry の めんの じゅん：+x・-x・+y・-y・+z・-z
       const [sideFace, top, bottom] = [textures[i], ...capTextures[faced]].map(material)
       return [sideFace, sideFace, top, bottom, sideFace, sideFace]
@@ -265,6 +340,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     // どうぶつ
     const unit = new THREE.BoxGeometry(1, 1, 1)
     const animalMaterial = new THREE.MeshLambertMaterial()
+    const bee = createBeeMesh(unit, animalMaterial)
     const animalColors = Object.fromEntries(Object.entries(ANIMAL_COLORS).map(([name, color]) => [name, new THREE.Color(color)])) as Record<AnimalColor, THREE.Color>
     const animalMesh = new THREE.InstancedMesh(unit, animalMaterial, MAX_HERD * PARTS_PER_ANIMAL)
     animalMesh.count = 0
@@ -276,7 +352,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     const animals = new Map<number, AnimalState>()
     const groundTop = (cell: Cell) => {
       const { world } = latest.current
-      const y = Math.max(0, world.topY(cell.x, cell.z, true))
+      const y = cell.y === undefined ? Math.max(0, world.topY(cell.x, cell.z, true)) : settleWalker(world, { ...cell, y: cell.y }).y - 1
       return y + 0.5 - sinkAt(world, cell.x, y, cell.z)
     }
     const stepOptions = new Int8Array(4)
@@ -298,7 +374,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       })
     }
     const createAnimal = (data: Animal): AnimalState => {
-      const from = { x: data.x, z: data.z }
+      const from = { x: data.x, z: data.z, y: data.y }
       const y = groundTop(from)
       return { data, from, to: { ...from }, t: 1, wait: Math.random() * 2, hop: 0,
         fromY: y, toY: y, x: from.x, y, z: from.z, yaw: 0, visible: false }
@@ -309,9 +385,28 @@ export function useCraftScene(options: CraftSceneOptions) {
       if (herd === shownHerd) return false
       shownHerd = herd
       const ids = new Set(herd.map(a => a.id))
-      for (const id of animals.keys()) if (!ids.has(id)) animals.delete(id)
+      for (const [id, animal] of animals) {
+        if (ids.has(id)) continue
+        disposeAnimalNameplate(animal.nameplate)
+        animals.delete(id)
+      }
       for (const data of herd) {
-        const animal = animals.get(data.id) ?? createAnimal(data)
+        const previous = animals.get(data.id)
+        const animal = previous ?? createAnimal(data)
+        if (data.name !== previous?.data.name) {
+          disposeAnimalNameplate(animal.nameplate)
+          animal.nameplate = data.name ? createAnimalNameplate(data.name) : undefined
+          if (animal.nameplate) scene.add(animal.nameplate.sprite)
+        }
+        if (data.kind === 'cat' && ((!data.collar && data.y !== undefined && animal.data !== data) || animal.data.x !== data.x || animal.data.y !== data.y || animal.data.z !== data.z || animal.data.collar !== data.collar || animal.data.sitting !== data.sitting)) {
+          const nearby = Math.abs(animal.to.x - data.x) + Math.abs(animal.to.z - data.z) === 1
+          animal.from = nearby ? { ...animal.to } : { x: data.x, y: data.y, z: data.z }
+          animal.to = { x: data.x, y: data.y, z: data.z }
+          animal.t = nearby && !data.sitting ? 0 : 1
+          if (nearby) animal.yaw = Math.atan2(data.x - animal.from.x, data.z - animal.from.z)
+          animal.wait = 2
+          updateHeight(animal)
+        }
         animal.data = data
         animals.set(data.id, animal)
       }
@@ -340,6 +435,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     sparkMesh.name = 'sparks'
     const effects = new THREE.Group()
     effects.add(flashMesh, debrisMesh, sparkMesh)
+    effects.add(bee.mesh)
     scene.add(effects)
     const debris: Debris[] = []
     const sparks: Spark[] = []
@@ -450,13 +546,24 @@ export function useCraftScene(options: CraftSceneOptions) {
         putPart(animal, heart.matrix, 'heart')
       }
     }
-    const batchAnimals = (time: number, walking: boolean) => {
+    const batchAnimals = (time: number, limitDistance: boolean) => {
       animalMesh.count = 0
       for (const animal of animals.values()) {
         placeAnimal(animal)
         sphere.center.set(animal.x, animal.y + 0.6, animal.z)
-        animal.visible = (!walking || viewDepth(camera, sphere.center.x, sphere.center.y, sphere.center.z) - sphere.radius <= WALK_DRAW_DISTANCE)
+        animal.visible = (!limitDistance || viewDepth(camera, sphere.center.x, sphere.center.y, sphere.center.z) - sphere.radius <= WALK_DRAW_DISTANCE)
           && frustum.intersectsSphere(sphere)
+        const label = animal.nameplate
+        if (label) {
+          const distance = sphere.center.distanceTo(camera.position)
+          label.sprite.visible = animal.visible && distance < (latest.current.viewing ? 70 : 36)
+          if (label.sprite.visible) {
+            const height = Math.min(0.85, 36 * distance / (camera.projectionMatrix.elements[5] * (container.clientHeight || 360)))
+            const head = animal.data.kind === 'snow_golem' ? 1.55 : heartHeight(animal.data.kind)
+            label.sprite.scale.set(height * label.aspect, height, 1)
+            label.sprite.position.set(animal.x, animal.y + (head + (animal.data.love ? 0.4 : 0.1)) * (animal.data.baby ? 0.55 : 1), animal.z)
+          }
+        }
         if (!animal.visible) continue
         const { data } = animal
         setAnimalPose(animal)
@@ -475,9 +582,18 @@ export function useCraftScene(options: CraftSceneOptions) {
             part.position.set(...position)
             part.rotation.z = 0
           }
-          if (i === 0 && data.kind === 'sheep') {
+          if (data.kind === 'cat') {
+            if ((color === 'collar' || color === 'tag') && !data.collar) continue
+            if (data.sitting) {
+              if (position[2] <= 0.10) part.position.y = Math.max(size[1] / 2, part.position.y - 0.17)
+              if (i === 0) part.rotation.x = -0.18
+            }
+            const coat = color === 'fur' && data.id % 2 === 0 ? 'tabby' : color
+            putPart(animal, root.matrix, color === 'collar' ? data.collar! : coat)
+            part.rotation.x = 0
+          } else if (i === 0 && data.kind === 'sheep') {
             if (data.sheared) part.scale.set(0.5, 0.38, 0.76)
-            putPart(animal, root.matrix, data.sheared ? 'skin' : WOOL_PART[data.wool ?? 'white'])
+            putPart(animal, root.matrix, data.sheared ? 'skin' : (data.wool ?? 'white'))
           } else putPart(animal, root.matrix, color)
         }
         if (data.love) {
@@ -495,13 +611,22 @@ export function useCraftScene(options: CraftSceneOptions) {
     // あるく モード
     let walking: Position | null = null
     let yaw = 0
+    let lastCartHeading: Heading | null = null
     let yawTarget = 0
+    let compassHeading: Heading | undefined
+    const updateCompass = () => {
+      if (!latest.current.onCompassHeading) { compassHeading = undefined; return }
+      const heading = headingFromYaw(yawTarget)
+      if (heading.x === compassHeading?.x && heading.z === compassHeading.z) return
+      compassHeading = heading
+      latest.current.onCompassHeading(heading)
+    }
     let pitch = -0.1
     const orbitPosition = new THREE.Vector3()
     const orbitTarget = new THREE.Vector3()
     const eye = new THREE.Vector3()
     // はんぶんの うえでは めの たかさも はんぶん さがる
-    const eyeY = (p: Position) => p.y + EYE - sinkAt(latest.current.world, p.x, p.y - 1, p.z)
+    const eyeY = (p: Position) => p.y + EYE - (latest.current.cartHeading ? 0.35 : 0) - sinkAt(latest.current.world, p.x, p.y - 1, p.z)
     const aimCamera = (blend: number) => {
       if (!walking) return
       eye.set(walking.x, eyeY(walking), walking.z)
@@ -518,7 +643,7 @@ export function useCraftScene(options: CraftSceneOptions) {
           yaw = yawTarget = Math.atan2(-look.x, -look.z)
           pitch = -0.1
           controls.enabled = false
-          camera.fov = 70
+          camera.fov = walkFov(camera.aspect)
           camera.position.set(next.x, eyeY(next), next.z)
         } else {
           // あるいて きた ばしょを、まえと おなじ むき・きょりで ながめる
@@ -540,17 +665,21 @@ export function useCraftScene(options: CraftSceneOptions) {
     let time = 0
     let isNight = false
     const render = () => {
+      if (handLight.visible) handLight.position.copy(camera.position)
       camera.updateMatrixWorld()
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(projection)
-      scene.fog = walking ? fog : null
+      const limitDistance = !!walking && !latest.current.viewing
+      scene.fog = limitDistance ? fog : null
       fog.color.copy(sky)
-      animatedTerrain = terrain.setVisibility(camera, frustum, !!walking, isNight)
-      batchAnimals(time, !!walking)
+      animatedTerrain = terrain.setVisibility(camera, frustum, limitDistance, isNight)
+      batchAnimals(time, limitDistance)
+      bee.update(latest.current.bee, time)
       batchDebris()
       batchSparks()
       // ひの ついた ばくだんは ちかちか ひかる
       flashMaterial.opacity = Math.floor(time / 140) % 2 ? 0.75 : 0.1
+      swimTime.value = time * 0.0016
       waterTexture.offset.y = (time / 5000) % 1
       lavaTexture.offset.x = (time / 9000) % 1
       portalTexture.rotation = (time / 1600) % (Math.PI * 2)
@@ -581,19 +710,34 @@ export function useCraftScene(options: CraftSceneOptions) {
       outline.position.set(top.x, top.y, top.z)
       const walkChanged = walker !== walking
       setWalking(walker)
+      outline.visible = !walker && !latest.current.viewing
+      const cartHeading = latest.current.cartHeading ?? null
+      const headingChanged = cartHeading !== lastCartHeading
+      if (cartHeading && headingChanged) {
+        const desired = Math.atan2(-cartHeading.x, -cartHeading.z)
+        yawTarget = yaw + Math.atan2(Math.sin(desired - yaw), Math.cos(desired - yaw))
+      }
+      lastCartHeading = cartHeading
+      updateCompass()
+      const zoom = latest.current.viewing ? 3 : 1
+      const zoomChanged = camera.zoom !== zoom
+      if (zoomChanged) { camera.zoom = zoom; camera.updateProjectionMatrix() }
+      const torchVisible = !!walker && !!latest.current.holdingTorch
+      const torchChanged = handLight.visible !== torchVisible
+      handLight.visible = torchVisible
       if (!frame) aimCamera(1)
-      if (terrainChanged || herdChanged || nightChanged || walkChanged || cursorChanged || litChanged) render()
+      if (terrainChanged || herdChanged || nightChanged || walkChanged || cursorChanged || litChanged || torchChanged || headingChanged || zoomChanged) render()
     }
     let shownSky: string | undefined
 
     const tick = (dt: number) => {
       let moving = false
       for (const animal of animals.values()) {
-        if (!animal.visible) continue
+        if (!animal.visible && !(animal.data.kind === 'cat' && animal.data.collar && animal.t < 1)) continue
         if (animal.t < 1) {
           animal.t = Math.min(1, animal.t + dt / 0.55)
           moving = true
-        } else if ((animal.wait -= dt) <= 0) {
+        } else if (!animal.data.collar && animal.data.y === undefined && (animal.wait -= dt) <= 0) {
           const { from, to } = animal
           from.x = to.x
           from.z = to.z
@@ -661,20 +805,23 @@ export function useCraftScene(options: CraftSceneOptions) {
       time = now
       const dt = last ? Math.min(0.05, (time - last) / 1000) : 0
       last = time
-      if (tick(dt) || (animatedTerrain && time - lastDraw >= 80)) render()
+      if (tick(dt) || ((animatedTerrain || latest.current.bee || bee.mesh.visible) && time - lastDraw >= 80)) render()
       frame = requestAnimationFrame(loop)
     }
     let lost = false
     const stop = () => { cancelAnimationFrame(frame); frame = 0 }
-    const stopActivity = observeGameActivity(active => {
-      if (active && !lost && !frame) { last = 0; frame = requestAnimationFrame(loop) }
-      else if (!active) stop()
-    })
+    let pageActive = false
+    const syncAnimation = () => {
+      if (!pageActive || lost || latest.current.panelOpen) stop()
+      else if (!frame) { last = 0; frame = requestAnimationFrame(loop) }
+    }
+    const stopActivity = observeGameActivity(active => { pageActive = active; syncAnimation() })
 
     const resize = () => {
       const width = container.clientWidth || 320
       const height = container.clientHeight || 360
       camera.aspect = width / height
+      if (walking) camera.fov = walkFov(camera.aspect)
       camera.updateProjectionMatrix()
       renderer.setSize(width, height)
       render()
@@ -695,7 +842,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       ndc.set(x, y)
       camera.updateMatrixWorld()
       raycaster.setFromCamera(ndc, camera)
-      raycaster.far = walking ? REACH : Infinity
+      raycaster.far = walking && !latest.current.viewing ? REACH : Infinity
       const { origin, direction } = raycaster.ray
       const block = hitBlock(latest.current.world, origin, direction, raycaster.far)
       animalHits.length = 0
@@ -703,7 +850,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       try {
         // Three's old group raycast also tested hidden hearts. Add those parts only for picking.
         for (const animal of animals.values()) {
-          if (!animal.visible || animal.data.love) continue
+          if (latest.current.viewing || !animal.visible || animal.data.love) continue
           setAnimalPose(animal)
           putHeart(animal)
         }
@@ -740,6 +887,11 @@ export function useCraftScene(options: CraftSceneOptions) {
     }
     const act = (hit: Hit | null, kind: 'pick' | 'hold') => {
       if (!hit) return
+      if (latest.current.viewing) {
+        if ('animal' in hit) latest.current.onInspectAnimal?.(hit.animal.data, hit.animal.t < 0.5 ? hit.animal.from : hit.animal.to)
+        else latest.current.onPick(hit.position, hit.normal, raycaster.ray.direction)
+        return
+      }
       if ('animal' in hit) {
         if (kind === 'hold') return
         hit.animal.hop = 1
@@ -756,11 +908,13 @@ export function useCraftScene(options: CraftSceneOptions) {
     }
 
     let down: { x: number; y: number; lastX: number; lastY: number; id: number } | null = null
+    let pendingTouch: Hit | null = null
     let dragged = false
     let held = false
     let holdTimer: ReturnType<typeof setTimeout> | undefined
     const clearHold = () => { clearTimeout(holdTimer); holdTimer = undefined }
     const pointerDown = (event: PointerEvent) => {
+      pendingTouch = null
       if (down || !event.isPrimary || event.button !== 0) { dragged = true; clearHold(); return }
       down = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, id: event.pointerId }
       dragged = false
@@ -781,6 +935,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       if (walking) {
         yaw -= (event.clientX - down.lastX) * 0.008
         yawTarget = yaw
+        updateCompass()
         pitch = THREE.MathUtils.clamp(pitch - (event.clientY - down.lastY) * 0.008, -1.2, 1)
         camera.rotation.set(pitch, yaw, 0)
         render()
@@ -796,21 +951,36 @@ export function useCraftScene(options: CraftSceneOptions) {
       const skip = dragged || held
       down = null
       if (skip) return
-      act(hitAtClient(event.clientX, event.clientY), 'pick')
+      const hit = hitAtClient(event.clientX, event.clientY)
+      // タッチの click まで待つと、同じ指で開いたばかりの画面のボタンを押さずに済む。
+      if (event.pointerType === 'touch') pendingTouch = hit
+      else act(hit, 'pick')
+    }
+    const finishTouch = () => {
+      const hit = pendingTouch
+      pendingTouch = null
+      if (hit) act(hit, 'pick')
     }
     const canvas = renderer.domElement
     canvas.addEventListener('pointerdown', pointerDown)
     canvas.addEventListener('pointermove', pointerMove)
     canvas.addEventListener('pointerup', pointerUp)
+    canvas.addEventListener('click', finishTouch)
     canvas.addEventListener('pointercancel', cancel)
     canvas.addEventListener('lostpointercapture', cancel)
     const contextLost = (event: Event) => { event.preventDefault(); lost = true; stop(); setFailed(true) }
     canvas.addEventListener('webglcontextlost', contextLost)
 
     api.current = {
+      animalCell: id => {
+        const animal = animals.get(id)
+        return animal && { ...(animal.t < 0.5 ? animal.from : animal.to) }
+      },
       heading: () => headingFromYaw(yawTarget),
+      headings: () => headingCandidatesFromYaw(yawTarget),
       turn: side => {
         yawTarget += side === 'left' ? Math.PI / 2 : -Math.PI / 2
+        updateCompass()
         if (!frame) { aimCamera(1); render() }
       },
       actAtCenter: kind => act(hitAt(0, 0), kind),
@@ -873,7 +1043,7 @@ export function useCraftScene(options: CraftSceneOptions) {
         if (!frame) render()
       },
     }
-    sync.current = update
+    sync.current = () => { syncAnimation(); update() }
     resize()
     update()
     return () => {
@@ -888,6 +1058,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       canvas.removeEventListener('pointerdown', pointerDown)
       canvas.removeEventListener('pointermove', pointerMove)
       canvas.removeEventListener('pointerup', pointerUp)
+      canvas.removeEventListener('click', finishTouch)
       canvas.removeEventListener('pointercancel', cancel)
       canvas.removeEventListener('lostpointercapture', cancel)
       canvas.removeEventListener('webglcontextlost', contextLost)
@@ -896,6 +1067,8 @@ export function useCraftScene(options: CraftSceneOptions) {
       textures.forEach(texture => texture.dispose())
       capTextures.flat().forEach(texture => texture.dispose())
       materials.forEach(material => material.dispose())
+      bee.mesh.dispose()
+      for (const animal of animals.values()) disposeAnimalNameplate(animal.nameplate)
       animalMesh.dispose()
       animalMaterial.dispose()
       flashMesh.dispose()
