@@ -32,6 +32,7 @@ describe('バトエンのキャラと六面', () => {
       expect(CHARACTER_ART[id as CharacterId]).toMatch(/\.webp$/)
       expect(character.faces).toHaveLength(6)
       for (const move of character.faces) {
+        expect(move.name.trim()).not.toBe('')
         if (move.kind !== 'transform') continue
         const form = CHARACTERS[move.form]
         expect(PICKABLE_CHARACTERS).not.toContain(move.form)
@@ -59,7 +60,7 @@ describe('4人たいせん', () => {
   it('最初の席から時計回りに一周し、倒れた席を飛ばす', () => {
     for (const sample of [0, .25, .5, .75, .999]) {
       const battle = createBattle('whelp', () => sample)
-      const effect = { kind: 'effect', effect: { move: { kind: 'miss' }, impacts: [] } } as const
+      const effect = { kind: 'effect', effect: { move: CHARACTERS.whelp.faces[5], impacts: [] } } as const
       let current: Battle = battle
       for (let step = 1; step <= 4; step++) {
         current = nextTurn({ ...current, phase: effect })
