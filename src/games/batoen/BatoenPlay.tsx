@@ -65,12 +65,12 @@ function FighterStatus({ fighter }: { fighter: Fighter }) {
 }
 
 function actionNotice(phase: Battle['phase']): string | undefined {
-  if (phase.kind === 'targeting') return `${faceLabel(phase.roll.move)} ・ あいてを えらぶ`
+  if (phase.kind === 'targeting') return `${phase.roll.move.name} ・ あいてを えらぶ`
   if (phase.kind === 'effect') {
     const { move, impacts } = phase.effect
     if (move.kind === 'attack' && impacts.length === 0) return 'あいてが いない'
     if (move.kind === 'heal' && impacts[0]?.delta === 0) return 'HPは まんたん'
-    return faceLabel(move)
+    return move.name
   }
   return undefined
 }
@@ -155,7 +155,9 @@ function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) 
       </header>
       <div className={styles.facesBody}>
         <img src={CHARACTER_ART[form]} width="140" height="140" alt="" />
-        <ol>{character.faces.map((face, index) => <li key={index}>{faceLabel(face)}</li>)}</ol>
+        <ol>{character.faces.map((face, index) => (
+          <li key={index}><strong>{face.name}</strong><br />{faceLabel(face)}</li>
+        ))}</ol>
       </div>
       <footer className={styles.facesFooter}>
         {transformation && (

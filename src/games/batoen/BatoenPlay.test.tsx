@@ -56,7 +56,9 @@ describe('バトエンの画面', () => {
     expect(result).toBeEmptyDOMElement()
 
     await waitForPlay(1600)
-    expect(result).toHaveTextContent('あいて1体に1')
+    expect(result).toHaveTextContent('しっぽうち、あいて1体に1')
+    expect(vi.mocked(drawPencil).mock.lastCall?.slice(4)).toEqual([1, 1, 1])
+    expect(vi.mocked(drawPencil).mock.lastCall?.[3][1]).toEqual({ name: 'しっぽうち', effect: 'あいて1体に1' })
     expect(within(dialog).getByRole('heading', { name: 'でた わざ' })).toBeVisible()
     expect(vi.mocked(playBatoenSound).mock.calls.filter(([sound]) => sound === 'roll')).toHaveLength(1)
   })
@@ -103,6 +105,7 @@ describe('バトエンの画面', () => {
     const details = screen.getByRole('dialog', { name: '月喰いの幼竜の 6つのわざ' })
     expect(within(details).getAllByRole('listitem')).toHaveLength(6)
     click('へんしんの あと')
+    expect(within(details).getByText('つきかげブレス')).toBeVisible()
     expect(within(details).getByText('あいて全員に2')).toBeVisible()
     click('とじる')
 
@@ -130,7 +133,7 @@ describe('バトエンの画面', () => {
     click('えんぴつを ふる')
     expect(screen.getByRole('dialog')).toBeVisible()
     click('スキップ')
-    expect(within(screen.getByRole('dialog')).getByText('あいて1体に1')).toBeVisible()
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('しっぽうち、あいて1体に1')
     expect(screen.getByRole('button', { name: /CPU 1.*HP 12\/12/, hidden: true })).toBeDisabled()
     click('たいせんへ')
     const target = screen.getByRole('button', { name: /CPU 1.*HP 12\/12/ })

@@ -31,7 +31,8 @@ export default function PencilRollDialog({ characterId, faceIndex, turnLabel, hu
   const rollStarted = useRef(false)
   const shown = useRef(false)
   const [revealed, setRevealed] = useState(false)
-  const labels = useMemo(() => character.faces.map(faceLabel), [character])
+  const labels = useMemo(() => character.faces.map(move => ({ name: move.name, effect: faceLabel(move) })), [character])
+  const result = labels[faceIndex]
   const windupTime = human ? 320 : 240
   const rollTime = human ? 1120 : 700
   const zoomTime = human ? 410 : 290
@@ -103,7 +104,7 @@ export default function PencilRollDialog({ characterId, faceIndex, turnLabel, hu
       </header>
       <div className={styles.rollTable} data-revealed={revealed}>
         <canvas ref={canvas} aria-hidden="true" />
-        <output aria-live="polite" className={styles.rollMove}>{revealed ? labels[faceIndex] : ''}</output>
+        <output aria-live="polite" className={styles.srOnly}>{revealed ? `${result.name}、${result.effect}` : ''}</output>
       </div>
       <footer className={styles.rollFooter}>
         <button type="button" className={styles.secondary} onClick={advance} autoFocus>

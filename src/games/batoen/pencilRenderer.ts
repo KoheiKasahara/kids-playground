@@ -3,6 +3,8 @@ import { CHARACTERS, type CharacterId } from './characters'
 
 const faceAngle = Math.PI / 3
 const pencilRadius = 19
+const movePanelWidth = 138
+type FacePrint = { name: string; effect: string }
 type Section = {
   from: number
   to: number
@@ -24,10 +26,11 @@ type Polygon = {
 }
 
 const cap: Section = { from: 159, to: 185, fromRadius: pencilRadius, toRadius: pencilRadius, cap: true }
+const barrel: Section = { from: -121, to: cap.from, fromRadius: pencilRadius, toRadius: pencilRadius, printed: true }
 const pencilSections: readonly Section[] = [
   { from: -186, to: -168, fromRadius: 0, toRadius: 3.2, color: '#3c4050' },
   { from: -168, to: -121, fromRadius: 3.2, toRadius: pencilRadius, color: '#e4b981', wood: true },
-  { from: -121, to: 159, fromRadius: pencilRadius, toRadius: pencilRadius, printed: true },
+  barrel,
   cap,
 ]
 
@@ -35,7 +38,7 @@ export function drawPencil(
   canvas: HTMLCanvasElement,
   characterId: CharacterId,
   portrait: HTMLImageElement | null,
-  labels: readonly string[],
+  labels: readonly FacePrint[],
   faceIndex: number,
   progress: number,
   closeUp: number,
@@ -62,17 +65,18 @@ export function drawPencil(
   const pivot = (step - flatFaces - .5) * faceAngle
   const rotation = step * faceAngle
   const travel = steps * pencilRadius
-  const yaw = .27 - .18 * closeUp
-  const pitch = .57 + .67 * closeUp
+  const yaw = .27 * (1 - closeUp)
+  const pitch = .57 + (Math.PI / 2 - .57) * closeUp
   const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw)
   const sinPitch = Math.sin(pitch), cosPitch = Math.cos(pitch)
   const baseScale = Math.min(width * .86 / 372, height * .84 / (travel * Math.sin(.57) + 38))
-  const scale = baseScale * (1 + .56 * closeUp)
-  const centerX = width * .50
-  const centerY = height * (.54 - .035 * closeUp)
+  const zoomScale = Math.min(width * .88 / movePanelWidth, height * .8 / (2 * pencilRadius))
+  const scale = baseScale + (zoomScale - baseScale) * closeUp
+  const centerX = width / 2
+  const centerY = height * (.54 - .04 * closeUp)
   const rollingZ = pencilRadius * (flatFaces + .5 + Math.sin(pivot)) - travel * .5
   const cameraZ = travel * .5 * closeUp
-  const cameraX = 40 * closeUp
+  const cameraX = (barrel.from + movePanelWidth / 2) * closeUp
   const support = pencilRadius * Math.cos(pivot)
 
   function project(x: number, y: number, z: number): Point {
@@ -137,7 +141,7 @@ function drawPencilFace(
   faceIndex: number,
   characterId: CharacterId,
   portrait: HTMLImageElement | null,
-  labels: readonly string[],
+  labels: readonly FacePrint[],
 ): void {
   const { points, section, index, light } = polygon
   const selected = section.printed && index === faceIndex
@@ -154,10 +158,6 @@ function drawPencilFace(
     ? 'rgba(255,230,191,' + .19 * light + ')'
     : 'rgba(3,8,22,' + -.37 * light + ')'
   ctx.fill()
-  if (section.printed && !selected && closeUp > 0) {
-    ctx.fillStyle = 'rgba(8,14,25,' + .42 * closeUp + ')'
-    ctx.fill()
-  }
   ctx.strokeStyle = selected && closeUp > .6 ? '#f6d996' : '#090d1a83'
   ctx.lineJoin = 'round'
   ctx.lineWidth = selected && closeUp > .6 ? 1.15 : .65
@@ -179,12 +179,14 @@ function drawPencilFace(
       foil.addColorStop(.42, '#fffdf6')
       foil.addColorStop(1, '#bdc5cf')
       ctx.fillStyle = foil
-      ctx.fillRect(0, 0, 138, pencilRadius)
+      ctx.fillRect(0, 0, movePanelWidth, pencilRadius)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.font = 'bold 12px system-ui, sans-serif'
       ctx.fillStyle = '#151822'
-      ctx.fillText(labels[index], 71, 10, 124)
+      ctx.font = 'bold 8.5px system-ui, sans-serif'
+      ctx.fillText(labels[index].name, movePanelWidth / 2, 5.3, movePanelWidth - 14)
+      ctx.font = 'bold 7.5px system-ui, sans-serif'
+      ctx.fillText(labels[index].effect, movePanelWidth / 2, 13.6, movePanelWidth - 14)
 
       // Unwrap three facets into one print with the cap at the top.
       const wrapWidth = 3 * pencilRadius
@@ -206,7 +208,8 @@ function drawPencilFace(
         ctx.drawImage(portrait, -4, 9, wrapWidth + 8, 72)
       }
       ctx.restore()
-      ctx.fillStyle = 'rgba(16,22,38,' + (.10 + .16 * (1 - light)) + ')'
+      const shade = .10 + .16 * (1 - light)
+      ctx.fillStyle = 'rgba(16,22,38,' + (selected ? shade * (1 - closeUp) : shade + .42 * closeUp) + ')'
       ctx.fillRect(0, 0, length, pencilRadius)
     } else if (section.cap && index >= 0) {
       ctx.fillStyle = '#182137'
