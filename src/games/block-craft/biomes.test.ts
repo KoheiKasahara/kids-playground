@@ -65,6 +65,8 @@ describe.each(BIOMES.map(b => [b.id, b] as const))('%s world', (id, land) => {
 
 describe('biomes', () => {
   it('each has its own look and features', () => {
+    expect(has('sakura', 'sakura', 'beehive', 'flowering_azalea', 'bed')).toBe(true)
+    expect(has('aquarium', 'cod_aquarium', 'salmon_aquarium', 'tropical_aquarium', 'sea_lantern')).toBe(true)
     expect(has('meadow', 'grass', 'water', 'flower', 'snow', 'plank', 'wheat', 'stonebrick', 'clay')).toBe(true)
     expect(has('desert', 'sandstone', 'lava', 'cactus', 'gold', 'water')).toBe(true)
     expect(has('snow', 'ice', 'mushroom', 'pumpkin', 'lamp')).toBe(true)
