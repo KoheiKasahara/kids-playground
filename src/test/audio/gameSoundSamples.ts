@@ -277,6 +277,7 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   'working-vehicle-quiz': QUIZ_ANSWER,
   'math-quiz': QUIZ_ANSWER,
   'color-mix-quiz': [sample('まぜる', quiz.playColorMixSound), ...QUIZ_ANSWER],
+  'eclipse-drift': [...QUIZ_ANSWER, sample('旋回', quiz.playPanelOpenSound)],
   'prefecture-quiz': [sample('せいかい', quiz.playCorrectSound), sample('ピースを おく', quiz.playPanelOpenSound)],
   'world-travel-quiz': [sample('せいかい', quiz.playCorrectSound)],
   'japan-travel-quiz': [sample('せいかい', quiz.playCorrectSound)],

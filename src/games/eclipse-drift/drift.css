@@ -1,0 +1,79 @@
+.drift {
+  background: radial-gradient(ellipse at center, #211744, #07051a 68%);
+  color: white;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  box-sizing: border-box;
+  font: bold 15px monospace;
+}
+.drift header,
+.drift footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+.drift header {
+  min-height: 68px;
+}
+.drift h1 {
+  font: italic 1000 clamp(15px, 4vw, 26px)/1 sans-serif;
+  letter-spacing: 0.06em;
+  margin: 0 auto;
+  text-shadow: 2px 2px #6947f7;
+}
+.drift button:not([data-game-back-button]) {
+  font: inherit;
+  color: #99fffa;
+  background: #122041;
+  border: 1px solid #40b9cb;
+  border-radius: 10px;
+  min-height: 46px;
+  min-width: 68px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.drift footer button {
+  width: min(32%, 180px);
+  height: 56px;
+}
+.drift footer button:active,
+.drift footer button:only-of-type {
+  background: #68fcef;
+  color: #111636;
+}
+.drift footer div {
+  max-width: 10em;
+  line-height: 1.6;
+}
+.drift .orbit {
+  display: grid;
+  position: relative;
+  place-items: center;
+  min-height: 0;
+  container-type: size;
+}
+.drift .orbit svg {
+  width: min(100cqw, 100cqh);
+}
+.drift aside {
+  position: absolute;
+  top: 0;
+  left: 10px;
+  line-height: 1.6;
+  text-shadow: 0 1px 4px black;
+}
+.drift aside span {
+  color: #ff7098;
+}
+.drift strong {
+  position: absolute;
+  background: #08091be6;
+  padding: 16px;
+  text-align: center;
+  font-size: 22px;
+  color: #ffdc72;
+}
