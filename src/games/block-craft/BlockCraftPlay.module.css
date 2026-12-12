@@ -390,3 +390,9 @@
   .game .header { gap: 3px; }
   .game .header .icon { min-width: 34px; font-size: 17px; padding: 2px 3px; }
 }
+/* 320px はばの スマホでも ヘッダーの ボタン6つが はみださない */
+@media (max-width: 340px) {
+  .game .header { gap: 3px; justify-content: space-between; }
+  .game .header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .game .header .icon { min-width: 34px; font-size: 17px; padding: 2px 3px; }
+}
