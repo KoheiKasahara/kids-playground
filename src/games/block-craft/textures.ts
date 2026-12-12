@@ -417,6 +417,13 @@ function sprite(material: Material, x: number, y: number, noise: number, base: R
       }
       return null
     }
+    // まるい しげみ。みが なると あかい つぶ
+    case 'berry_bush': case 'berry_bush_ripe': {
+      const r = Math.hypot((x - 7.5) / 7.5, (y - 6.5) / 6.5)
+      if (r > 1 || (r > 0.8 && noise > 0.6)) return null
+      if (material === 'berry_bush_ripe' && (x * 5 + y * 3) % 7 === 0 && y > 1) return shade([206, 44, 64], n)
+      return shade(base, noise > 0.7 ? 0.18 : -0.1 + n)
+    }
     case 'azalea': case 'flowering_azalea': case 'azalea_leaves': {
       if (material !== 'azalea_leaves' && y < 5) return x === 7 || x === 8 ? shade(TRUNK, n) : null
       if (material !== 'azalea_leaves' && (y === 15 || x < 1 || x > 14 || (y === 5 && x % 4 === 0))) return null
@@ -588,8 +595,44 @@ function hasPatina(x: number, y: number, stage: number) {
 }
 
 /** よこの めんの もよう。 */
+/** がくぶちの え（y は したから うえ）。 */
+function paintingPixel(material: Material, x: number, y: number, noise: number): Rgb {
+  const n = (noise - 0.5) * 0.12
+  if (x === 0 || y === 0 || x === 15 || y === 15) return shade([111, 72, 41], n - 0.1)
+  if (x === 1 || y === 1 || x === 14 || y === 14) return shade([178, 128, 74], n)
+  switch (material) {
+    case 'painting_sea': {
+      if (y < 7) return shade([46, 116, 186], (x + y) % 4 === 0 ? 0.3 : n)
+      if (y < 9 && x >= 6 && x <= 10) return shade([140, 86, 46], n)
+      if (x === 8 && y < 13) return shade([241, 236, 222], n)
+      return shade([150, 205, 238], n)
+    }
+    case 'painting_flower': {
+      if (x >= 7 && x <= 8 && y < 9) return shade([67, 140, 64], n)
+      const petals = Math.hypot(x - 7.5, y - 10.5)
+      if (petals < 1.5) return shade([244, 206, 64], n)
+      if (petals < 3.6) return shade([234, 104, 152], n)
+      return shade([246, 233, 205], n)
+    }
+    case 'painting_night': {
+      if (Math.hypot(x - 10.5, y - 10.5) < 2.2 && Math.hypot(x - 11.5, y - 11.5) >= 2) return shade([250, 236, 160], n)
+      if ((x * 7 + y * 3) % 11 === 0) return [255, 255, 236]
+      return shade(y < 4 ? [38, 54, 92] : [24, 32, 66], n)
+    }
+    default: {
+      if (Math.hypot(x - 11, y - 11) < 2) return shade([250, 214, 72], n)
+      if (y < 5 + Math.round(2 * Math.sin(x / 2.5))) return shade([96, 168, 82], n)
+      return shade([160, 214, 240], n)
+    }
+  }
+}
+
 function side(material: Material, x: number, y: number, noise: number, base: Rgb): Rgb {
   switch (material) {
+    case 'painting':
+    case 'painting_sea':
+    case 'painting_flower':
+    case 'painting_night': return paintingPixel(material, x, y, noise)
     case 'copper_bulb':
     case 'copper_bulb_lit':
     case 'copper_bulb_powered':

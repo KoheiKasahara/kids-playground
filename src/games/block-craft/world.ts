@@ -351,6 +351,14 @@ export const MATERIALS = [
   { id: 'campfire', label: 'たきび', color: '#e8762b', emoji: '🔥', glow: true, width: 0.9, height: 0.45 },
   // ゆきの ひに じめんに うすく つもる（たきびで とける）
   { id: 'snow_layer', label: 'つもった ゆき', color: '#f4f8fd', emoji: '🌨️', height: 0.12, passable: true },
+  // がくぶち：タッチすると え が かわる
+  { id: 'painting', label: 'がくぶち', color: '#8a5a34', emoji: '🖼️' },
+  { id: 'painting_sea', label: 'うみの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  { id: 'painting_flower', label: 'はなの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  { id: 'painting_night', label: 'よぞらの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  // あめや よるの あいだに みが なる しげみ（タッチで たべる）
+  { id: 'berry_bush', label: 'ベリーの しげみ', color: '#3f7f3a', emoji: '🌿', plant: true, cross: true, width: 0.9, height: 0.8 },
+  { id: 'berry_bush_ripe', label: 'みの なった しげみ', color: '#3f7f3a', emoji: '🍒', plant: true, cross: true, width: 0.9, height: 0.8, hidden: true, pickAs: 'berry_bush' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -396,7 +404,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'diamond_ore', 'lapis', 'moss', 'smooth_basalt', 'calcite', 'amethyst_block', 'budding_amethyst', 'amethyst_shard'] },
   { id: 'plants', label: 'き・はな', emoji: '🌳', items: ['wood', 'leaf', 'sakura', 'bamboo', 'cactus', 'sapling', 'flower', 'tallgrass', 'seed', 'mushroom', 'mushcap', 'hay', 'coral', 'shell',
     'kelp', 'sea_pickle', 'beehive', 'poppy', 'cornflower', 'oxeye_daisy', 'sunflower', 'carrot_start',
-    'potato_start', 'beetroot_start', 'composter', 'azalea', 'flowering_azalea', 'bone_meal', 'sugar_cane'] },
+    'potato_start', 'beetroot_start', 'composter', 'azalea', 'flowering_azalea', 'bone_meal', 'sugar_cane', 'berry_bush'] },
   { id: 'build', label: 'たてもの', emoji: '🧱', items: ['plank', 'brick', 'stonebrick', 'glass', 'slab', 'stairs', 'ladder', 'fence', 'door', 'bookshelf', 'carpet',
     'gate', 'terracotta', 'smooth_stone', 'cracked_brick', 'iron_block', 'copper_block', 'scaffolding', 'chain',
     'iron_bars', 'mossy_brick', 'chiseled_brick', 'iron_door', 'iron_trapdoor', 'cut_copper', 'chiseled_copper', 'copper_grate',
@@ -408,7 +416,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'wool_purple', 'wool_navy', 'wool_cyan', 'wool_green', 'wool_lime', 'wool_brown', 'wool_black', 'wool_gray',
     'wool_light_gray', 'carpet_white', 'carpet_pink', 'carpet_yellow', 'carpet_blue', 'carpet_red', 'carpet_orange', 'carpet_magenta',
     'carpet_purple', 'carpet_navy', 'carpet_cyan', 'carpet_green', 'carpet_lime', 'carpet_brown', 'carpet_black', 'carpet_gray',
-    'carpet_light_gray', 'banner_plain', 'banner_stripe', 'banner_cross', 'banner_diamond', 'banner_flower', 'moss_carpet'] },
+    'carpet_light_gray', 'banner_plain', 'banner_stripe', 'banner_cross', 'banner_diamond', 'banner_flower', 'moss_carpet', 'painting'] },
   { id: 'food', label: 'たべもの', emoji: '🎂', items: ['pumpkin', 'melon', 'honey', 'cake', 'chocolate', 'cookie',
     'cod', 'salmon', 'tropical_fish', 'cooked_cod', 'cooked_salmon', 'honeycomb', 'carrot', 'potato',
     'beetroot', 'sugar', 'pumpkin_pie'] },

@@ -1,3 +1,4 @@
+import { ripenBerries } from './decor'
 import { isCrop, materialCode, materialId, pollenGrowth, type Changes, type Material, type Position, type World } from './world'
 
 /** そらの ようす。はれ → あめ → ゆき → はれ… と じゅんに かわる。 */
@@ -80,7 +81,7 @@ export function snowfall(world: World, random = Math.random, limit = WEATHER_CHA
 }
 
 export function weatherTick(world: World, weather: Weather, random = Math.random): Changes {
-  if (weather === 'rain') return rainShower(world, random)
+  if (weather === 'rain') return [...rainShower(world, random), ...ripenBerries(world, true)]
   if (weather === 'snow') return snowfall(world, random)
   return []
 }

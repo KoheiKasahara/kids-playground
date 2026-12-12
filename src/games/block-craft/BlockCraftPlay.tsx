@@ -45,6 +45,7 @@ import ShelfBookPanel from './ShelfBookPanel'
 import { CRAFTED, caneCost, shardCost, isCrafted, type CraftedMaterial } from './recipes'
 import { noteInstrument, playCraftSound, playNote, type CraftSound } from './sounds'
 import { warmUp } from './campfire'
+import { isPainting, nextPainting, pickBerries, ripenBerries } from './decor'
 import { nextWeather, RAIN_FULL, rainLevel, sprinkle, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
 import { useGameInterval } from '../../utils/useGameInterval'
 import { achievement, ACHIEVEMENTS, metAchievements, readAchievements, writeAchievements, type AchievementId } from './achievements'
@@ -378,9 +379,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     const copper = weatherOutdoorCopper(world)
     const cane = growCaneOvernight(world)
     const gems = growAmethystOvernight(world)
-    if (copper.length || cane.length || gems.length) {
-      const message = [copper.length && 'そとの どうが すこし いろづいたよ', cane.length && 'サトウキビが のびたよ', gems.length && 'アメジストが そだったよ'].filter(Boolean).join('。')
-      commit([...copper, ...cane, ...gems], farm, 'morning', `🌅 おはよう！ ${message}`)
+    const berries = ripenBerries(world)
+    if (copper.length || cane.length || gems.length || berries.length) {
+      const message = [copper.length && 'そとの どうが すこし いろづいたよ', cane.length && 'サトウキビが のびたよ', gems.length && 'アメジストが そだったよ', berries.length && 'ベリーが なったよ'].filter(Boolean).join('。')
+      commit([...copper, ...cane, ...gems, ...berries], farm, 'morning', `🌅 おはよう！ ${message}`)
     } else {
       setToast('🌅 おはよう！ あさに なったよ')
       playCraftSound('morning')
@@ -687,6 +689,20 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }
       })
       commit(changes, farm, 'paint', `🧶 ${materialDef(woolMaterial(tint)).label}に そめたよ`)
+      return
+    }
+    if (mode === 'place' && isPainting(touched)) {
+      const changes = nextPainting(world, position)
+      commit(changes, farm, 'paint', `🖼️ ${materialDef(world.materialAt(position)!).label}`)
+      return
+    }
+    if (mode === 'place' && touched === 'berry_bush_ripe') {
+      commit(pickBerries(world, position), farm, 'eat', '🍒 あまずっぱい ベリー！')
+      return
+    }
+    if (mode === 'place' && touched === 'berry_bush') {
+      setToast('🌿 あめや よるの あいだに みが なるよ')
+      playCraftSound('select')
       return
     }
     if (mode === 'place' && touched === 'campfire') {
@@ -1846,6 +1862,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは みずを こおらせるよ。ねると はれるよ',
       '🛢️ あまみずおけに あめが たまったら タッチ！ まわりの はたけに みずを まくよ',
       '🔥 たきびを タッチすると、まわりの こおりや つもった ゆきが とけるよ',
+      '🍒 ベリーの しげみは あめや よるに みが なるよ。🖼️ がくぶちは タッチで え が かわるよ',
     ],
   },
   {

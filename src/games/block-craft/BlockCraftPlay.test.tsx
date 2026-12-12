@@ -2307,3 +2307,22 @@ it('warms up by a campfire: smoke rises and nearby ice melts, which can be undon
   tap(fire)
   expect(screen.getByRole('status')).toHaveTextContent('ぽかぽか')
 })
+
+it('changes the picture in a frame by touch and eats ripe berries from a bush', async () => {
+  const land = createWorld()
+  const frame = { x: 8, y: 3, z: 8 }, bush = { x: 9, y: 3, z: 8 }
+  editWorld(land, frame, 'painting', 'place')
+  editWorld(land, bush, 'berry_bush', 'place')
+  await start(land)
+  tap(frame)
+  expect(world().materialAt(frame)).toBe('painting_sea')
+  expect(screen.getByRole('status')).toHaveTextContent('うみの え')
+  expect(playCraftSound).toHaveBeenLastCalledWith('paint')
+  tap(bush)
+  expect(screen.getByRole('status')).toHaveTextContent('みが なるよ')
+  world().change(write => write(bush, materialCode('berry_bush_ripe')))
+  tap(bush)
+  expect(world().materialAt(bush)).toBe('berry_bush')
+  expect(screen.getByRole('status')).toHaveTextContent('ベリー')
+  expect(playCraftSound).toHaveBeenLastCalledWith('eat')
+})
