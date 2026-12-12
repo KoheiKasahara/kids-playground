@@ -5,7 +5,7 @@ export type CraftSound = 'place' | 'remove' | 'select' | 'grow' | 'treasure' | '
   | 'cool' | 'harvest' | 'feed' | 'baby' | 'shear'
   | 'craft' | 'door' | 'fuse' | 'boom' | 'sleep' | 'morning' | 'eat'
   | 'paint' | 'hatch' | 'flame' | 'warp' | 'firework'
-  | 'snowman' | 'bell' | 'musicbox' | 'gift' | 'rain' | 'snow'
+  | 'snowman' | 'bell' | 'musicbox' | 'gift' | 'rain' | 'snow' | 'medal'
 
 /** ふくすうの おとを じゅんばんに ならす（ドレミの ような みじかい フレーズ）。 */
 const PHRASES: Partial<Record<CraftSound, readonly number[]>> = {
@@ -28,6 +28,8 @@ const PHRASES: Partial<Record<CraftSound, readonly number[]>> = {
   eat: [440, 587],
   // ぬりかえる「ぺたっ」
   paint: [698, 932],
+  // できたこと の シール「キラリン」
+  medal: [784, 1175, 1568],
   // ゆきだるまの「こんにちは」
   snowman: [784, 1047, 880],
 }

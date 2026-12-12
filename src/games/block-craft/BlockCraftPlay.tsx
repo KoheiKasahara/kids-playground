@@ -46,6 +46,7 @@ import { CRAFTED, caneCost, shardCost, isCrafted, type CraftedMaterial } from '.
 import { noteInstrument, playCraftSound, playNote, type CraftSound } from './sounds'
 import { nextWeather, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
 import { useGameInterval } from '../../utils/useGameInterval'
+import { achievement, ACHIEVEMENTS, metAchievements, readAchievements, writeAchievements, type AchievementId } from './achievements'
 import styles from './BlockCraftPlay.module.css'
 
 /** おしらせを だす じかん [ms]。 */
@@ -67,6 +68,9 @@ type HistoryEntry = { farm: Farm } & ({ changes: Changes; trip?: symbol } | { wo
 const OBSIDIAN = materialCode('obsidian')
 /** ばくだんに ひが ついてから はじけるまで [ms]。 */
 export const FUSE_MS = 1600
+/** できたことの おしらせを だしている じかん [ms]。 */
+export const CHEER_MS = 2600
+const CHEER_SOUND_DELAY_MS = 500
 /** ベッドで ねている じかん [ms]。 */
 export const SLEEP_MS = 1500
 /** おしっぱなしで あるきつづける：はじめの まち [ms] と くりかえす はやさ [ms]。 */
@@ -176,6 +180,18 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [dyeTarget, setDyeTarget] = useState<number | null>(null)
   const [wool, setWool] = useState(readWool)
   const [crafted, setCrafted] = useState(readCrafted)
+  const [achieved, setAchieved] = useState(readAchievements)
+  const achievedNow = useRef(achieved)
+  /** これから おしらせする できたこと（ひとつずつ じゅんばんに だす）。 */
+  const [cheers, setCheers] = useState<readonly AchievementId[]>([])
+  const award = useCallback((ids: readonly AchievementId[]) => {
+    const fresh = ids.filter(id => !achievedNow.current.includes(id))
+    if (!fresh.length) return
+    achievedNow.current = [...achievedNow.current, ...fresh]
+    setAchieved(achievedNow.current)
+    writeAchievements(achievedNow.current)
+    setCheers(queue => [...queue, ...fresh])
+  }, [])
   const [storeAt, setStoreAt] = useState<Position | null>(null)
   const [loom, setLoom] = useState<Position | null>(null)
   const [crafting, setCrafting] = useState<Position | 'quick' | null>(null)
@@ -203,6 +219,22 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [saveFailed, setSaveFailed] = useState(false)
   const found = world.foundCount
   const treasureCount = world.treasures.length
+  const vegetablesHarvested = VEGETABLES.reduce((sum, crop) => sum + (farm.basket?.[crop.id] ?? 0), 0)
+  const fishCaught = Object.values(farm.fish ?? {}).reduce((sum, count) => sum + (count ?? 0), 0)
+  useEffect(() => {
+    award(metAchievements({
+      crafted: crafted.length, treasuresFound: found, treasureTotal: treasureCount, wheat: farm.wheat, vegetables: vegetablesHarvested,
+      herd: farm.herd, fish: fishCaught, sherds: farm.sherds?.length ?? 0, slept: false, riding: !!ride,
+    }))
+  }, [award, crafted.length, found, treasureCount, farm.wheat, vegetablesHarvested, farm.herd, fishCaught, farm.sherds, ride])
+  const cheer = cheers[0]
+  useEffect(() => {
+    if (!cheer) return
+    // そうさした おとの あとに「キラリン」
+    const jingle = setTimeout(() => { playCraftSound('medal'); vibrate('celebrate') }, CHEER_SOUND_DELAY_MS)
+    const timer = setTimeout(() => setCheers(queue => queue.slice(1)), CHEER_MS)
+    return () => { clearTimeout(jingle); clearTimeout(timer) }
+  }, [cheer])
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), TOAST_MS)
@@ -324,6 +356,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (!changes.length) return
     settle(world)
     setDirty(true)
+    if (weather === 'snow') award(['freeze'])
     if (weatherChanges === 0) setToast(weather === 'rain' ? '🌧️ あめで はたけが そだったよ' : '🌨️ ゆきで みずが こおったよ')
     setWeatherChanges(weatherChanges + 1)
     playCraftSound(weather === 'rain' ? 'grow' : 'snow')
@@ -374,13 +407,14 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     }
     setToast(null)
     setSleeping(true)
+    award(['sleep'])
     const changes = markHomeBed(world, position)
     if (changes.length) commit(changes, farm, 'sleep')
     else {
       playCraftSound('sleep')
       vibrate('tap')
     }
-  }, [night, world, commit, farm])
+  }, [night, world, commit, farm, award])
   const unlockCrafted = useCallback((made: CraftedMaterial) => {
     if (crafted.includes(made)) return
     const next = [...crafted, made]
@@ -409,7 +443,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setToast(color ? `🌀 ${materialDef(woolMaterial(color)).label}の ワープ！` : '🌀 ワープ！')
     playCraftSound('warp')
     vibrate('success')
-  }, [world, walker, walkWithCats])
+    award(['warp'])
+  }, [world, walker, walkWithCats, award])
   const board = useCallback((cart: CartRide) => {
     setRide(cart)
     setCursor({ ...cart.at, y: 0 })
@@ -1476,6 +1511,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           <button className={styles.backward} {...backward} aria-label="うしろへ さがる">⬇</button>
         </div>}
         {toast && <p className={styles.toast} role="status">{toast}</p>}
+        <p className={styles.cheer} aria-live="polite">{cheer && <span key={cheer}>🏅 できた！ {achievement(cheer).emoji} {achievement(cheer).label}</span>}</p>
         {failed && <p className={styles.notice} role="alert">りったいの ひょうじが できなかったよ。もどって もういちど あそんでね。</p>}
         {saveFailed && <p className={styles.notice} role="alert">ほぞん できなかったよ。まえの ほぞんは そのままだよ。</p>}
         {mapOpen && <div className={styles.mapPanel} role="dialog" aria-label="せかいの ちず" onKeyDown={event => {
@@ -1701,6 +1737,16 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       onKeyDown={event => { if (event.key === 'Escape') { setHelpOpen(false); playCraftSound('select'); sceneElement.current?.focus() } }}>
       <h2>❓ あそびかた</h2>
       <div className={styles.helpBody}>
+        <section className={styles.helpSection} aria-label="できたこと">
+          <h3>🏅 できたこと {achieved.length}/{ACHIEVEMENTS.length}</h3>
+          <ul className={styles.medals}>{ACHIEVEMENTS.map(item => {
+            const done = achieved.includes(item.id)
+            return <li key={item.id} className={done ? styles.medalDone : undefined}>
+              <span aria-hidden="true">{done ? item.emoji : '❔'}</span>
+              <span><b>{item.label}</b>{done ? <small>（できた！）</small> : <small>{item.hint}</small>}</span>
+            </li>
+          })}</ul>
+        </section>
         {GUIDE_SECTIONS.map(section => (
           <section key={section.title} className={styles.helpSection}>
             <h3>{section.title}</h3>

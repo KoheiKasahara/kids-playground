@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { isSoundEnabled } from '../../audio/sound'
 import { GAME_CATALOG } from '../gameCatalog'
-import BlockCraftPlay, { FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
+import BlockCraftPlay, { CHEER_MS, FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
 import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, type Herd } from './animals'
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
@@ -16,6 +16,7 @@ import type { CraftSceneOptions, SceneApi } from './useCraftScene'
 import { noteStep } from './notePitches'
 import { MUSIC_BEAT_MS, readMusicRows } from './useMusicBox'
 import { WEATHER_CHANGES_PER_TICK, WEATHER_INFO, WEATHER_TICK_MS } from './weather'
+import { ACHIEVEMENTS, ACHIEVEMENTS_KEY } from './achievements'
 import { playCraftSound, playNote } from './sounds'
 import { decodeGame, SAVE_KEY, type Game } from './save'
 import { blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
@@ -2195,4 +2196,40 @@ it('changes the weather: rain grows open fields, snow freezes open water, and ne
   await user.click(screen.getByRole('button', { name: '↩ もどす' }))
   expect(world().materialAt(seed)).toBeUndefined()
   expect(screen.getByRole('button', { name: '↩ もどす' })).toBeDisabled()
+})
+
+it('celebrates the first craft once, shows it among the achievements and keeps it for other worlds', async () => {
+  const user = await start()
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  const list = () => within(screen.getByRole('region', { name: 'できたこと' }))
+  expect(list().getByRole('heading')).toHaveTextContent(`できたこと 0/${ACHIEVEMENTS.length}`)
+  expect(list().getByText('クラフトだいで なにか つくろう')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  await choose(user, 'クラフト')
+  tap({ x: 8, y: 2, z: 8 })
+  vi.useFakeTimers()
+  try {
+    tap({ x: 8, y: 3, z: 8 })
+    const panel = within(screen.getByRole('dialog', { name: 'クラフトだい' }))
+    fireEvent.click(panel.getByRole('button', { name: 'きを ならべる' }))
+    fireEvent.click(panel.getByRole('button', { name: 'ひかりを ならべる' }))
+    fireEvent.click(panel.getByRole('button', { name: 'たいまつを つくる' }))
+    expect(screen.getByText(/できた！ 🛠️ はじめての クラフト/)).toBeInTheDocument()
+    expect(playCraftSound).toHaveBeenLastCalledWith('craft')
+    act(() => { vi.advanceTimersByTime(CHEER_MS) })
+    expect(playCraftSound).toHaveBeenCalledWith('medal')
+    expect(screen.queryByText(/できた！/)).not.toBeInTheDocument()
+  } finally { vi.useRealTimers() }
+  expect(JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY)!)).toEqual(['craft'])
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  expect(list().getByRole('heading')).toHaveTextContent(`できたこと 1/${ACHIEVEMENTS.length}`)
+  expect(list().getByText('はじめての クラフト').closest('li')).toHaveTextContent('できた！')
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  // べつの せかいでも のこり、もう いちど おしらせしない
+  await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+  await user.click(screen.getByRole('button', { name: /そのまま もどる/ }))
+  await user.click(screen.getByRole('button', { name: 'くさはら' }))
+  expect(screen.queryByText(/できた！/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  expect(list().getByRole('heading')).toHaveTextContent(`できたこと 1/${ACHIEVEMENTS.length}`)
 })

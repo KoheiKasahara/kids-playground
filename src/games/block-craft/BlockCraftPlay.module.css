@@ -25,7 +25,9 @@
 .crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #fff; font-size: 30px; font-weight: 900; text-shadow: 0 0 3px #000a; pointer-events: none; }
 .toast { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; padding: 8px 16px; border: 3px solid #e2b43c; border-radius: 16px; background: #fff9df; font-weight: 800; box-sizing: border-box; width: max-content; max-width: calc(100% - 16px); text-align: center; overflow-wrap: anywhere; pointer-events: none; animation: pop .35s ease-out; }
 @keyframes pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+.cheer { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; width: max-content; max-width: calc(100% - 16px); pointer-events: none; }
+.cheer span { display: block; padding: 8px 16px; border: 3px solid #8a6ad8; border-radius: 999px; background: #f4efff; color: #3d2a7a; font-weight: 800; text-align: center; overflow-wrap: anywhere; box-shadow: 0 4px 0 #0002; animation: pop .35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .toast, .cheer span { animation: none; } }
 .notice { position: absolute; left: 8px; right: 8px; top: 50%; transform: translateY(-50%); z-index: 2; margin: 0; padding: 10px 12px; border: 3px solid #d98a6a; border-radius: 14px; background: #fff3ec; font-weight: 700; text-align: center; }
 
 /* ちず */
@@ -370,6 +372,11 @@
 .helpSection { padding: 10px 12px; border: 2px solid #d0dfd1; border-radius: 14px; background: #fffef7; }
 .helpSection h3 { margin: 0 0 6px; font-size: 15px; color: #267652; }
 .helpSection ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; line-height: 1.5; }
+.helpSection .medals { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; word-break: keep-all; overflow-wrap: anywhere; }
+.medals li { display: flex; gap: 6px; align-items: flex-start; padding: 6px 8px; border: 2px dashed #d0d6dc; border-radius: 10px; background: #f6f7f8; color: #5b6570; }
+.medals li > span:first-child { font-size: 22px; line-height: 1.1; }
+.medals small { display: block; font-size: 12px; font-weight: 600; }
+.medals .medalDone { border: 2px solid #b9a4ee; background: #f6f1ff; color: #2b2147; }
 .tipsDetails { max-width: 620px; margin: 16px auto 0; text-align: left; }
 .tipsDetails summary {
   cursor: pointer; list-style: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
