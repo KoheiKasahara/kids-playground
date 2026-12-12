@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { isSoundEnabled } from '../../audio/sound'
 import { GAME_CATALOG } from '../gameCatalog'
-import BlockCraftPlay, { CHEER_MS, FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
+import BlockCraftPlay, { BOUNCE_MS, CHEER_MS, FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
 import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, type Herd } from './animals'
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
@@ -19,7 +19,7 @@ import { WEATHER_CHANGES_PER_TICK, WEATHER_INFO, WEATHER_TICK_MS } from './weath
 import { ACHIEVEMENTS, ACHIEVEMENTS_KEY } from './achievements'
 import { playCraftSound, playNote } from './sounds'
 import { decodeGame, SAVE_KEY, type Game } from './save'
-import { blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
+import { BOUNCE_HEIGHT, blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
 
 const scene = vi.hoisted(() => ({ options: null as unknown as CraftSceneOptions, api: { current: null as SceneApi | null } }))
 vi.mock('./useCraftScene', () => ({ useCraftScene: (options: CraftSceneOptions) => { scene.options = options; return { setContainer: () => {}, failed: false, api: scene.api } } }))
@@ -2325,4 +2325,18 @@ it('changes the picture in a frame by touch and eats ripe berries from a bush', 
   expect(world().materialAt(bush)).toBe('berry_bush')
   expect(screen.getByRole('status')).toHaveTextContent('ベリー')
   expect(playCraftSound).toHaveBeenLastCalledWith('eat')
+})
+
+it('bounces up when walking onto a jelly block and comes back down', async () => {
+  const land = createWorld()
+  editWorld(land, { x: 9, y: 3, z: 8 }, 'jelly_block', 'place')
+  const user = await start(land)
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(scene.options.walker).toEqual({ x: 8, y: 3, z: 8 })
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  expect(scene.options.walker).toEqual({ x: 9, y: 4 + BOUNCE_HEIGHT, z: 8 })
+  expect(playCraftSound).toHaveBeenLastCalledWith('boing')
+  await act(() => new Promise(resolve => setTimeout(resolve, BOUNCE_MS + 50)))
+  expect(scene.options.walker).toEqual({ x: 9, y: 4, z: 8 })
 })

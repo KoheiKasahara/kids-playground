@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { DEFAULT_WORLD, floatingRaft, paddle, settleWalker, walk, World, type Block } from './world'
+import { BOUNCE_HEIGHT, bounce, DEFAULT_WORLD, floatingRaft, materialCode, paddle, settleWalker, walk, World, type Block } from './world'
 
 /** いしの ゆかに、x 0〜3 の いけ（y1 が みず）と、x 4 から さきの きし（y1 が いし）。 */
 function pond() {
@@ -38,4 +38,16 @@ it('does not paddle into something in the way', () => {
   world.change(write => write({ x: 2, y: 2, z: 1 }, 1))
   expect(paddle(world, { x: 1, y: 2, z: 1 }, { x: 1, z: 0 })).toBeNull()
   expect(world.materialAt({ x: 1, y: 2, z: 1 })).toBe('raft')
+})
+
+it('bounces up from a jelly block as high as the space above allows', () => {
+  const world = pond()
+  world.change(write => write({ x: 6, y: 1, z: 6 }, materialCode('jelly_block')))
+  expect(bounce(world, { x: 6, y: 2, z: 6 })).toEqual({ x: 6, y: 2 + BOUNCE_HEIGHT, z: 6 })
+  // あたまの うえに ブロックが あると ひくく はねる・はねない
+  world.change(write => write({ x: 6, y: 6, z: 6 }, materialCode('stone')))
+  expect(bounce(world, { x: 6, y: 2, z: 6 })).toEqual({ x: 6, y: 4, z: 6 })
+  world.change(write => write({ x: 6, y: 4, z: 6 }, materialCode('stone')))
+  expect(bounce(world, { x: 6, y: 2, z: 6 })).toBeNull()
+  expect(bounce(world, { x: 7, y: 2, z: 6 })).toBeNull()
 })

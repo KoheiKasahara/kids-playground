@@ -356,6 +356,8 @@ export const MATERIALS = [
   { id: 'painting_sea', label: 'うみの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
   { id: 'painting_flower', label: 'はなの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
   { id: 'painting_night', label: 'よぞらの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  // あるいて のると ぽーんと はねる
+  { id: 'jelly_block', label: 'ぷるぷるブロック', color: '#7fd36b', emoji: '🟩', opacity: 0.85 },
   // あめや よるの あいだに みが なる しげみ（タッチで たべる）
   { id: 'berry_bush', label: 'ベリーの しげみ', color: '#3f7f3a', emoji: '🌿', plant: true, cross: true, width: 0.9, height: 0.8 },
   { id: 'berry_bush_ripe', label: 'みの なった しげみ', color: '#3f7f3a', emoji: '🍒', plant: true, cross: true, width: 0.9, height: 0.8, hidden: true, pickAs: 'berry_bush' },
@@ -425,7 +427,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
-    'waymark_south', 'waymark_west', 'rain_barrel', 'raft', 'campfire'] },
+    'waymark_south', 'waymark_west', 'rain_barrel', 'raft', 'campfire', 'jelly_block'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10
@@ -1432,6 +1434,20 @@ export function paddle(world: World, from: Position, dir: { x: number; z: number
     || solidAt(world, next.x, next.y + 1, next.z)) return null
   world.change(write => { write(from, 0); write(next, raft) })
   return next
+}
+
+/** ぷるぷるブロックで はねる たかさ。 */
+export const BOUNCE_HEIGHT = 3
+/** ぷるぷるブロックの うえに いると、あたまの うえが あいている ぶんだけ（BOUNCE_HEIGHT まで）とびあがる。はねなければ null。 */
+export function bounce(world: World, at: Position): Position | null {
+  if (world.materialAt({ ...at, y: at.y - 1 }) !== 'jelly_block') return null
+  let top = at
+  for (let rise = 1; rise <= BOUNCE_HEIGHT; rise++) {
+    const up = { ...at, y: at.y + rise }
+    if (!inside(world, up) || !bodyFree(world, up)) break
+    top = up
+  }
+  return top === at ? null : top
 }
 
 export function walk(world: World, from: Position, dir: { x: number; z: number }): Position {

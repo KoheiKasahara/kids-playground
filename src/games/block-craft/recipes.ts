@@ -33,6 +33,8 @@ export const RECIPES = [
   { result: 'raft', ingredients: ['wood', 'plank', 'bamboo'] },
   // まるたを くんで たいまつで ひを つける
   { result: 'campfire', ingredients: ['wood', 'wood', 'torch'] },
+  // はちみつと はっぱを ねりあわせた ぷるぷる
+  { result: 'jelly_block', ingredients: ['honey', 'honey', 'leaf'] },
   // はちみつの ろうに たいまつで ひを つける
   { result: 'candle', ingredients: ['honey', 'torch'] },
   { result: 'cookie', ingredients: ['chocolate', 'honey'] },

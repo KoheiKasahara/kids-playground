@@ -15,7 +15,7 @@ import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game, type ShelfBooks } from './save'
 import {
   definitionAt, arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, copperStage, eatFood, editWorld, explode, extendScaffold, fertilize, firingMessage, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, landingNear, markHomeBed, materialCode, materialDef, netMaterialChange, nearestConduit, nextPortal,
-  floatingRaft, paddle, isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
+  bounce, floatingRaft, paddle, isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
 import { useCraftScene, type SceneApi, type Sparkle } from './useCraftScene'
@@ -74,6 +74,8 @@ export const FUSE_MS = 1600
 /** できたことの おしらせを だしている じかん [ms]。 */
 export const CHEER_MS = 2600
 const CHEER_SOUND_DELAY_MS = 500
+/** ぷるぷるブロックで とびあがってから おちてくるまで [ms]。 */
+export const BOUNCE_MS = 450
 /** ベッドで ねている じかん [ms]。 */
 export const SLEEP_MS = 1500
 /** おしっぱなしで あるきつづける：はじめの まち [ms] と くりかえす はやさ [ms]。 */
@@ -207,6 +209,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const boom = useRef<(at: Position) => void>(() => {})
   /** さきに つくる そうさから つかう 3Dの がめん（useCraftScene の あとで つなぐ）。 */
   const sceneApi = useRef<() => SceneApi | null>(() => null)
+  const landing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(landing.current), [])
   const sparkleNote = useCallback((at: Position) => sceneApi.current()?.sparkle(at, 'twinkle'), [])
   const { performance: song, toggle: playRows, stop: stopMusic } = useMusicBox(world, farm.notePitches, sparkleNote)
   const openMap = useCallback((desk: boolean) => {
@@ -1332,6 +1336,16 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       warp(ground)
       return
     }
+    // ぷるぷるブロックに のると ぽーんと はねて、すこし たつと おちてくる
+    const jump = bounce(world, next)
+    if (jump) {
+      setWalker(jump)
+      clearTimeout(landing.current)
+      landing.current = setTimeout(() => setWalker(current => current && current.x === jump.x && current.z === jump.z ? settleWalker(world, current) : current), BOUNCE_MS)
+      playCraftSound('boing')
+      vibrate('tap')
+      return
+    }
     // おんぷ ブロックの うえを あるくと おとが なる
     if (underfoot === 'note' || underfoot === 'note_on') playNote(tunedPitch(world, ground, farm.notePitches), noteInstrument(world, ground))
     else playCraftSound('step')
@@ -1862,6 +1876,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは みずを こおらせるよ。ねると はれるよ',
       '🛢️ あまみずおけに あめが たまったら タッチ！ まわりの はたけに みずを まくよ',
       '🔥 たきびを タッチすると、まわりの こおりや つもった ゆきが とけるよ',
+      '🟩 ぷるぷるブロックに あるいて のると ぽーんと はねるよ',
       '🍒 ベリーの しげみは あめや よるに みが なるよ。🖼️ がくぶちは タッチで え が かわるよ',
     ],
   },
