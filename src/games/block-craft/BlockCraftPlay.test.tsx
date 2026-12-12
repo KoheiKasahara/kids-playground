@@ -15,6 +15,7 @@ import { NEW_WORLD } from './terrain'
 import type { CraftSceneOptions, SceneApi } from './useCraftScene'
 import { noteStep } from './notePitches'
 import { MUSIC_BEAT_MS, readMusicRows } from './useMusicBox'
+import { WEATHER_CHANGES_PER_TICK, WEATHER_INFO, WEATHER_TICK_MS } from './weather'
 import { playCraftSound, playNote } from './sounds'
 import { decodeGame, SAVE_KEY, type Game } from './save'
 import { blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
@@ -126,8 +127,8 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・クラフトだい・あそびかた・よる・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(5 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(6 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
 })
 
 it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
@@ -2160,4 +2161,38 @@ it('gives friendly hints for eyedropper, unpaintable blocks, and non-soil seeds'
   await user.click(screen.getByRole('button', { name: '🖌️ ぬる' }))
   tap({ x: 8, y: 2, z: 8 })
   expect(screen.getByRole('status')).toHaveTextContent('この ブロックは ぬれないよ')
+})
+
+it('changes the weather: rain grows open fields, snow freezes open water, and neither fills the undo list', async () => {
+  const user = await start()
+  await choose(user, 'たね')
+  tap({ x: 8, y: 2, z: 8 })
+  const seed = { x: 8, y: 3, z: 8 }
+  const pond = blocks().filter(b => b.material === 'water' && world().topY(b.x, b.z) === b.y)
+  expect(pond.length).toBeGreaterThan(0)
+  expect(scene.options.weather).toBe('clear')
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：はれ' }))
+    expect(scene.options.weather).toBe('rain')
+    expect(scene.options.sky).toBe(WEATHER_INFO.rain.sky)
+    expect(playCraftSound).toHaveBeenLastCalledWith('rain')
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS) })
+    expect(world().materialAt(seed)).toBe('sprout')
+    expect(screen.getByRole('status')).toHaveTextContent('あめで はたけが そだった')
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS) })
+    expect(world().materialAt(seed)).toBe('wheat')
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：あめ' }))
+    expect(scene.options.weather).toBe('snow')
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS * Math.ceil(pond.length / WEATHER_CHANGES_PER_TICK)) })
+    expect(pond.every(p => world().materialAt(p) === 'ice')).toBe(true)
+    expect(playCraftSound).toHaveBeenLastCalledWith('snow')
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：ゆき' }))
+    expect(scene.options.weather).toBe('clear')
+    expect(scene.options.sky).toBe(biome('meadow').sky)
+  } finally { vi.useRealTimers() }
+  // ひとつ もどすと、たねを うえる まえに もどる（てんきの へんかは きろくしない）
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(seed)).toBeUndefined()
+  expect(screen.getByRole('button', { name: '↩ もどす' })).toBeDisabled()
 })

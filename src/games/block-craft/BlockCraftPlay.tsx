@@ -44,6 +44,8 @@ import { aquariumEdit, catchSpecies, isFish, nearestFishingDock, openWater, warm
 import ShelfBookPanel from './ShelfBookPanel'
 import { CRAFTED, caneCost, shardCost, isCrafted, type CraftedMaterial } from './recipes'
 import { noteInstrument, playCraftSound, playNote, type CraftSound } from './sounds'
+import { nextWeather, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
+import { useGameInterval } from '../../utils/useGameInterval'
 import styles from './BlockCraftPlay.module.css'
 
 /** おしらせを だす じかん [ms]。 */
@@ -143,6 +145,9 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [cursor, setCursor] = useState<Position>({ x: Math.floor(world.size / 2), y: 0, z: Math.floor(world.size / 2) })
   const [night, setNight] = useState(false)
+  const [weather, setWeather] = useState<Weather>('clear')
+  /** あめや ゆきで かわった かず（かわった ときに がめんを かきなおす）。 */
+  const [weatherChanges, setWeatherChanges] = useState(0)
   const [ride, setRide] = useState<CartRide | null>(null)
   const [compassHeading, setCompassHeading] = useState({ x: 0, z: -1 })
   const [walker, setWalker] = useState<Position | null>(null)
@@ -309,9 +314,32 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     })
     return () => { unwatch(); clearTimeout(timer) }
   }, [bee, world])
+  /**
+   * あめは そらの したの はたけを そだて、ゆきは みずを こおらせる。
+   * すこしずつ かわるので「もどす」の きろくには のこさない（あそんだ きろくが ながされないように）。
+   */
+  useGameInterval(() => {
+    if (sleeping || ride) return
+    const changes = weatherTick(world, weather)
+    if (!changes.length) return
+    settle(world)
+    setDirty(true)
+    if (weatherChanges === 0) setToast(weather === 'rain' ? '🌧️ あめで はたけが そだったよ' : '🌨️ ゆきで みずが こおったよ')
+    setWeatherChanges(weatherChanges + 1)
+    playCraftSound(weather === 'rain' ? 'grow' : 'snow')
+  }, weather === 'clear' ? null : WEATHER_TICK_MS)
+  const changeWeather = () => {
+    const next = nextWeather(weather)
+    setWeather(next)
+    setWeatherChanges(0)
+    setToast(`${WEATHER_INFO[next].emoji} ${WEATHER_INFO[next].label}に なったよ`)
+    playCraftSound(next === 'rain' ? 'rain' : next === 'snow' ? 'snow' : 'select')
+  }
   const wakeUp = useEffectEvent(() => {
     setSleeping(false)
     setNight(false)
+    // ねて おきると はれる
+    setWeather('clear')
     const copper = weatherOutdoorCopper(world)
     const cane = growCaneOvernight(world)
     const gems = growAmethystOvernight(world)
@@ -1145,7 +1173,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     panelOpen: !!(pickerOpen || tuning || naming || nameAnimal || storeAt || mapOpen || crafting || shelf || furnace || loom || fishing || dyeTarget !== null || resetting || helpOpen || leaving),
     onInspectAnimal: (animal, cell) => setToast(`🔭 ${animalLabel(animal)} X ${cell.x} Z ${cell.z}`),
     onCompassHeading: material === 'compass' && walker ? setCompassHeading : undefined,
-    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: land.sky, lit, onPick: pick,
+    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: WEATHER_INFO[weather].sky ?? land.sky, lit, weather, onPick: pick,
     buildStart: plan?.start, onHold: plan ? undefined : hold, onAnimal: plan ? () => setToast('ブロックを えらんでね') : touchAnimal,
   })
   const sceneElement = useRef<HTMLDivElement | null>(null)
@@ -1397,11 +1425,12 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       <button className={styles.icon} onClick={() => { pauseCart(); setCrafting('quick'); playCraftSound('select') }} aria-label="クラフトだいを ひらく">🛠️</button>
       <button className={styles.icon} onClick={() => { pauseCart(); setHelpOpen(true); playCraftSound('select') }} aria-label="あそびかた">❓</button>
       <button className={styles.icon} onClick={() => { setBee(null); setNight(value => !value); playCraftSound('select') }} aria-pressed={night} aria-label="よる">{night ? '🌙' : '☀️'}</button>
+      <button className={styles.icon} onClick={changeWeather} aria-label={`てんき：${WEATHER_INFO[weather].label}`}>{WEATHER_INFO[weather].emoji}</button>
       <button className={styles.icon} onClick={toggleSound} aria-pressed={sound} aria-label="おと">{sound ? '🔊' : '🔇'}</button>
     </header>
     <GamePlaySurface>
       <div className={styles.stage}>
-        <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : land.sky }}
+        <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : WEATHER_INFO[weather].sky ?? land.sky }} data-weather={weather}
           aria-label={ride ? 'トロッコ。スペースで はしる・とまる、したやじるしで むきを かえ、Enterで おりる' : walker
             ? 'ブロックの せかいを あるく。やじるしで すすむ・むきを かえ、PageUp・PageDownで のぼる・おりる、Enterで まんなかの ブロックを おく・こわす'
             : 'ブロックの せかい。やじるしで ばしょを えらび、Enterで おく・こわす。Shift＋Enterで その ブロックを えらぶ'} />
@@ -1726,6 +1755,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🐑 こむぎを あげると どうぶつと なかよしに。🧶「こわす」で けいとが とれるよ',
       '🎣 ちずの 🎣 で つり！ さかなで ネコと ともだちに なったり、すいそう（🫧）に いれられるよ',
       '🐝 ひるに すばこを タッチすると ハニカムや はちみつが とれるよ',
+      '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは みずを こおらせるよ。ねると はれるよ',
     ],
   },
   {

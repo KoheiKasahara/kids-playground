@@ -5,7 +5,7 @@ export type CraftSound = 'place' | 'remove' | 'select' | 'grow' | 'treasure' | '
   | 'cool' | 'harvest' | 'feed' | 'baby' | 'shear'
   | 'craft' | 'door' | 'fuse' | 'boom' | 'sleep' | 'morning' | 'eat'
   | 'paint' | 'hatch' | 'flame' | 'warp' | 'firework'
-  | 'snowman' | 'bell' | 'musicbox' | 'gift'
+  | 'snowman' | 'bell' | 'musicbox' | 'gift' | 'rain' | 'snow'
 
 /** ふくすうの おとを じゅんばんに ならす（ドレミの ような みじかい フレーズ）。 */
 const PHRASES: Partial<Record<CraftSound, readonly number[]>> = {
@@ -185,6 +185,16 @@ export function playCraftSound(action: CraftSound) {
     // ふたが「ぱかっ」と あいて、きらきら
     playNoiseBurst(ctx, ctx.currentTime, 0.07, 0.08, 'highpass', 2000)
     ;[1319, 1568, 2093].forEach((frequency, i) => playTone(ctx, frequency, ctx.currentTime + 0.1 + i * 0.09, 0.09, 0.05, 'sine'))
+    return
+  }
+  if (action === 'rain') {
+    // ぽつ ぽつ ぽつ…と あまつぶが おちる
+    ;[0, 0.11, 0.19, 0.3, 0.37].forEach((at, i) => playNoiseBurst(ctx, ctx.currentTime + at, 0.05, 0.12, 'bandpass', 1800 + i * 260))
+    return
+  }
+  if (action === 'snow') {
+    // しんしんと ゆきが ふる「ちりりん」
+    ;[1568, 1319, 1760, 1175].forEach((frequency, i) => playTone(ctx, frequency, ctx.currentTime + i * 0.13, 0.16, 0.05, 'sine'))
     return
   }
   if (action === 'step') {

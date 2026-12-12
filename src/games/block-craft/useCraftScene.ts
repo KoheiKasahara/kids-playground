@@ -10,6 +10,7 @@ import { hitBlock } from './raycast'
 import { createBlockGeometries, createTerrainMeshes, viewDepth, WALK_DRAW_DISTANCE } from './terrainMeshes'
 import { blockPixels, FACED, TEXTURE_SIZE, type Face } from './textures'
 import { FLEECE } from './textiles'
+import type { Weather } from './weather'
 import { materialCode, MATERIAL_DEFS, settleWalker, sinkAt, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
 
 /** direction は みている むき（かいだんの むきを きめる）。 */
@@ -57,6 +58,8 @@ export type CraftSceneOptions = {
   onInspectAnimal?: (animal: Animal, cell: Cell) => void
   /** ひが ついて、もうすぐ はじける ばくだん（ちかちか ひかる）。 */
   lit?: readonly Position[]
+  /** あめ・ゆきの ときは みている ばしょの まわりに つぶを ふらせる。 */
+  weather?: Weather
 }
 
 const DAY = { sky: '#c6eafa', hemisphere: 2.4, sun: 2.5, sunColor: '#fff5db', glow: 0.35 }
@@ -84,6 +87,18 @@ export const ROCKET_LIFE = 0.85
 /** ドラゴンが 1かいに はく ひの つぶの かず。 */
 export const FLAME_SPARKS = 14
 export type Sparkle = 'twinkle' | 'snow'
+/** あめつぶ・ゆきの つぶの かずと、ふらせる はんい（みている ばしょからの きょり）。 */
+export const MAX_WEATHER_DROPS = 400
+const WEATHER_REACH = { walking: 4, orbit: 14 }
+/** あるく ときは めの まえを とおる つぶが おおきく みえるので ちいさく する。 */
+const WALK_DROP_SCALE = 0.55
+const WEATHER_LOOK: Record<Exclude<Weather, 'clear'>, { color: string; size: [number, number, number]; speed: number; drift: number }> = {
+  rain: { color: '#8fb6db', size: [0.035, 0.55, 0.035], speed: 13, drift: 0 },
+  snow: { color: '#ffffff', size: [0.1, 0.1, 0.1], speed: 1.6, drift: 0.6 },
+}
+/** あめの ひは ひかりが すこし よわく なる。 */
+const RAIN_DIM = 0.72
+type Drop = { x: number; y: number; z: number; phase: number }
 /** プレゼント・ベル・オルゴールの きらきらや、ゆきだるまの ゆきの つぶの かず。 */
 export const SPARKLE_SPARKS = 18
 const SPARKLE_COLORS: Record<Sparkle, readonly THREE.Color[]> = {
@@ -441,6 +456,26 @@ export function useCraftScene(options: CraftSceneOptions) {
     const effects = new THREE.Group()
     effects.add(flashMesh, debrisMesh, sparkMesh)
     effects.add(bee.mesh)
+    const weatherMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false })
+    const weatherMesh = new THREE.InstancedMesh(unit, weatherMaterial, MAX_WEATHER_DROPS)
+    weatherMesh.count = 0
+    weatherMesh.frustumCulled = false
+    weatherMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    weatherMesh.name = 'weather'
+    effects.add(weatherMesh)
+    const drops: Drop[] = []
+    const weatherCenter = new THREE.Vector3()
+    const weatherReach = () => walking ? WEATHER_REACH.walking : Math.min(WEATHER_REACH.orbit, latest.current.world.size / 2)
+    /** そらの たかい ところに つぶを おく（はじめは たかさを ばらばらに して、いっせいに おちないように）。 */
+    const dropFrom = (drop: Drop, spread: boolean) => {
+      const reach = weatherReach()
+      drop.x = weatherCenter.x + (Math.random() * 2 - 1) * reach
+      drop.z = weatherCenter.z + (Math.random() * 2 - 1) * reach
+      // あるく ときは めの ちかくに たくさん ふるように ひくい ところから
+      const top = walking ? 5 : 12
+      drop.y = weatherCenter.y + (spread ? Math.random() * (top + 3) - 3 : top + Math.random() * 3)
+      drop.phase = Math.random() * Math.PI * 2
+    }
     scene.add(effects)
     const debris: Debris[] = []
     const sparks: Spark[] = []
@@ -484,6 +519,18 @@ export function useCraftScene(options: CraftSceneOptions) {
       }
     }
     const effectPose = new THREE.Matrix4()
+    const batchWeather = () => {
+      const weather = latest.current.weather ?? 'clear'
+      weatherMesh.count = 0
+      if (weather === 'clear') return
+      const k = walking ? WALK_DROP_SCALE : 1
+      const [w, h, d] = WEATHER_LOOK[weather].size.map(n => n * k)
+      for (const drop of drops) {
+        effectPose.makeScale(w, h, d).setPosition(drop.x, drop.y, drop.z)
+        weatherMesh.setMatrixAt(weatherMesh.count++, effectPose)
+      }
+      weatherMesh.instanceMatrix.needsUpdate = true
+    }
     const noLit: readonly Position[] = []
     let shownLit: readonly Position[] | undefined
     const syncLit = (lit: readonly Position[]) => {
@@ -682,6 +729,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       bee.update(latest.current.bee, time)
       batchDebris()
       batchSparks()
+      batchWeather()
       // ひの ついた ばくだんは ちかちか ひかる
       flashMaterial.opacity = Math.floor(time / 140) % 2 ? 0.75 : 0.1
       swimTime.value = time * 0.0016
@@ -706,8 +754,9 @@ export function useCraftScene(options: CraftSceneOptions) {
       watchGround(world)
       const herdChanged = syncHerd(herd)
       const litChanged = syncLit(lit)
-      hemisphere.intensity = theme.hemisphere
-      sun.intensity = theme.sun
+      const dim = !night && latest.current.weather === 'rain' ? RAIN_DIM : 1
+      hemisphere.intensity = theme.hemisphere * dim
+      sun.intensity = theme.sun * dim
       sun.color.set(theme.sunColor)
       const terrainChanged = terrain.update(world)
       const top = topBlock(world, cursor.x, cursor.z)
@@ -799,6 +848,32 @@ export function useCraftScene(options: CraftSceneOptions) {
           if (spark.burst && dt > 0 && sparks.length + added.length < MAX_SPARKS) added.push({ x: spark.x, y: spark.y, z: spark.z, vx: 0, vy: 0, vz: 0, life: 0.35, max: 0.35, size: 0.1, color: EMBER_COLOR, gravity: 2, drag: 0 })
         }
         addSparks(added)
+      }
+      const weather = latest.current.weather ?? 'clear'
+      if (weather !== 'clear') {
+        moving = true
+        const look = WEATHER_LOOK[weather]
+        weatherMaterial.color.set(look.color)
+        if (walking) weatherCenter.set(walking.x, eyeY(walking), walking.z)
+        else weatherCenter.copy(controls.target)
+        const reach = weatherReach() + 1
+        while (drops.length < MAX_WEATHER_DROPS) {
+          const drop = { x: 0, y: 0, z: 0, phase: 0 }
+          dropFrom(drop, true)
+          drops.push(drop)
+        }
+        const world = latest.current.world
+        for (const drop of drops) {
+          drop.y -= look.speed * dt
+          drop.phase += dt * 2
+          drop.x += Math.sin(drop.phase) * look.drift * dt
+          // はんいの そとに でた つぶ（あるきはじめた ときなど）は、たかさも ばらばらに おきなおす
+          if (Math.abs(drop.x - weatherCenter.x) > reach || Math.abs(drop.z - weatherCenter.z) > reach) dropFrom(drop, true)
+          else if (drop.y < world.topY(Math.round(drop.x), Math.round(drop.z)) + 0.5) dropFrom(drop, false)
+        }
+      } else if (drops.length) {
+        drops.length = 0
+        moving = true
       }
       if (walking) {
         eye.set(walking.x, eyeY(walking), walking.z)
@@ -1086,6 +1161,8 @@ export function useCraftScene(options: CraftSceneOptions) {
       debrisMaterial.dispose()
       sparkMesh.dispose()
       sparkMaterial.dispose()
+      weatherMesh.dispose()
+      weatherMaterial.dispose()
       terrain.dispose()
       unwatchGround?.()
       outlineGeometry.dispose()
