@@ -1,4 +1,5 @@
 import { bannerThread } from './banners'
+import { RAIN_BARRELS, rainLevel } from './weather'
 import { plantedPot, POT_FLOWERS, copperStage, MATERIAL_DEFS, WAYMARKS, pickAs, unwaxedCopper, type Material } from './world'
 
 /** ブロックの もようの おおきさ（ドット）。 */
@@ -214,6 +215,12 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
     case 'melon': return x % 4 === 0 ? -0.4 : x % 4 === 2 && noise > 0.5 ? 0.25 : n
     case 'hive_sensor': case 'hive_sensor_on':
       return x >= 4 && x <= 11 && y >= 3 && y <= 12 && (x % 3 === 1) && y < x + 2 ? 0.65 : n - 0.12
+    // いたの すじと、てつの わ。まんなかの めもりが みずの かず
+    case 'rain_barrel': case 'rain_barrel_one': case 'rain_barrel_two': case 'rain_barrel_full': {
+      if (y === 3 || y === 12) return -0.5 + n
+      if (x >= 7 && x <= 8 && y >= 5 && y <= 10) return 10 - y < rainLevel(material) * 2 ? 0.75 : -0.25
+      return x % 4 === 0 ? -0.3 + n : n
+    }
     case 'beehive': case 'beehive_one': case 'beehive_two': case 'beehive_full': {
       if (y >= 5 && y <= 7 && x >= 4 && x <= 11) return -0.8
       const level = material === 'beehive_full' ? 3 : material === 'beehive_two' ? 2 : material === 'beehive_one' ? 1 : 0
@@ -327,6 +334,7 @@ const ORE_STONE = hex('#838891')
 const TRUNK = hex('#8a5a2b')
 const DIRT = hex('#ae7950')
 const PLANK = hex('#e0b46c')
+const WATER = hex('#53b9e4')
 const PUMPKIN = hex('#ef8a1f')
 const MUSHROOM_STEM = hex('#f2e6d0')
 const COAL = hex('#2f3440')
@@ -488,7 +496,7 @@ function sprite(material: Material, x: number, y: number, noise: number, base: R
 }
 
 /** うえと よこで もようが ちがう ブロック（くさは うえが みどりで よこが つち、きは うえに ねんりん）。 */
-export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', ...POT_FLOWERS.map(plantedPot)]
+export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', ...POT_FLOWERS.map(plantedPot), ...RAIN_BARRELS]
 export type Face = 'side' | 'top' | 'bottom'
 const FACE_SEEDS: Record<Face, number> = { side: 0, top: 101, bottom: 211 }
 
@@ -501,6 +509,15 @@ function cap(material: Material, face: Face, x: number, y: number, noise: number
   const n = (noise - 0.5) * 0.16
   const ring = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))
   switch (material) {
+    // うえから みると、ふちの なかに たまった みず（たまるほど あかるい みずいろ）
+    case 'rain_barrel':
+    case 'rain_barrel_one':
+    case 'rain_barrel_two':
+    case 'rain_barrel_full': {
+      if (face === 'bottom' || ring >= 6.5) return shade(base, (face === 'bottom' ? -0.2 : 0.1) + n)
+      const level = rainLevel(material)
+      return level ? shade(WATER, (level - 2) * 0.12 + ((x + y * 2) % 9 === 0 ? 0.25 : n)) : shade(base, -0.55 + n)
+    }
     case 'waymark_north':
     case 'waymark_east':
     case 'waymark_south':

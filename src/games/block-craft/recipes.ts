@@ -27,6 +27,8 @@ export const RECIPES = [
   // おんぷ ブロックに ダイヤを はめると、きょくを ならす はこに なる
   { result: 'musicbox', ingredients: ['plank', 'note', 'diamond'] },
   { result: 'gift', ingredients: ['plank', 'plank', 'gold'] },
+  // いたを てつの わで しめた あまみずおけ
+  { result: 'rain_barrel', ingredients: ['plank', 'plank', 'iron_block'] },
   // はちみつの ろうに たいまつで ひを つける
   { result: 'candle', ingredients: ['honey', 'torch'] },
   { result: 'cookie', ingredients: ['chocolate', 'honey'] },

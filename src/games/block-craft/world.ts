@@ -340,6 +340,11 @@ export const MATERIALS = [
   { id: 'amethyst_shard', label: 'アメジストの かけら', color: '#b591db', emoji: '💜', cross: true, passable: true, height: 0.47, width: 0.48 },
   { id: 'spyglass', label: 'ぼうえんきょう', color: '#c98556', emoji: '🔭', cross: true, passable: true, width: 0.85, height: 0.75 },
   ...WAYMARKS.map((id, i) => ({ id, label: WAYMARK_LABELS[i] + 'の みちしるべ', emoji: WAYMARK_ARROWS[i], color: '#c59961', height: 0.09, width: 0.9, depth: 0.9, passable: true })),
+  // あめが ふると みずが たまる おけ（いっぱいで タッチすると まわりの はたけに みずを まく）
+  { id: 'rain_barrel', label: 'あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92 },
+  { id: 'rain_barrel_one', label: 'みずが すこしの あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
+  { id: 'rain_barrel_two', label: 'みずが はんぶんの あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
+  { id: 'rain_barrel_full', label: 'みずが いっぱいの あまみずおけ', color: '#8b6a44', emoji: '💧', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -406,7 +411,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
-    'waymark_south', 'waymark_west'] },
+    'waymark_south', 'waymark_west', 'rain_barrel'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10

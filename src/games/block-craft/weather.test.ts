@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextWeather, rainShower, snowfall, WEATHER_CHANGES_PER_TICK, weatherTick, WEATHERS } from './weather'
+import { nextWeather, RAIN_BARRELS, rainShower, snowfall, SPRINKLE_REACH, sprinkle, WEATHER_CHANGES_PER_TICK, weatherTick, WEATHERS } from './weather'
 import { DEFAULT_WORLD, World, type Block } from './world'
 
 const ground = (size = DEFAULT_WORLD.size): Block[] => {
@@ -47,5 +47,31 @@ describe('weather', () => {
     expect(weatherTick(w, 'clear')).toEqual([])
     expect(weatherTick(w, 'snow', () => 0)).toHaveLength(1)
     expect(weatherTick(w, 'rain', () => 0)).toHaveLength(1)
+  })
+
+  it('fills open rain barrels one step per shower until full, but not barrels under a roof', () => {
+    const w = world([{ x: 3, y: 1, z: 3, material: 'rain_barrel' }, { x: 5, y: 1, z: 5, material: 'rain_barrel' }, { x: 5, y: 3, z: 5, material: 'plank' }])
+    for (const level of RAIN_BARRELS.slice(1)) {
+      rainShower(w, () => 0)
+      expect(w.materialAt({ x: 3, y: 1, z: 3 })).toBe(level)
+    }
+    expect(rainShower(w, () => 0)).toEqual([])
+    expect(w.materialAt({ x: 5, y: 1, z: 5 })).toBe('rain_barrel')
+  })
+
+  it('waters nearby crops from a full barrel and empties it, and keeps the water when nothing can grow', () => {
+    const barrel = { x: 6, y: 1, z: 6 }
+    const near = { x: 6 + SPRINKLE_REACH, y: 1, z: 6 - SPRINKLE_REACH }
+    const far = { x: 6 + SPRINKLE_REACH + 1, y: 1, z: 6 }
+    const w = world([{ ...barrel, material: 'rain_barrel_full' }, { ...near, material: 'seed' }, { ...far, material: 'seed' }, { x: 7, y: 2, z: 6, material: 'carrot_start' }])
+    expect(sprinkle(world([{ ...barrel, material: 'rain_barrel_two' }, { ...near, material: 'seed' }]), barrel)).toEqual([])
+    expect(sprinkle(w, barrel)).toHaveLength(3)
+    expect(w.materialAt(barrel)).toBe('rain_barrel')
+    expect(w.materialAt(near)).toBe('sprout')
+    expect(w.materialAt(far)).toBe('seed')
+    expect(w.materialAt({ x: 7, y: 2, z: 6 })).not.toBe('carrot_start')
+    const dry = world([{ ...barrel, material: 'rain_barrel_full' }, { ...near, material: 'wheat' }])
+    expect(sprinkle(dry, barrel)).toEqual([])
+    expect(dry.materialAt(barrel)).toBe('rain_barrel_full')
   })
 })

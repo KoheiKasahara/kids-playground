@@ -44,7 +44,7 @@ import { aquariumEdit, catchSpecies, isFish, nearestFishingDock, openWater, warm
 import ShelfBookPanel from './ShelfBookPanel'
 import { CRAFTED, caneCost, shardCost, isCrafted, type CraftedMaterial } from './recipes'
 import { noteInstrument, playCraftSound, playNote, type CraftSound } from './sounds'
-import { nextWeather, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
+import { nextWeather, RAIN_FULL, rainLevel, sprinkle, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
 import { useGameInterval } from '../../utils/useGameInterval'
 import { achievement, ACHIEVEMENTS, metAchievements, readAchievements, writeAchievements, type AchievementId } from './achievements'
 import styles from './BlockCraftPlay.module.css'
@@ -685,6 +685,19 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }
       })
       commit(changes, farm, 'paint', `🧶 ${materialDef(woolMaterial(tint)).label}に そめたよ`)
+      return
+    }
+    const rain = rainLevel(touched)
+    if (mode === 'place' && rain >= 0) {
+      if (rain < RAIN_FULL) {
+        setToast(`🌧️ あめが ふると みずが たまるよ（${rain}/${RAIN_FULL}）`)
+        playCraftSound('select')
+        return
+      }
+      const changes = sprinkle(world, position)
+      if (!changes.length) { setToast('🌱 ちかくに そだつ はたけが ないよ'); playCraftSound('select'); return }
+      sceneApi.current()?.sparkle(position, 'splash')
+      commit(changes, farm, 'grow', '💦 みずを まいたよ！ はたけが そだった')
       return
     }
     const nectar = hiveLevel(touched)
@@ -1802,6 +1815,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🎣 ちずの 🎣 で つり！ さかなで ネコと ともだちに なったり、すいそう（🫧）に いれられるよ',
       '🐝 ひるに すばこを タッチすると ハニカムや はちみつが とれるよ',
       '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは みずを こおらせるよ。ねると はれるよ',
+      '🛢️ あまみずおけに あめが たまったら タッチ！ まわりの はたけに みずを まくよ',
     ],
   },
   {

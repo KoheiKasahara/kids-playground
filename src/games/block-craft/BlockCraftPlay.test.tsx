@@ -2233,3 +2233,33 @@ it('celebrates the first craft once, shows it among the achievements and keeps i
   await user.click(screen.getByRole('button', { name: 'あそびかた' }))
   expect(list().getByRole('heading')).toHaveTextContent(`できたこと 1/${ACHIEVEMENTS.length}`)
 })
+
+it('collects rain in a barrel and waters the field around it when it is full', async () => {
+  const land = createWorld()
+  const barrel = { x: 8, y: 3, z: 8 }, seed = { x: 9, y: 3, z: 8 }
+  editWorld(land, barrel, 'rain_barrel_two', 'place')
+  editWorld(land, { ...seed, y: 2 }, 'farmland', 'place')
+  editWorld(land, seed, 'seed', 'place')
+  const user = await start(land)
+  const sparkle = vi.fn()
+  scene.api.current = { ...api(), sparkle }
+  tap(barrel)
+  expect(screen.getByRole('status')).toHaveTextContent('あめが ふると みずが たまるよ（2/3）')
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：はれ' }))
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS) })
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：あめ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：ゆき' }))
+  } finally { vi.useRealTimers() }
+  expect(world().materialAt(barrel)).toBe('rain_barrel_full')
+  const grown = world().materialAt(seed)
+  tap(barrel)
+  expect(world().materialAt(barrel)).toBe('rain_barrel')
+  expect(world().materialAt(seed)).not.toBe(grown)
+  expect(sparkle).toHaveBeenCalledWith(barrel, 'splash')
+  expect(screen.getByRole('status')).toHaveTextContent('みずを まいたよ')
+  expect(playCraftSound).toHaveBeenLastCalledWith('grow')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(barrel)).toBe('rain_barrel_full')
+})

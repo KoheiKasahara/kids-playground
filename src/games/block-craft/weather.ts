@@ -1,4 +1,4 @@
-import { isCrop, materialCode, materialId, pollenGrowth, type Changes, type Position, type World } from './world'
+import { isCrop, materialCode, materialId, pollenGrowth, type Changes, type Material, type Position, type World } from './world'
 
 /** そらの ようす。はれ → あめ → ゆき → はれ… と じゅんに かわる。 */
 export const WEATHERS = ['clear', 'rain', 'snow'] as const
@@ -31,16 +31,44 @@ function pick<T>(list: readonly T[], count: number, random: () => number) {
 
 const water = materialCode('water'), ice = materialCode('ice')
 
-/** あめが ふると、そらの したの はたけの さくもつが 1だんずつ そだつ（とれる ところで とまる）。 */
+/** あまみずおけ：からっぽ → 1 → 2 → いっぱい。 */
+export const RAIN_BARRELS = ['rain_barrel', 'rain_barrel_one', 'rain_barrel_two', 'rain_barrel_full'] as const satisfies readonly Material[]
+export const RAIN_FULL = RAIN_BARRELS.length - 1
+const barrelCodes: readonly number[] = RAIN_BARRELS.map(materialCode)
+/** あまみずおけに たまった みずの かず（おけで なければ -1）。 */
+export const rainLevel = (material: Material | undefined) => RAIN_BARRELS.findIndex(id => id === material)
+/** いっぱいの おけで みずを まくと とどく はんい（よこ・たての マス）。 */
+export const SPRINKLE_REACH = 2
+const growable = (material: Material | undefined) => !!material && isCrop(material) && !!pollenGrowth(material)
+
+/**
+ * あめが ふると、そらの したの はたけの さくもつが 1だんずつ そだつ（とれる ところで とまる）。
+ * そらの したの あまみずおけには みずが 1つずつ たまる。
+ */
 export function rainShower(world: World, random = Math.random, limit = WEATHER_CHANGES_PER_TICK): Changes {
-  const growing = skyTops(world, code => {
-    const material = materialId(code)
-    return !!material && isCrop(material) && !!pollenGrowth(material)
-  })
-  const chosen = pick(growing, limit, random)
-  if (!chosen.length) return []
+  const chosen = pick(skyTops(world, code => growable(materialId(code))), limit, random)
+  const barrels = skyTops(world, code => { const level = barrelCodes.indexOf(code); return level >= 0 && level < RAIN_FULL })
+  if (!chosen.length && !barrels.length) return []
   return world.change(write => {
     for (const p of chosen) write(p, materialCode(pollenGrowth(world.materialAt(p))!))
+    for (const p of barrels) write(p, barrelCodes[rainLevel(world.materialAt(p)) + 1])
+  })
+}
+
+/** いっぱいの あまみずおけで まわりの はたけに みずを まく（そだつ ものが なければ なにも しない）。 */
+export function sprinkle(world: World, at: Position): Changes {
+  if (rainLevel(world.materialAt(at)) !== RAIN_FULL) return []
+  const crops: Position[] = []
+  for (let dz = -SPRINKLE_REACH; dz <= SPRINKLE_REACH; dz++) for (let dx = -SPRINKLE_REACH; dx <= SPRINKLE_REACH; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      const p = { x: at.x + dx, y: at.y + dy, z: at.z + dz }
+      if (world.index(p) >= 0 && growable(world.materialAt(p))) crops.push(p)
+    }
+  }
+  if (!crops.length) return []
+  return world.change(write => {
+    for (const p of crops) write(p, materialCode(pollenGrowth(world.materialAt(p))!))
+    write(at, barrelCodes[0])
   })
 }
 
