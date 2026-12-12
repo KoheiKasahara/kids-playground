@@ -50,3 +50,15 @@ it('shows the markers even where a canvas cannot be drawn', () => {
   const view = render(<CraftMap world={world} at={{ x: 0, z: 0 }} found={0} />)
   expect(view.container.querySelector('[data-here]')).not.toBeNull()
 })
+
+it('marks portal gates and walking heading on the map', () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const world = createWorld()
+  editWorld(world, { x: 4, y: 3, z: 8 }, 'portal', 'place')
+  editWorld(world, { x: 12, y: 3, z: 10 }, 'portal', 'place')
+  const view = render(<CraftMap world={world} at={{ x: 8, z: 8 }} found={0} heading={{ x: 1, z: 0 }} />)
+  expect(view.container.querySelectorAll('[data-portal]')).toHaveLength(2)
+  const here = view.container.querySelector<HTMLElement>('[data-here]')!
+  expect(here.dataset.heading).toBe('1,0')
+  expect(here.style.transform).toContain('rotate(90deg)')
+})

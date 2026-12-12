@@ -95,7 +95,10 @@ it('ignores hidden blocks in saved sets and keeps unavailable items locked in a 
   const load = (slot: number) => within(panel.getByRole('group', { name: `セット${slot}` })).getByRole('button', { name: /つかう/ })
   expect(load(1)).toBeDisabled()
   await user.click(load(2))
-  expect(screen.getByRole('button', { name: /やさいを しゅうかく/ })).toBeDisabled()
+  const lockedCarrot = screen.getByRole('button', { name: /やさいを しゅうかく/ })
+  expect(lockedCarrot).toHaveAttribute('aria-disabled', 'true')
+  await user.click(lockedCarrot)
+  expect(screen.getByRole('status')).toHaveTextContent('やさいを しゅうかくすると つかえるよ')
   expect(screen.getByRole('button', { name: 'くさ' })).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -123,8 +126,8 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・よる・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(3 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+  // ヘッダー（もどる・クラフトだい・あそびかた・よる・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(5 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
 })
 
 it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
@@ -778,7 +781,9 @@ it('shears sheep in mining mode to collect wool colors for the palette', async (
   let picker = await openPicker(user)
   const locked = within(picker).getAllByRole('button', { name: 'ひつじの けを とると つかえる' })
   expect(locked).toHaveLength(16)
-  expect(locked.every(button => (button as HTMLButtonElement).disabled)).toBe(true)
+  expect(locked.every(button => button.getAttribute('aria-disabled') === 'true')).toBe(true)
+  await user.click(locked[0])
+  expect(within(picker).getByRole('status')).toHaveTextContent('ひつじの けを とると つかえるよ')
   await user.click(within(picker).getByRole('button', { name: 'とじる' }))
   await user.click(screen.getByRole('button', { name: '⛏️ こわす' }))
   const pink = herd().find(a => a.wool === 'pink')!
@@ -832,6 +837,7 @@ it('reports save failure and resumes the previous complete save', async () => {
     expect(screen.getByRole('alert')).toHaveTextContent('ほぞん できなかった')
     expect(localStorage.getItem(SAVE_KEY)).toBe(saved)
     await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+    await user.click(screen.getByRole('button', { name: 'そのまま もどる' }))
     await user.click(screen.getByRole('button', { name: /つづきから あそぶ/ }))
     expect(wheatCount(1)).toBeInTheDocument()
     expect(herd()[0].love).toBeUndefined()
@@ -925,6 +931,7 @@ it('crafts new blocks at the crafting table and keeps them unlocked in other wor
   expect(screen.getByRole('application')).toHaveFocus()
   // つくった ものは ほかの せかいでも つかえる
   await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+  await user.click(screen.getByRole('button', { name: 'そのまま もどる' }))
   await user.click(screen.getByRole('button', { name: 'さばく' }))
   picker = await openPicker(user)
   expect(within(picker).getByRole('button', { name: 'たいまつ' })).toBeEnabled()
@@ -1083,6 +1090,7 @@ it('stops a lit fuse when leaving the game', async () => {
   try {
     tap({ x: 8, y: 3, z: 8 })
     fireEvent.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+    fireEvent.click(screen.getByRole('button', { name: 'そのまま もどる' }))
     act(() => { vi.advanceTimersByTime(FUSE_MS * 2) })
     expect(sounds()).not.toContain('boom')
   } finally { vi.useRealTimers() }
@@ -2114,4 +2122,42 @@ it('puts the harvested crop in its own crate, protects stored food, and restores
   await user.click(button(/もどす/))
   expect(world().materialAt(crate)).toBe('crate_carrot')
   expect(button('にんじん ×1')).toBeEnabled()
+})
+
+it('shows save toast, guards unsaved exit, labels saved biome, and opens craft/help from header', async () => {
+  const user = await start()
+  await choose(user, 'れんが')
+  tap({ x: 9, y: 2, z: 8 })
+  // ヘッダーから クラフトだい・あそびかたを ひらける
+  await user.click(screen.getByRole('button', { name: 'クラフトだいを ひらく' }))
+  const craft = screen.getByRole('dialog', { name: 'クラフトだい' })
+  await user.click(within(craft).getByRole('button', { name: 'とじる' }))
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  const help = screen.getByRole('dialog', { name: 'あそびかた' })
+  expect(within(help).getByText('きほんの そうさ')).toBeInTheDocument()
+  await user.click(within(help).getByRole('button', { name: 'とじる' }))
+  // ほぞん せずに もどろうと すると かくにんが でる
+  await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+  const confirm = screen.getByRole('dialog', { name: 'ほぞんして もどる かくにん' })
+  await user.click(within(confirm).getByRole('button', { name: 'やめる' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  // ほぞんすると おしらせが でて、つぎの「もどる」は かくにん なしで もどり、バイオームが わかる
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(screen.getByRole('status')).toHaveTextContent('ほぞん したよ')
+  await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+  expect(screen.getByRole('button', { name: /つづきから あそぶ（🌳 くさはら）/ })).toBeInTheDocument()
+})
+
+it('gives friendly hints for eyedropper, unpaintable blocks, and non-soil seeds', async () => {
+  const user = await start()
+  act(() => scene.options.onHold?.(blocks().find(b => b.material === 'pumpkin')!))
+  expect(screen.getByRole('status')).toHaveTextContent('かぼちゃを えらんだよ')
+  await choose(user, 'いし')
+  tap({ x: 8, y: 2, z: 8 })
+  await choose(user, 'たね')
+  tap({ x: 8, y: 3, z: 8 })
+  expect(screen.getByRole('status')).toHaveTextContent('つちや くさの うえに')
+  await user.click(screen.getByRole('button', { name: '🖌️ ぬる' }))
+  tap({ x: 8, y: 2, z: 8 })
+  expect(screen.getByRole('status')).toHaveTextContent('この ブロックは ぬれないよ')
 })

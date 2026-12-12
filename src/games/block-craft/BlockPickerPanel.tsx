@@ -94,6 +94,7 @@ export default function BlockPickerPanel(props: Props) {
   const { selected, choice, onPick, onClose, onSelect } = props
   const [page, setPage] = useState<'blocks' | 'sets' | 'build'>('blocks')
   const [tab, setTab] = useState<TabId>('all')
+  const [hint, setHint] = useState<string | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => { panel.current?.focus() }, [])
 
@@ -108,21 +109,25 @@ export default function BlockPickerPanel(props: Props) {
     {page === 'sets' ? <QuickSets {...props} /> : page === 'build' ? <BuildingTools {...props} /> : <>
     <p className={styles.craftTitle}>📦 ブロックを えらぼう！</p>
     <div className={styles.pickerTabs} role="tablist" aria-label="ブロックの なかま">
-      <button type="button" role="tab" aria-selected={tab === 'all'} onClick={() => { setTab('all'); onSelect() }}>
+      <button type="button" role="tab" aria-selected={tab === 'all'} onClick={() => { setTab('all'); setHint(null); onSelect() }}>
         <span aria-hidden="true">📦</span>ぜんぶ
       </button>
       {BLOCK_CATEGORIES.map(category => <button key={category.id} type="button" role="tab"
-        aria-selected={tab === category.id} onClick={() => { setTab(category.id); onSelect() }}>
+        aria-selected={tab === category.id} onClick={() => { setTab(category.id); setHint(null); onSelect() }}>
         <span aria-hidden="true">{category.emoji}</span>{category.label}
       </button>)}
     </div>
+    {hint && <p className={styles.pickerNotice} role="status">{hint}</p>}
     <div className={styles.pickerGrid} role="tabpanel" aria-label={tab === 'all' ? 'ぜんぶの ブロック' : `${BLOCK_CATEGORIES.find(c => c.id === tab)!.label}の ブロック`}>
       {items.map(id => {
         const item = materialDef(id)
         const { label, lock } = choice(id)
-        return <button key={id} type="button" disabled={!!lock} aria-pressed={selected === id}
+        return <button key={id} type="button" aria-disabled={lock ? true : undefined} data-locked={lock ? true : undefined} aria-pressed={!lock && selected === id}
           aria-label={lock}
-          onClick={() => onPick(id)}>
+          onClick={() => {
+            if (lock) { setHint(`🔒 ${lock}よ！`); onSelect(); return }
+            onPick(id)
+          }}>
           <span className={styles.swatch} style={{ background: lock ? '#e7e3d8' : item.color }} aria-hidden="true">{lock ? '❓' : item.emoji}</span>
           {lock ? '？' : label}
         </button>

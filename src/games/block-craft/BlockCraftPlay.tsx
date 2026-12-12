@@ -148,6 +148,9 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [walker, setWalker] = useState<Position | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [mapView, setMapView] = useState<'map' | 'coordinates' | 'flags' | 'animals' | null>(null)
   const [mapDesk, setMapDesk] = useState(false)
   const [tuning, setTuning] = useState<Position | null>(null)
@@ -170,7 +173,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [crafted, setCrafted] = useState(readCrafted)
   const [storeAt, setStoreAt] = useState<Position | null>(null)
   const [loom, setLoom] = useState<Position | null>(null)
-  const [crafting, setCrafting] = useState<Position | null>(null)
+  const [crafting, setCrafting] = useState<Position | 'quick' | null>(null)
   const [shelf, setShelf] = useState<Position | null>(null)
   const [furnace, setFurnace] = useState<Position | null>(null)
   const [sleeping, setSleeping] = useState(false)
@@ -222,6 +225,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   /** せかい・こむぎ・どうぶつを かえて、もどす ための きろくを のこす。 */
   const commit = useCallback((changes: Changes, nextFarm: Farm, effect: CraftSound, message?: string) => {
     if (!changes.length && nextFarm === farm) return
+    setDirty(true)
     setHistory(previous => [...previous.slice(-29), { changes, farm }])
     if (changes.length) {
       settle(world)
@@ -910,6 +914,14 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     const changes = editWorld(world, cells, placing, mode)
     if (!changes.length) {
       if (mode === 'place' && material === 'sugar_cane') setToast('🎋 みずの よこの つちか すなに うえよう')
+      else if (mode === 'place' && material === 'seed') {
+        const below = blockAt(world, { x: target.x, y: target.y - 1, z: target.z })?.material
+        if (below && below !== 'dirt' && below !== 'grass' && below !== 'farmland') setToast('🌾 たねは つちや くさの うえに うえてね')
+      } else if (mode === 'paint') {
+        const chosen = materialDef(material)
+        if (material === 'water' || chosen.plant) setToast('🖌️ この ブロックは ぬれないよ')
+        else if (touched === 'water' || (touched && materialDef(touched).plant)) setToast('🖌️ みずや くさばなは ぬれないよ')
+      }
       return
     }
     if (mode !== 'remove' && isVegetable(material)) {
@@ -966,7 +978,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     const finish = materialDef(block.material).banner || materialDef(block.material).aquarium || picked === 'kelp' || block.material === 'wet_sponge' || copperStage(block.material) !== undefined ? block.material : upgradedRail(block.material) ?? picked
     const copied = block.material === 'hive_sensor' || block.material === 'hive_sensor_on' ? 'hive_sensor' : stockSensorMode(block.material) ?? finish
     selectMaterial(copied)
-    if (copied !== picked) setToast(`🖌️ ${materialDef(copied).label}を えらんだよ`)
+    const def = materialDef(copied)
+    setToast(copied !== picked ? `🖌️ ${def.label}を えらんだよ` : `${def.emoji} ${def.label}を えらんだよ`)
     setMode(placeOrPaint)
     playCraftSound('select')
     vibrate('tap')
@@ -1027,8 +1040,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     })
     commit(changes, farm, 'harvest')
   }
-  const dishCell = crafting && { ...crafting, y: crafting.y + 1 }
-  const tableClear = !!crafting && !!dishCell && world.materialAt(crafting) === 'workbench' && dishCell.y < world.height && !world.materialAt(dishCell)
+  const dishCell = crafting && crafting !== 'quick' ? { ...crafting, y: crafting.y + 1 } : null
+  const tableClear = !!crafting && crafting !== 'quick' && !!dishCell && world.materialAt(crafting) === 'workbench' && dishCell.y < world.height && !world.materialAt(dishCell)
   const cook = (dish: 'bread' | 'beetroot_soup') => {
     const bread = dish === 'bread'
     if (!dishCell || !tableClear || (bread ? farm.wheat : farm.basket?.beetroot ?? 0) < 3) return
@@ -1129,7 +1142,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     vibrate('tap')
   }, [farm, mode, commit, unlockWool, world, dyeSheep, material, setDyeTarget])
   const { setContainer, failed, api } = useCraftScene({
-    panelOpen: !!(pickerOpen || tuning || naming || nameAnimal || storeAt || mapOpen || crafting || shelf || furnace || loom || fishing || dyeTarget !== null || resetting),
+    panelOpen: !!(pickerOpen || tuning || naming || nameAnimal || storeAt || mapOpen || crafting || shelf || furnace || loom || fishing || dyeTarget !== null || resetting || helpOpen || leaving),
     onInspectAnimal: (animal, cell) => setToast(`🔭 ${animalLabel(animal)} X ${cell.x} Z ${cell.z}`),
     onCompassHeading: material === 'compass' && walker ? setCompassHeading : undefined,
     world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: land.sky, lit, onPick: pick,
@@ -1264,6 +1277,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       pruneFuses(world)
     }
     setFarm(previous.farm)
+    setDirty(true)
     setHistory(history.slice(0, -1))
     playCraftSound('select')
   }
@@ -1275,8 +1289,20 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     })
     const saved = writeGame({ world, biome: land.id, seed: initial.seed, ...farm, herd })
     setSaveFailed(!saved)
-    if (!saved) return
+    if (!saved) return false
+    setDirty(false)
+    setToast('💾 ほぞん したよ！')
     playCraftSound('select')
+    return true
+  }
+  const handleBack = () => {
+    if (dirty) {
+      pauseCart()
+      setLeaving(true)
+      playCraftSound('select')
+      return
+    }
+    onBack()
   }
   const reset = () => {
     stopMusic()
@@ -1288,6 +1314,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     settle(next.world)
     pruneFuses(next.world)
     setFarm({ wheat: next.wheat, herd: next.herd, books: next.books })
+    setDirty(true)
     setResetting(false)
     playCraftSound('select')
     vibrate('tap')
@@ -1365,8 +1392,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const mappedCart = mapOpen && !ride ? nearestCart(world, here) : null
   return <div className={`${styles.game} ${walker ? styles.walking : ''}`}>
     <header className={styles.header}>
-      <GameBackButton onBack={onBack} ariaLabel="タイトルへ もどる" />
+      <GameBackButton onBack={handleBack} ariaLabel="タイトルへ もどる" />
       <h1>ブロッククラフト</h1>
+      <button className={styles.icon} onClick={() => { pauseCart(); setCrafting('quick'); playCraftSound('select') }} aria-label="クラフトだいを ひらく">🛠️</button>
+      <button className={styles.icon} onClick={() => { pauseCart(); setHelpOpen(true); playCraftSound('select') }} aria-label="あそびかた">❓</button>
       <button className={styles.icon} onClick={() => { setBee(null); setNight(value => !value); playCraftSound('select') }} aria-pressed={night} aria-label="よる">{night ? '🌙' : '☀️'}</button>
       <button className={styles.icon} onClick={toggleSound} aria-pressed={sound} aria-label="おと">{sound ? '🔊' : '🔇'}</button>
     </header>
@@ -1383,7 +1412,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }}>{viewing ? '🔭 のぞくのを やめる' : '🔭 のぞく'}</button>}
         {walker && <span className={styles.crosshair} aria-hidden="true">＋</span>}
         <button ref={mapToggle} className={styles.mapButton} onClick={() => { setPlan(null); pauseCart(); openMap(false); playCraftSound('select') }} aria-label="ちず" aria-expanded={mapOpen}>
-          <CraftMap world={world} at={here} found={found} />
+          <CraftMap world={world} at={here} found={found} heading={walker ? compassHeading : null} />
         </button>
         <div className={styles.hud}>
           <span className={styles.treasure} aria-label={`みつけた たから ${found}こ（ぜんぶで ${treasureCount}こ）`}>{found === treasureCount ? '🎉' : '💎'} {found}/{treasureCount}</span>
@@ -1502,7 +1531,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
               <button className={styles.coordinateButton} onClick={() => setMapView('coordinates')}>📍 ざひょう</button>
             </div>
             <button ref={bigMap} className={styles.mapBig} onClick={jump} aria-label="ちずの ばしょへ いく">
-              <CraftMap world={world} at={here} found={found} flags={flags} animals={mapAnimals} dock={dock} amethyst={geode} bed={homeBed} dig={digSite} conduit={conduit} cart={mappedCart?.at} />
+              <CraftMap world={world} at={here} found={found} flags={flags} animals={mapAnimals} dock={dock} amethyst={geode} bed={homeBed} dig={digSite} conduit={conduit} cart={mappedCart?.at} heading={walker ? compassHeading : null} />
             </button>
             <div className={styles.mapActions}>
               <button onClick={() => {
@@ -1549,8 +1578,12 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
             {quick.map(id => {
               const item = materialDef(id)
               const { label, lock } = choice(id)
-              return <button key={id} disabled={!!lock} aria-pressed={material === id || pickAs(material) === id} aria-label={lock}
-                onClick={() => { selectMaterial(id); playCraftSound('select') }}>
+              return <button key={id} aria-disabled={lock ? true : undefined} data-locked={lock ? true : undefined} aria-pressed={!lock && (material === id || pickAs(material) === id)} aria-label={lock}
+                onClick={() => {
+                  if (lock) { setToast(`🔒 ${lock}よ！`); playCraftSound('select'); return }
+                  selectMaterial(id)
+                  playCraftSound('select')
+                }}>
                 <span className={styles.swatch} style={{ background: lock ? '#e7e3d8' : item.color }} aria-hidden="true">{lock ? '❓' : item.emoji}</span>{lock ? '？' : label}
               </button>
             })}
@@ -1635,7 +1668,26 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     }} onClose={() => setDyeTarget(null)} />}
     {crafting && <CraftPanel shards={farm.shards ?? 0} canes={farm.canes ?? 0} wool={wool} sherds={farm.sherds} wheat={farm.wheat} beets={farm.basket?.beetroot ?? 0} tableClear={tableClear} onCook={cook} crafted={crafted} onCraft={craft} onSelect={() => playCraftSound('select')}
       onClose={() => { closeCrafting(); playCraftSound('select') }} />}
+    {helpOpen && <div className={styles.helpPanel} role="dialog" aria-label="あそびかた"
+      onKeyDown={event => { if (event.key === 'Escape') { setHelpOpen(false); playCraftSound('select'); sceneElement.current?.focus() } }}>
+      <h2>❓ あそびかた</h2>
+      <div className={styles.helpBody}>
+        {GUIDE_SECTIONS.map(section => (
+          <section key={section.title} className={styles.helpSection}>
+            <h3>{section.title}</h3>
+            <ul>{section.items.map(item => <li key={item}>{item}</li>)}</ul>
+          </section>
+        ))}
+      </div>
+      <button onClick={() => { setHelpOpen(false); playCraftSound('select'); sceneElement.current?.focus() }}>とじる</button>
+    </div>}
     {sleeping && <div className={styles.sleep} role="status">💤 ぐうぐう…</div>}
+    {leaving && <div className={styles.confirm} role="dialog" aria-label="ほぞんして もどる かくにん">
+      <p>つくった せかいを ほぞんして もどる？</p>
+      <button onClick={() => { if (save()) onBack(); else setLeaving(false) }}>💾 ほぞんして もどる</button>
+      <button onClick={onBack}>そのまま もどる</button>
+      <button onClick={() => { setLeaving(false); playCraftSound('select') }}>やめる</button>
+    </div>}
     {resetting && <div className={styles.confirm} role="group" aria-label="せかいを もどす かくにん">
       <p>つくったものを けして、はじめの せかいに もどす？</p>
       <button onClick={reset}>もどして あそぶ</button>
@@ -1644,14 +1696,59 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   </div>
 }
 
+const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
+  {
+    title: 'きほんの そうさ',
+    items: [
+      '👆 タッチで ブロックを おく',
+      '👉 ドラッグで まわりを みる・✌️ 2ほんゆびで いどう・ちかづく',
+      '✋ ながおしで その ブロックを えらぶ（スポイト）',
+      '📦「ブロック」で なかまべつに さがしたり、セットほぞん・2てんけんちくが できるよ',
+      '🖌️「ぬる」で ブロックを かえたり、どうを みずや はちみつで みがけるよ',
+      '💾 おわる まえに「ほぞん」を おしてね',
+    ],
+  },
+  {
+    title: 'たんけん・ちず・のりもの',
+    items: [
+      '🚶 あるいて たんけん（おしっぱなしで すすむ・むきをかえる）。🪜 はしご・あしばは「のぼる」「おりる」',
+      '🗺️ ちずを タッチすると そこへ とべるよ。✖は たから、🌀は ワープ、🛏️は ねた ベッド',
+      '🧭 コンパスで ロードストーンや はたを タッチすると むきと のこりの マスが わかるよ',
+      '🛤️ レールに トロッコを おいて タッチ！ えきや きばこ・レバーと くみあわせよう',
+      '⛏️ ほらあな・アメジスト（🔮）・はっくつ（🏺）・うみの いせき（🐚）を さがそう',
+    ],
+  },
+  {
+    title: 'どうぶつ・はたけ・つり',
+    items: [
+      '🌿 なえぎ・🌾 たね・やさい・サトウキビは タッチで そだつよ（みずの よこだと はやいよ）',
+      '🪣 コンポスターで こっぷんを つくると なえや はなが すぐ そだつよ',
+      '🐑 こむぎを あげると どうぶつと なかよしに。🧶「こわす」で けいとが とれるよ',
+      '🎣 ちずの 🎣 で つり！ さかなで ネコと ともだちに なったり、すいそう（🫧）に いれられるよ',
+      '🐝 ひるに すばこを タッチすると ハニカムや はちみつが とれるよ',
+    ],
+  },
+  {
+    title: 'クラフト・かいろ・ぎみっく',
+    items: [
+      '🛠️ クラフトだいで あたらしい ブロックや パン・スープを つくろう',
+      '♨️ かまどに すなや こうせき・さかなを のせて、たいまつで やいてみよう',
+      '🎚️ レバー・あかい こな・かいろランプ・でんきゅうで しかけを つくろう',
+      '🎵 おんぷブロックと オルゴールで ぎっしり がっそう！ したの ブロックで がっきが かわるよ',
+      '💣 ばくだん・🌋🔥🌋 の たまご・🌀 ワープ（2つ）・🎆 はなび・🎁 プレゼント・📚 ほんだなも たのしもう',
+    ],
+  },
+]
+
 export default function BlockCraftPlay() {
   const [initial, setInitial] = useState<Game | null>(null)
   const [saved, setSaved] = useState(readGame)
   if (initial) return <Craft initial={initial} onBack={() => { setSaved(readGame()); setInitial(null) }} />
   const begin = (game: Game) => { playCraftSound('select'); setInitial(game) }
+  const savedLand = saved ? biome(saved.biome) : null
   return <div className={styles.title}>
     <header className={styles.header}><GameBackButton to="/" /><h1>ブロッククラフト</h1></header>
-    {saved && <button className={styles.start} onClick={() => begin(saved)}>💾 つづきから あそぶ</button>}
+    {saved && savedLand && <button className={styles.start} onClick={() => begin(saved)}>💾 つづきから あそぶ（{savedLand.emoji} {savedLand.label}）</button>}
     <div className={styles.hero} aria-hidden="true">🌳 🐑 🧱 🌳</div>
     <h2>ひろい せかいを たんけんして つくろう</h2>
     <p>やま・うみ・さくらの さと・すいぞくかん…<br />えらぶ たびに あたらしい せかいが できるよ！</p>
@@ -1660,6 +1757,16 @@ export default function BlockCraftPlay() {
         <span aria-hidden="true">{land.emoji}</span>{land.label}
       </button>)}
     </div>
-    <p className={styles.tips}>👆 タッチで ブロックを おく<br />👉 ドラッグで まわりを みる<br />✌️ 2ほんゆびで いどう・ちかづく<br />✋ ながおしで その ブロックを えらぶ<br />🚶 あるいて たんけん（おしっぱなしで すすむ）<br />🛤️ レールに トロッコを おいて タッチ！「はしる」で すすみ、えきで とまるよ。にもつえきの よこに きばこを おこう。にもつトロッコは、からなら つみこみ、おなじ さくもつの きばこに おろすよ。「📦 にもつ」からも つみおろしできるよ。しろい はしらに きばこを ぬると にもつセンサー。タッチで まんぱいモード！しんごうと ぶんきは レバーで きりかえられるよ<br />🔔「ぬる」で レールに あかい こなを ぬると かんちレール、きんを ぬると かそくレール。えきにも あかい こなを ぬれるよ。かそくレールの よこに レバーを おいて オン！<br />🪜 はしごや あしばは「のぼる」「おりる」で いどう。たけで あしばを タッチすると うえに のびるよ<br />🗺️ ちずを タッチすると そこへ とべるよ。みずべの サトウキビを タッチして そだて、ひとばん ねても のびるよ。3だんに なったら かりとろう。3ぼんで かみ！ かみで はたを タッチすると、ちずに なまえが かけるよ。せいずだいでも かきなおせるよ<br />🧭 コンパスで ロードストーンや はたを タッチ！ あるく ときは むいている ほうから、ゆく むきと のこりの マスを しらせるよ。おなじ めじるしを もういちど タッチすると ひろばを さすよ。みちしるべを タッチすると やじるしが まわるよ<br />⛏️ ちずの ✖ を ほると たからが あるよ<br />🌿 なえぎ・🌾 たねは タッチで そだつよ<br />⛄ ゆきを 2つ つんで、うえの かぼちゃを タッチ！<br />💧 はたけの となりに みずを ひくと、こむぎや やさいが はやく そだつよ。やさいが そだったら タッチで しゅうかく！ にんじんは ウサギに、じゃがいもは かまどで ベイクドポテトに。ビートルート3つは クラフトだいで スープに<br />🪣 とれた やさいや こむぎを コンポスターに 3つ いれて、もういちど タッチ！ できた こっぷんで なえや なえぎが すぐ そだつよ。こけブロックに まくと ツツジ、ツツジに まくと はなや きに！<br />🧵 はたおりきで、ひつじから とった けいとの いろと もようを えらぶと はたが おれるよ。はたを ながおしすると コピーできるよ。そらの したに たてると、ちずの 🚩 から そこへ とべるよ<br />🧶「ぬる」で ひつじに はなを タッチすると けが そまるよ。くさを もつと 16いろの みほん！ けを とって おなじ けいとを 2つ クラフトすると カーペットになるよ。あかと きいろの ひつじに こむぎを あげると、だいだいの こひつじが うまれるよ<br />🐑 こむぎを あげると どうぶつと なかよしに<br />🛠️ クラフトだいを タッチして あたらしい ブロックを つくろう<br />⛏️ クリスタルの せかいで、きの はしらが たつ ほらあなを さがそう。ちずの 🛒 から トロッコに のると、こうせきの へやへ いけるよ。ちずの 🔮 は アメジストの ほらあな！ むらさきの めを タッチして そだてよう。けっしょうの かけらと どう 2つで ぼうえんきょう。のぞいて とおくの ブロックを タッチすると なまえが わかるよ<br />♨️ かまどに すなや こうせきを のせて、たいまつで タッチして やいてみよう<br />⬛ かまどの したに もくたんが あると、のせた ざいりょうが すぐ やけるよ<br />🔥 たいまつを もって あるくと あしもとが あかるくなるよ<br />🎚️ レバーと かいろランプを あかい こなで つないで、レバーを タッチ！<br />💡 どうの でんきゅうは、しんごうが くるたびに ついたり きえたり するよ<br />💡 たいまつで ひかりを タッチすると、つながった あかりが きりかわるよ<br />🛏️ よるに ねた ベッドへは、ちずから かえれるよ<br />💣 ばくだんを タッチすると ドカーン！<br />🌋🔥🌋 で できる たまごを タッチすると…？<br />🌀 ワープを 2つ おくと タッチで とべるよ<br />🧶 ワープの したに おなじ いろの けいとを おくと、その いろの ワープへ とべるよ<br />🎆 はなびを タッチすると そらに あがるよ<br />🎁 プレゼントを タッチすると なにが でるかな？<br />🎵 かみを もって おんぷを タッチすると、けんばんで おとを えらべるよ。オルゴールの よこに おんぷを まっすぐ ならべて、オルゴールを タッチ！ 1マス あけると おやすみ。べつの むきにも ならべると いっしょに なるよ。おしろの もんを はいって ひだりに ドラムが 3つ！ おんぷの したに いし・すな・ガラスを おくと ドラムセットに。ねんどで フルート、ほしくさで バンジョー、かぼちゃで ディジュリドゥ、エメラルドで シンセになるよ<br />🌅 ひとばん ねると、そらの したの どうは すこし いろが かわるよ<br />🖌️「ぬる」で どうに みずを ぬると、すこしずつ あおみどりに。はちみつで ぬると その いろを まもれるよ。スポンジで ろうを はがして、もういちど みがけるよ<br />🐚「しま」の うみの いせきに スポンジが あるよ。ちずの 🐚 で コンジットへ！<br />🏺 ちずの 🏺 で ピラミッドや うみの いせきへ。ブラシで、もようの ある すな・じゃりを 3かい タッチ！ かけらと おおきな つぼを クラフトしよう。「ぬる」で すなや じゃりに テラコッタを ぬると はっくつばしょを つくれるよ<br />🪴 れんが 3つで うえきばち。はなを もって タッチすると うえかえ、「こわす」で はなを とりだせるよ<br />🪟 ガラスと はなを クラフトすると いろガラス。同じ ガラスを 2つ あわせると いたガラス！ となりに ならべて まどを つくろう<br />🐝 ひるに すばこを タッチ！ ハチが はなから 3かい かえると ハニカムが とれるよ。ガラスを もって タッチすると はちみつ！<br />📶 しろい はしらに ハニカムを ぬると みつセンサー。すばこの となりで、みつの かずだけ あかい こなに しんごうを おくるよ<br />🎣 ちずの 🎣 で むらの つりばへ。つりざおを タッチして、みずへ なげよう。うきが しずんだら ひきあげてね。タラか サケで ネコを タッチすると ともだちに！ もういちど タッチで おすわり。カーペットを さかなで タッチすると ネコを よべるよ。はなで くびわを ぬってみよう。かみで どうぶつを タッチして なまえを つけると、ちずの 🐾 から あいに いけるよ。ぼうえんきょうでも なまえが みえるよ。タラと サケは かまどで やけるよ<br />🫧 ガラスに みずを ぬって すいそうを つくろう。つった さかなで タッチすると なかを およぐよ。スポンジを ぬると みずが ぬけるよ<br />🌿 コンブを やくと たべられるよ。ほしコンブを ながおしして もういちど タッチすると たばに！ かまどの したで 3かい やけるよ<br />🧽 みずを すった スポンジは ながおしで えらべるよ。かまどに のせて、たいまつで かわかそう<br />🖌️ どうを ながおしすると、いろも ろうも コピーできるよ<br />📚 べつの ブロックを もって ほんだなを タッチすると、ほんに かけるよ<br />💾 おわる まえに「ほぞん」を おしてね</p>
+    <details className={styles.tipsDetails}>
+      <summary>❓ あそびかたを みる</summary>
+      <div className={styles.tipsGrid}>
+        {GUIDE_SECTIONS.map(section => (
+          <section key={section.title} className={styles.helpSection}>
+            <h3>{section.title}</h3>
+            <ul>{section.items.map(item => <li key={item}>{item}</li>)}</ul>
+          </section>
+        ))}
+      </div>
+    </details>
   </div>
 }
