@@ -347,6 +347,10 @@ export const MATERIALS = [
   { id: 'rain_barrel_full', label: 'みずが いっぱいの あまみずおけ', color: '#8b6a44', emoji: '💧', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
   // みずに うかべて のる。のっている あいだは いっしょに みずの うえを すすむ
   { id: 'raft', label: 'いかだ', color: '#c49a5a', emoji: '🛶', width: 0.96, height: 0.18, passable: true },
+  // タッチすると けむりが あがり、まわりの こおりや つもった ゆきが とける
+  { id: 'campfire', label: 'たきび', color: '#e8762b', emoji: '🔥', glow: true, width: 0.9, height: 0.45 },
+  // ゆきの ひに じめんに うすく つもる（たきびで とける）
+  { id: 'snow_layer', label: 'つもった ゆき', color: '#f4f8fd', emoji: '🌨️', height: 0.12, passable: true },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -388,7 +392,7 @@ export type BlockCategory = {
 /** ブロックいちらんの カテゴリ（ぜんぶの PALETTE ブロックを 1つずつ ふくむ）。 */
 export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
   { id: 'nature', label: 'しぜん', emoji: '🌱', items: ['grass', 'dirt', 'stone', 'sand', 'sandstone', 'snow', 'ice', 'water', 'lava', 'obsidian', 'cloud', 'sponge',
-    'basalt', 'prismarine', 'quartz', 'gravel', 'clay', 'iron_ore', 'copper_ore', 'gold_ore',
+    'basalt', 'prismarine', 'quartz', 'gravel', 'clay', 'snow_layer', 'iron_ore', 'copper_ore', 'gold_ore',
     'diamond_ore', 'lapis', 'moss', 'smooth_basalt', 'calcite', 'amethyst_block', 'budding_amethyst', 'amethyst_shard'] },
   { id: 'plants', label: 'き・はな', emoji: '🌳', items: ['wood', 'leaf', 'sakura', 'bamboo', 'cactus', 'sapling', 'flower', 'tallgrass', 'seed', 'mushroom', 'mushcap', 'hay', 'coral', 'shell',
     'kelp', 'sea_pickle', 'beehive', 'poppy', 'cornflower', 'oxeye_daisy', 'sunflower', 'carrot_start',
@@ -413,7 +417,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
-    'waymark_south', 'waymark_west', 'rain_barrel', 'raft'] },
+    'waymark_south', 'waymark_west', 'rain_barrel', 'raft', 'campfire'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10

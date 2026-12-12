@@ -222,6 +222,10 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
       return x % 4 === 0 ? -0.3 + n : n
     }
     // ならべた いたと、むすんだ たけの ひも
+    // したは くんだ まるた、うえは ゆらめく ほのお
+    case 'campfire': return y >= 9 ? ((x + y) % 5 === 0 ? -0.4 : 0.15 + n) : y % 3 === 0 ? -0.55 : -0.3 + n
+    // ふわふわの ゆき（ところどころ あおみがかる）
+    case 'snow_layer': return noise > 0.85 ? -0.12 : n * 0.5
     case 'raft': return x % 4 === 0 ? -0.35 + n : y === 3 || y === 12 ? 0.3 : n
     case 'beehive': case 'beehive_one': case 'beehive_two': case 'beehive_full': {
       if (y >= 5 && y <= 7 && x >= 4 && x <= 11) return -0.8

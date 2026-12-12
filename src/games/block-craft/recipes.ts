@@ -31,6 +31,8 @@ export const RECIPES = [
   { result: 'rain_barrel', ingredients: ['plank', 'plank', 'iron_block'] },
   // まるたと いたを たけで むすんだ いかだ
   { result: 'raft', ingredients: ['wood', 'plank', 'bamboo'] },
+  // まるたを くんで たいまつで ひを つける
+  { result: 'campfire', ingredients: ['wood', 'wood', 'torch'] },
   // はちみつの ろうに たいまつで ひを つける
   { result: 'candle', ingredients: ['honey', 'torch'] },
   { result: 'cookie', ingredients: ['chocolate', 'honey'] },

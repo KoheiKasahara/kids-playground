@@ -86,7 +86,7 @@ export const FIREWORK_SPARKS = 40
 export const ROCKET_LIFE = 0.85
 /** ドラゴンが 1かいに はく ひの つぶの かず。 */
 export const FLAME_SPARKS = 14
-export type Sparkle = 'twinkle' | 'snow' | 'splash'
+export type Sparkle = 'twinkle' | 'snow' | 'splash' | 'smoke'
 /** あめつぶ・ゆきの つぶの かずと、ふらせる はんい（みている ばしょからの きょり）。 */
 export const MAX_WEATHER_DROPS = 400
 const WEATHER_REACH = { walking: 4, orbit: 14 }
@@ -105,6 +105,7 @@ const SPARKLE_COLORS: Record<Sparkle, readonly THREE.Color[]> = {
   twinkle: ['#ffd23f', '#ff8fc7', '#7fe3ff', '#fff6b0'].map(color => new THREE.Color(color)),
   snow: ['#ffffff', '#e3f2ff', '#cfe8ff'].map(color => new THREE.Color(color)),
   splash: ['#3fa9e8', '#7fd0f6', '#bfe9ff'].map(color => new THREE.Color(color)),
+  smoke: ['#8f949b', '#b4b8be', '#d5d8dc'].map(color => new THREE.Color(color)),
 }
 // ひるの そらでも みえる こい いろ
 const FIREWORK_COLORS = ['#ff3d7f', '#ffcc00', '#00c2e0', '#3ddc4a', '#a463ff', '#ff7a00', '#ff2e2e'].map(color => new THREE.Color(color))
@@ -1117,11 +1118,11 @@ export function useCraftScene(options: CraftSceneOptions) {
             continue
           }
           // ブロックの うえから ふわっと まいあがる（みずは まわりへ とびちる）
-          const speed = (kind === 'splash' ? 1.8 : 0.6) + Math.random() * 0.9
+          const speed = (kind === 'splash' ? 1.8 : kind === 'smoke' ? 0.1 : 0.6) + Math.random() * (kind === 'smoke' ? 0.3 : 0.9)
           const life = 0.8 + Math.random() * 0.5
           added.push({
             x: at.x, y: at.y + 0.4, z: at.z, vx: Math.cos(around) * speed, vy: 2.2 + Math.random() * 1.4, vz: Math.sin(around) * speed,
-            life, max: life, size: 0.12 + Math.random() * 0.08, color, gravity: kind === 'splash' ? 6 : 1.2, drag: 1.2,
+            life, max: life, size: 0.12 + Math.random() * 0.08, color, gravity: kind === 'splash' ? 6 : kind === 'smoke' ? -1.2 : 1.2, drag: 1.2,
           })
         }
         addSparks(added)

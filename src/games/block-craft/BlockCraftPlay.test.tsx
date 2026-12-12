@@ -2287,3 +2287,23 @@ it('boards a raft on the water by touch and paddles it forward with the walk pad
   tap({ x: 8, y: 3, z: 8 })
   expect(screen.getByRole('status')).toHaveTextContent('みずの うえに うかべてね')
 })
+
+it('warms up by a campfire: smoke rises and nearby ice melts, which can be undone', async () => {
+  const land = createWorld()
+  const fire = { x: 8, y: 3, z: 8 }, ice = { x: 9, y: 3, z: 8 }
+  editWorld(land, fire, 'campfire', 'place')
+  editWorld(land, ice, 'ice', 'place')
+  const user = await start(land)
+  const sparkle = vi.fn()
+  scene.api.current = { ...api(), sparkle }
+  tap(fire)
+  expect(sparkle).toHaveBeenCalledWith(fire, 'smoke')
+  expect(world().materialAt(ice)).toBe('water')
+  expect(screen.getByRole('status')).toHaveTextContent('こおりと ゆきが とけたよ')
+  expect(playCraftSound).toHaveBeenLastCalledWith('flame')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(ice)).toBe('ice')
+  tap(fire)
+  tap(fire)
+  expect(screen.getByRole('status')).toHaveTextContent('ぽかぽか')
+})

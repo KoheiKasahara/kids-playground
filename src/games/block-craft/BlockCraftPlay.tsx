@@ -44,6 +44,7 @@ import { aquariumEdit, catchSpecies, isFish, nearestFishingDock, openWater, warm
 import ShelfBookPanel from './ShelfBookPanel'
 import { CRAFTED, caneCost, shardCost, isCrafted, type CraftedMaterial } from './recipes'
 import { noteInstrument, playCraftSound, playNote, type CraftSound } from './sounds'
+import { warmUp } from './campfire'
 import { nextWeather, RAIN_FULL, rainLevel, sprinkle, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
 import { useGameInterval } from '../../utils/useGameInterval'
 import { achievement, ACHIEVEMENTS, metAchievements, readAchievements, writeAchievements, type AchievementId } from './achievements'
@@ -686,6 +687,13 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }
       })
       commit(changes, farm, 'paint', `🧶 ${materialDef(woolMaterial(tint)).label}に そめたよ`)
+      return
+    }
+    if (mode === 'place' && touched === 'campfire') {
+      sceneApi.current()?.sparkle(position, 'smoke')
+      const changes = warmUp(world, position)
+      if (changes.length) commit(changes, farm, 'flame', '🔥 あったかい！ こおりと ゆきが とけたよ')
+      else { setToast('🔥 ぽかぽか あったかい'); playCraftSound('flame') }
       return
     }
     if (mode === 'place' && touched === 'raft') {
@@ -1837,6 +1845,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🐝 ひるに すばこを タッチすると ハニカムや はちみつが とれるよ',
       '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは みずを こおらせるよ。ねると はれるよ',
       '🛢️ あまみずおけに あめが たまったら タッチ！ まわりの はたけに みずを まくよ',
+      '🔥 たきびを タッチすると、まわりの こおりや つもった ゆきが とけるよ',
     ],
   },
   {
