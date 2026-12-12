@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
-  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, useCraftScene, walkFov, type CraftSceneOptions,
+  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
 } from './useCraftScene'
 import { ANIMAL_SPAWNS, herdFrom } from './animals'
 import { FACED } from './textures'
@@ -138,9 +138,9 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   // 各コンポスターにつき木の板5枚と合成した箱1個、空の箱以外に土の面を1個。
   const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
   expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
-  // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ・あめと ゆき
+  // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ・あめと ゆき・ほしと つき
   // 建築の始点はカーソルと同じ形を使い、色だけを別に持つ。
-  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 7) * 2)
+  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 9) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)
   expect(meshesCreated).toBeGreaterThan(2)
   expect(meshDispose).toHaveBeenCalledTimes(meshesCreated)
@@ -607,3 +607,31 @@ it('lets rain or snow fall around the view above the ground, and stops on a clea
   view.unmount()
 })
 const hexOf = (material: THREE.MeshBasicMaterial) => material.color.getHexString()
+
+it('shows stars and a moon far away in the night sky only, following the camera', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options({ world }) })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene, camera] = resources.render.mock.lastCall as [THREE.Scene, THREE.PerspectiveCamera]
+  const stars = scene.getObjectByName('stars') as THREE.InstancedMesh
+  const moon = scene.getObjectByName('moon')!
+  expect(stars.count).toBe(STAR_COUNT)
+  expect(stars.parent!.visible).toBe(false)
+  view.rerender(options({ world, night: true }))
+  expect(stars.parent!.visible).toBe(true)
+  expect(stars.parent!.position.equals(camera.position)).toBe(true)
+  // ほしと つきは そらの うえの ほうで、カメラが みえる きょりの なか
+  const matrix = new THREE.Matrix4(), at = new THREE.Vector3()
+  for (let i = 0; i < STAR_COUNT; i++) {
+    stars.getMatrixAt(i, matrix)
+    at.setFromMatrixPosition(matrix)
+    expect(at.y).toBeGreaterThan(0)
+    expect(at.length()).toBeLessThan(camera.far)
+  }
+  expect(moon.position.y).toBeGreaterThan(0)
+  view.rerender(options({ world, night: false }))
+  expect(stars.parent!.visible).toBe(false)
+  view.unmount()
+})

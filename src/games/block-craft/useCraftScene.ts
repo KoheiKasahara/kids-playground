@@ -96,6 +96,8 @@ const WEATHER_LOOK: Record<Exclude<Weather, 'clear'>, { color: string; size: [nu
   rain: { color: '#8fb6db', size: [0.035, 0.55, 0.035], speed: 13, drift: 0 },
   snow: { color: '#ffffff', size: [0.1, 0.1, 0.1], speed: 1.6, drift: 0.6 },
 }
+/** よるの そらの ほしの かず。 */
+export const STAR_COUNT = 180
 /** あめの ひは ひかりが すこし よわく なる。 */
 const RAIN_DIM = 0.72
 type Drop = { x: number; y: number; z: number; phase: number }
@@ -465,6 +467,33 @@ export function useCraftScene(options: CraftSceneOptions) {
     weatherMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     weatherMesh.name = 'weather'
     effects.add(weatherMesh)
+    // よるの そら：カメラと いっしょに うごく とおくの ほしと つき（きりで かくれない）
+    const starMaterial = new THREE.MeshBasicMaterial({ color: '#fffbe8', fog: false, depthWrite: false })
+    const stars = new THREE.InstancedMesh(unit, starMaterial, STAR_COUNT)
+    stars.name = 'stars'
+    stars.frustumCulled = false
+    const moonMaterial = new THREE.MeshBasicMaterial({ color: '#fff1b0', fog: false, depthWrite: false })
+    const moon = new THREE.Mesh(unit, moonMaterial)
+    moon.name = 'moon'
+    const nightSky = new THREE.Group()
+    nightSky.add(stars, moon)
+    nightSky.visible = false
+    nightSky.renderOrder = -1
+    scene.add(nightSky)
+    {
+      const reach = camera.far * 0.6
+      let seed = 7
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+      const pose = new THREE.Matrix4()
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const around = random() * Math.PI * 2, up = 0.08 + random() * 1.4
+        const size = reach * (0.004 + random() * 0.004)
+        pose.makeScale(size, size, size).setPosition(Math.cos(around) * Math.cos(up) * reach, Math.sin(up) * reach, Math.sin(around) * Math.cos(up) * reach)
+        stars.setMatrixAt(i, pose)
+      }
+      moon.position.set(0.45, 0.6, -0.66).normalize().multiplyScalar(reach)
+      moon.scale.setScalar(reach * 0.07)
+    }
     const drops: Drop[] = []
     const weatherCenter = new THREE.Vector3()
     const weatherReach = () => walking ? WEATHER_REACH.walking : Math.min(WEATHER_REACH.orbit, latest.current.world.size / 2)
@@ -732,6 +761,8 @@ export function useCraftScene(options: CraftSceneOptions) {
       batchDebris()
       batchSparks()
       batchWeather()
+      nightSky.visible = isNight
+      nightSky.position.copy(camera.position)
       // ひの ついた ばくだんは ちかちか ひかる
       flashMaterial.opacity = Math.floor(time / 140) % 2 ? 0.75 : 0.1
       swimTime.value = time * 0.0016
@@ -1165,6 +1196,9 @@ export function useCraftScene(options: CraftSceneOptions) {
       sparkMaterial.dispose()
       weatherMesh.dispose()
       weatherMaterial.dispose()
+      stars.dispose()
+      starMaterial.dispose()
+      moonMaterial.dispose()
       terrain.dispose()
       unwatchGround?.()
       outlineGeometry.dispose()
