@@ -55,6 +55,8 @@
   place-items: center;
   min-height: 0;
   container-type: size;
+  touch-action: none;
+  user-select: none;
 }
 .drift .orbit svg {
   width: min(100cqw, 100cqh);

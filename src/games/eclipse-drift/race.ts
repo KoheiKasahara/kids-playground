@@ -14,6 +14,14 @@ export function course() {
   })
 }
 
+// A drag turns the ship by how far the finger has circled, never by where it
+// landed, so a tap far away cannot teleport the ship across the orbit.
+export function spin(turned: number, from: number, to: number) {
+  const total = turned + ((((to - from + 180) % 360) + 360) % 360) - 180
+  const steps = Math.trunc(total / 45)
+  return { steps, turned: total - steps * 45 }
+}
+
 export function blocked(lane: number, gem: number) {
   return [1, 2, 6, 7].includes(wrap(lane - gem))
 }
