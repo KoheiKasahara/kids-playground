@@ -364,7 +364,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     settle(world)
     setDirty(true)
     if (weather === 'snow') award(['freeze'])
-    if (weatherChanges === 0) setToast(weather === 'rain' ? '🌧️ あめで はたけが そだったよ' : '🌨️ ゆきで みずが こおったよ')
+    if (weatherChanges === 0) setToast(weather === 'rain' ? '🌧️ あめで はたけが そだったよ' : '🌨️ ゆきが つもって、みずが こおったよ')
     setWeatherChanges(weatherChanges + 1)
     playCraftSound(weather === 'rain' ? 'grow' : 'snow')
   }, weather === 'clear' ? null : WEATHER_TICK_MS)
@@ -1873,7 +1873,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🐑 こむぎを あげると どうぶつと なかよしに。🧶「こわす」で けいとが とれるよ',
       '🎣 ちずの 🎣 で つり！ さかなで ネコと ともだちに なったり、すいそう（🫧）に いれられるよ',
       '🐝 ひるに すばこを タッチすると ハニカムや はちみつが とれるよ',
-      '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは みずを こおらせるよ。ねると はれるよ',
+      '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは つもって みずを こおらせるよ。ねると はれるよ',
       '🛢️ あまみずおけに あめが たまったら タッチ！ まわりの はたけに みずを まくよ',
       '🔥 たきびを タッチすると、まわりの こおりや つもった ゆきが とけるよ',
       '🟩 ぷるぷるブロックに あるいて のると ぽーんと はねるよ',

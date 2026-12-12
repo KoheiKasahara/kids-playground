@@ -1,5 +1,5 @@
 import { ripenBerries } from './decor'
-import { isCrop, materialCode, materialId, pollenGrowth, type Changes, type Material, type Position, type World } from './world'
+import { definitionAt, isCrop, materialCode, materialId, pollenGrowth, type Changes, type Material, type Position, type World } from './world'
 
 /** そらの ようす。はれ → あめ → ゆき → はれ… と じゅんに かわる。 */
 export const WEATHERS = ['clear', 'rain', 'snow'] as const
@@ -73,11 +73,24 @@ export function sprinkle(world: World, at: Position): Changes {
   })
 }
 
-/** ゆきが ふると、そらの したの みずの おもてが こおりに なる。 */
+const snowLayer = materialCode('snow_layer'), lava = materialCode('lava')
+/** ゆきが つもる じめん：ふつうの おおきさの かたい ブロック（みず・ようがん・こおり・くさばな・ガラスなどには つもらない）。 */
+function snowyGround(code: number) {
+  const def = definitionAt(code)
+  return !!def && code !== water && code !== lava && code !== ice && !def.plant && !def.passable && !def.cutout && !def.glass && !def.glow
+    && def.height === undefined && def.width === undefined && def.stairs === undefined && def.opacity === undefined
+}
+
+/** ゆきが ふると、そらの したの みずの おもてが こおりに なり、じめんには うすく ゆきが つもる。 */
 export function snowfall(world: World, random = Math.random, limit = WEATHER_CHANGES_PER_TICK): Changes {
-  const chosen = pick(skyTops(world, code => code === water), limit, random)
-  if (!chosen.length) return []
-  return world.change(write => { for (const p of chosen) write(p, ice) })
+  const freezing = pick(skyTops(world, code => code === water), limit, random)
+  // ひろい せかいでも つもるのが わかるように、ひろさに あわせて ふやす（いちばん ちいさい せかいで limit こ）
+  const covering = pick(skyTops(world, snowyGround).filter(p => p.y + 1 < world.height), Math.max(limit, Math.ceil(limit * world.size ** 2 / 256)), random)
+  if (!freezing.length && !covering.length) return []
+  return world.change(write => {
+    for (const p of freezing) write(p, ice)
+    for (const p of covering) write({ ...p, y: p.y + 1 }, snowLayer)
+  })
 }
 
 export function weatherTick(world: World, weather: Weather, random = Math.random): Changes {
