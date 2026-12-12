@@ -16,6 +16,8 @@ it('steers, pauses, resets and releases controls on exit', () => {
   const ship = () => view.container.querySelector('svg > g:last-child')?.getAttribute('transform')
   click(/左/)
   expect(ship()).toBe('rotate(45)')
+  fireEvent.keyDown(window, { key: 'ArrowRight' })
+  expect(ship()).toBe('rotate(0)')
   click(/停止/)
   expect(screen.getByRole('button', { name: /右/ })).toBeDisabled()
   click(/再開/)

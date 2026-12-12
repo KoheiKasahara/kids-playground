@@ -45,7 +45,7 @@ export default function EclipseDrift() {
     function key(event: KeyboardEvent) {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
       event.preventDefault()
-      move(event.key === 'ArrowLeft' ? -1 : 1)
+      move(event.key === 'ArrowLeft' ? 1 : -1)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -89,13 +89,13 @@ export default function EclipseDrift() {
         />
         {!intro && (
           <aside>
-            GATE {gate}/{finish}　
+            GATE {gate}/{finish}{' '}
             <span>
               {'◆'.repeat(life)}
               {'◇'.repeat(3 - life)}
             </span>
             <br />
-            {score} PTS　×{chain || 1}
+            {score} PTS ×{chain || 1}
           </aside>
         )}
         {(paused || done) && !intro && (
@@ -109,8 +109,8 @@ export default function EclipseDrift() {
       <footer>
         {intro || done ? (
           <>
-            <div>{intro ? '赤い壁を回避　金の結晶で連鎖' : 'BEST　' + best}</div>
-            <button onClick={begin}>{intro ? '出走する' : '再挑戦'}　▶</button>
+            <div>{intro ? '赤を回避・金で連鎖' : 'BEST ' + best}</div>
+            <button onClick={begin}>{intro ? '出走する' : '再挑戦'} ▶</button>
           </>
         ) : (
           <>
