@@ -24,6 +24,8 @@ import BlockPickerPanel from './BlockPickerPanel'
 import CraftMap from './CraftMap'
 import FreightPanel from './FreightPanel'
 import { CRATE_CAPACITY, stockId, stockSensorMode, type Goods } from './freight'
+import { readQuickSets, writeQuickSet } from './quickSets'
+import { build, SHAPES, type Plan } from './building'
 import { COMPOST, MAX_MEAL } from './compost'
 import { adjustBasket, isVegetable, startCrop, VEGETABLES, type Basket, type Vegetable } from './vegetables'
 import MapNamePanel from './MapNamePanel'
@@ -130,6 +132,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [bee, setBee] = useState<BeeFlight | null>(null)
   const [fishing, setFishing] = useState<Position | null>(null)
   const [quick, setQuick] = useState<readonly Material[]>(DEFAULT_QUICK_MATERIALS)
+  const [quickSets, setQuickSets] = useState(readQuickSets)
   const setMaterial = useCallback((next: Material | 'viewing') => {
     setSelection(next)
     setQuick(current => pushQuickMaterial(current, next === 'viewing' ? 'spyglass' : pickAs(next)))
@@ -137,6 +140,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [mode, setMode] = useState<EditMode>('place')
   const [wide, setWide] = useState(false)
+  const [plan, setPlan] = useState<Plan | null>(null)
   const [cursor, setCursor] = useState<Position>({ x: Math.floor(world.size / 2), y: 0, z: Math.floor(world.size / 2) })
   const [night, setNight] = useState(false)
   const [ride, setRide] = useState<CartRide | null>(null)
@@ -435,6 +439,22 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     }
     if (ride) return
     setCursor({ ...position, y: 0 })
+    if (plan) {
+      if (!plan.start) {
+        setPlan({ ...plan, start: position })
+        playCraftSound('select')
+        return
+      }
+      const result = build(world, plan, plan.start, position)
+      if (typeof result === 'string') {
+        setToast(result)
+        setPlan({ ...plan, start: undefined })
+        return
+      }
+      setPlan(null)
+      commit(result, farm, 'craft', '🏗️ できたよ！')
+      return
+    }
     const touched = blockAt(world, position)?.material
     if (mode === 'place' && material === 'ladder') {
       if (normal.y === 1 && touched && materialDef(touched).ladder !== undefined) {
@@ -922,7 +942,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     let nextFarm = cut ? { ...farm, canes: Math.min(MAX_WHEAT, (farm.canes ?? 0) + cut) } : farm
     if (gems) nextFarm = { ...nextFarm, shards: Math.min(MAX_WHEAT, (nextFarm.shards ?? 0) + gems) }
     commit(changes, gatherVegetables(addWheat(nextFarm, harvested), vegetables), cooled ? 'cool' : harvested ? 'harvest' : mode, cooled ? '⬛ ようがんが かたまった！' : undefined)
-  }, [world, farm, material, viewing, mode, wide, commit, sleep, light, warp, ride, board, unlockCrafted, bee, night, setShelf, setFurnace, setLoom, setStoreAt, setNaming, openMap, playRows, setMaterial])
+  }, [world, farm, material, viewing, mode, wide, plan, commit, sleep, light, warp, ride, board, unlockCrafted, bee, night, setShelf, setFurnace, setLoom, setStoreAt, setNaming, openMap, playRows, setMaterial])
   const unlockWool = useCallback((color: WoolColor) => {
     if (wool.includes(color)) return
     const next = [...wool, color]
@@ -1112,7 +1132,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     panelOpen: !!(pickerOpen || tuning || naming || nameAnimal || storeAt || mapOpen || crafting || shelf || furnace || loom || fishing || dyeTarget !== null || resetting),
     onInspectAnimal: (animal, cell) => setToast(`🔭 ${animalLabel(animal)} X ${cell.x} Z ${cell.z}`),
     onCompassHeading: material === 'compass' && walker ? setCompassHeading : undefined,
-    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: land.sky, lit, onPick: pick, onHold: hold, onAnimal: touchAnimal,
+    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: land.sky, lit, onPick: pick,
+    buildStart: plan?.start, onHold: plan ? undefined : hold, onAnimal: plan ? () => setToast('ブロックを えらんでね') : touchAnimal,
   })
   const sceneElement = useRef<HTMLDivElement | null>(null)
   const sceneRef = useCallback((element: HTMLDivElement | null) => {
@@ -1146,6 +1167,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   }
   const actAtCursor = () => {
     const at = topBlock(world, cursor.x, cursor.z)
+    if (plan) return pick(at, { x: 0, y: 1, z: 0 })
     if (mode === 'place' && (material === 'paper' || material === 'map_sheet')) {
       for (const animal of farm.herd) {
         const cell = api.current?.animalCell(animal.id) ?? animal
@@ -1271,6 +1293,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     vibrate('tap')
   }
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (plan && event.key === 'Escape') { setPlan(null); return }
     if (viewing && event.key === 'Escape') { event.preventDefault(); setMaterial('spyglass'); return }
     if (event.key.startsWith('Arrow') || event.key === 'Enter' || event.key === ' ') event.preventDefault()
     const act = (event.key === 'Enter' || event.key === ' ') && !event.repeat
@@ -1298,7 +1321,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (event.key === 'ArrowRight') move(1, 0)
     if (event.key === 'ArrowUp') move(0, -1)
     if (event.key === 'ArrowDown') move(0, 1)
-    if (act && event.shiftKey) hold(topBlock(world, cursor.x, cursor.z))
+    if (act && event.shiftKey && !plan) hold(topBlock(world, cursor.x, cursor.z))
     else if (act) actAtCursor()
   }
   const choice = (id: Material) => {
@@ -1359,7 +1382,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           sceneElement.current?.focus({ preventScroll: true })
         }}>{viewing ? '🔭 のぞくのを やめる' : '🔭 のぞく'}</button>}
         {walker && <span className={styles.crosshair} aria-hidden="true">＋</span>}
-        <button ref={mapToggle} className={styles.mapButton} onClick={() => { pauseCart(); openMap(false); playCraftSound('select') }} aria-label="ちず" aria-expanded={mapOpen}>
+        <button ref={mapToggle} className={styles.mapButton} onClick={() => { setPlan(null); pauseCart(); openMap(false); playCraftSound('select') }} aria-label="ちず" aria-expanded={mapOpen}>
           <CraftMap world={world} at={here} found={found} />
         </button>
         <div className={styles.hud}>
@@ -1503,7 +1526,13 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           </>}
         </div>}
       </div>
-      <div className={styles.tools}>
+      {plan ? <div className={styles.buildGuide}>
+        <strong>{SHAPES.find(([id]) => id === plan.shape)?.[1]} ・ {materialDef(plan.block).label}</strong>
+        <div aria-live="polite">{plan.start
+          ? 'はんたいの かどを タッチしてね'
+          : 'はじめの かどを タッチしてね'}</div>
+        <button onClick={() => { setPlan(null); playCraftSound('select'); sceneElement.current?.focus() }}>やめる</button>
+      </div> : <div className={styles.tools}>
         <div className={styles.modes}>
           <button aria-pressed={mode === 'place'} onClick={() => { setMode('place'); playCraftSound('select') }}>🧱 おく</button>
           <button aria-pressed={mode === 'remove'} onClick={() => { setMode('remove'); playCraftSound('select') }}>⛏️ こわす</button>
@@ -1531,9 +1560,27 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           <button onClick={save}>💾 ほぞん</button>
           <button onClick={() => { pauseCart(); setResetting(true) }}>🌱 はじめの せかい</button>
         </div>
-      </div>
+      </div>}
     </GamePlaySurface>
     {pickerOpen && <BlockPickerPanel selected={material} choice={choice} onPick={pickFromPanel}
+      onBuild={ride ? undefined : next => {
+        setPlan(next)
+        setWide(false)
+        setMode('place')
+        pickFromPanel(next.block)
+      }}
+      quick={quick} sets={quickSets} onSaveSet={slot => {
+        const selected = pickAs(material)
+        const set = { items: quick, selected: quick.includes(selected) ? selected : quick[1] }
+        if (!writeQuickSet(slot, set)) return false
+        setQuickSets(current => current.map((old, i) => i + 1 === slot ? set : old))
+        return true
+      }}
+      onLoadSet={set => {
+        setQuick(set.items)
+        const fallback = set.items.find(id => id !== 'workbench' && !choice(id).lock)
+        pickFromPanel(choice(set.selected).lock ? fallback ?? 'workbench' : set.selected)
+      }}
       onSelect={() => playCraftSound('select')} onClose={() => { closePicker(); playCraftSound('select') }} />}
     {tuning && <NotePanel current={tunedPitch(world, tuning, farm.notePitches)} natural={noteStep(tuning.y)}
       instrument={noteInstrument(world, tuning)} onListen={pitch => playNote(pitch, noteInstrument(world, tuning))}
