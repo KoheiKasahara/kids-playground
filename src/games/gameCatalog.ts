@@ -1598,6 +1598,23 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
       ],
     },
   },
+  {
+    id: 'eclipse-drift',
+    slug: 'eclipse-drift',
+    title: 'ECLIPSE DRIFT',
+    emoji: '🌘',
+    category: 'threeD',
+    seo: {
+      headline: 'ECLIPSE DRIFT｜日食のトンネルを駆け抜ける高速アクション',
+      description: '日食を目指して加速する軌道レース。迫るゲートの隙間を抜け、金の結晶を連続で集めてハイスコアを狙おう。',
+    },
+    intro: {
+      howToPlay: [
+        '左右のボタンか矢印キーで機体を旋回。赤い壁を避けよう。',
+        '金の結晶を連続で取ると倍率アップ。衝突は3回で終了。',
+      ],
+    },
+  },
 ]
 
 export function findGameBySlug(slug: string): GameCatalogEntry | undefined {
