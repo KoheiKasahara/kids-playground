@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { BIOMES } from '../src/games/block-craft/biomes'
 import { CRAFTED_KEY, decodeGame, encodeGame, newGame, SAVE_KEY, WOOL_KEY, type Game } from '../src/games/block-craft/save'
 import { nearestAmethyst } from '../src/games/block-craft/geodes'
 import { apiary, Draft } from '../src/games/block-craft/terrain'
@@ -971,8 +972,9 @@ test('だいぼうけんの新規ワールドをタッチで編集し、地図�
   const pageErrors = capturePageErrors(page)
   await page.goto('/games/block-craft')
   await expectLiveApp(page)
-  const lands = page.getByRole('group', { name: 'あたらしい せかいを えらぶ' }).getByRole('button')
-  await expect(lands).toHaveCount(10)
+  const lands = page.getByRole('group', { name: 'あたらしい せかいを えらぶ' })
+  await expect(lands.getByRole('button')).toHaveCount(BIOMES.length)
+  for (const land of BIOMES) await expect(lands.getByRole('button', { name: land.label, exact: true })).toBeVisible()
   const adventure = page.getByRole('button', { name: 'だいぼうけん', exact: true })
   // タップ先が作物やどうぶつで変わると配置テストにならない。
   // せかいを作るときの1回だけ固定し、通常の「だいぼうけん」操作は維持する。
