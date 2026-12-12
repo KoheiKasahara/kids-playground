@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import GameBackButton from '../../components/GameBackButton'
 import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { playCorrectSound, playIncorrectSound, playPanelOpenSound } from '../../utils/quizSound'
 import { useGameInterval } from '../../utils/useGameInterval'
-import { course, cross, duration, finish, start, wrap } from './race'
+import { course, cross, duration, finish, spin, start, wrap } from './race'
 import { Tunnel } from './Tunnel'
 import './drift.css'
 
@@ -38,6 +38,40 @@ export default function EclipseDrift() {
   function move(delta: number) {
     playPanelOpenSound()
     setRace((r) => ({ ...r, lane: wrap(r.lane + delta) }))
+  }
+
+  // Circling a finger around the eclipse steers; the ship never jumps to the touch point.
+  const drag = useRef<{ id: number; angle: number | null; turned: number } | null>(null)
+
+  function angleOf(event: PointerEvent<HTMLDivElement>) {
+    const box = event.currentTarget.querySelector('svg')?.getBoundingClientRect()
+    if (!box) return null
+    const x = event.clientX - box.left - box.width / 2
+    const y = event.clientY - box.top - box.height / 2
+    // Near the centre a tiny wobble would swing the angle wildly.
+    return Math.hypot(x, y) < box.width * 0.1 ? null : (Math.atan2(y, x) * 180) / Math.PI
+  }
+
+  function grab(event: PointerEvent<HTMLDivElement>) {
+    if (!running || drag.current) return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    drag.current = { id: event.pointerId, angle: angleOf(event), turned: 0 }
+  }
+
+  function steer(event: PointerEvent<HTMLDivElement>) {
+    const held = drag.current
+    if (!held || held.id !== event.pointerId) return
+    const angle = angleOf(event)
+    if (angle !== null && held.angle !== null && running) {
+      const { steps, turned } = spin(held.turned, held.angle, angle)
+      held.turned = turned
+      if (steps) move(steps)
+    }
+    held.angle = angle
+  }
+
+  function release(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id === event.pointerId) drag.current = null
   }
 
   useEffect(() => {
@@ -81,7 +115,13 @@ export default function EclipseDrift() {
         <h1>ECLIPSE DRIFT</h1>
         <button onClick={toggle}>音 {sound ? 'ON' : 'OFF'}</button>
       </header>
-      <div className="orbit">
+      <div
+        className="orbit"
+        onPointerDown={grab}
+        onPointerMove={steer}
+        onPointerUp={release}
+        onPointerCancel={release}
+      >
         <Tunnel
           lane={intro ? 0 : lane}
           gates={intro || done ? [1, 3] : track.slice(gate, gate + 2)}
