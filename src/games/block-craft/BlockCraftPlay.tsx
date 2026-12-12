@@ -15,7 +15,7 @@ import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game, type ShelfBooks } from './save'
 import {
   definitionAt, arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, copperStage, eatFood, editWorld, explode, extendScaffold, fertilize, firingMessage, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, landingNear, markHomeBed, materialCode, materialDef, netMaterialChange, nearestConduit, nextPortal,
-  isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
+  bounce, floatingRaft, paddle, isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
 import { useCraftScene, type SceneApi, type Sparkle } from './useCraftScene'
@@ -44,6 +44,11 @@ import { aquariumEdit, catchSpecies, isFish, nearestFishingDock, openWater, warm
 import ShelfBookPanel from './ShelfBookPanel'
 import { CRAFTED, caneCost, shardCost, isCrafted, type CraftedMaterial } from './recipes'
 import { noteInstrument, playCraftSound, playNote, type CraftSound } from './sounds'
+import { warmUp } from './campfire'
+import { isPainting, nextPainting, pickBerries, ripenBerries } from './decor'
+import { nextWeather, RAIN_FULL, rainLevel, sprinkle, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
+import { useGameInterval } from '../../utils/useGameInterval'
+import { achievement, ACHIEVEMENTS, metAchievements, readAchievements, writeAchievements, type AchievementId } from './achievements'
 import styles from './BlockCraftPlay.module.css'
 
 /** おしらせを だす じかん [ms]。 */
@@ -63,8 +68,14 @@ const CHIMES: Record<'snowman' | 'bell' | 'musicbox', { message: string; sparkle
 }
 type HistoryEntry = { farm: Farm } & ({ changes: Changes; trip?: symbol } | { world: World })
 const OBSIDIAN = materialCode('obsidian')
+const WATER = materialCode('water')
 /** ばくだんに ひが ついてから はじけるまで [ms]。 */
 export const FUSE_MS = 1600
+/** できたことの おしらせを だしている じかん [ms]。 */
+export const CHEER_MS = 2600
+const CHEER_SOUND_DELAY_MS = 500
+/** ぷるぷるブロックで とびあがってから おちてくるまで [ms]。 */
+export const BOUNCE_MS = 450
 /** ベッドで ねている じかん [ms]。 */
 export const SLEEP_MS = 1500
 /** おしっぱなしで あるきつづける：はじめの まち [ms] と くりかえす はやさ [ms]。 */
@@ -143,6 +154,9 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [cursor, setCursor] = useState<Position>({ x: Math.floor(world.size / 2), y: 0, z: Math.floor(world.size / 2) })
   const [night, setNight] = useState(false)
+  const [weather, setWeather] = useState<Weather>('clear')
+  /** あめや ゆきで かわった かず（かわった ときに がめんを かきなおす）。 */
+  const [weatherChanges, setWeatherChanges] = useState(0)
   const [ride, setRide] = useState<CartRide | null>(null)
   const [compassHeading, setCompassHeading] = useState({ x: 0, z: -1 })
   const [walker, setWalker] = useState<Position | null>(null)
@@ -171,6 +185,18 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [dyeTarget, setDyeTarget] = useState<number | null>(null)
   const [wool, setWool] = useState(readWool)
   const [crafted, setCrafted] = useState(readCrafted)
+  const [achieved, setAchieved] = useState(readAchievements)
+  const achievedNow = useRef(achieved)
+  /** これから おしらせする できたこと（ひとつずつ じゅんばんに だす）。 */
+  const [cheers, setCheers] = useState<readonly AchievementId[]>([])
+  const award = useCallback((ids: readonly AchievementId[]) => {
+    const fresh = ids.filter(id => !achievedNow.current.includes(id))
+    if (!fresh.length) return
+    achievedNow.current = [...achievedNow.current, ...fresh]
+    setAchieved(achievedNow.current)
+    writeAchievements(achievedNow.current)
+    setCheers(queue => [...queue, ...fresh])
+  }, [])
   const [storeAt, setStoreAt] = useState<Position | null>(null)
   const [loom, setLoom] = useState<Position | null>(null)
   const [crafting, setCrafting] = useState<Position | 'quick' | null>(null)
@@ -183,6 +209,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const boom = useRef<(at: Position) => void>(() => {})
   /** さきに つくる そうさから つかう 3Dの がめん（useCraftScene の あとで つなぐ）。 */
   const sceneApi = useRef<() => SceneApi | null>(() => null)
+  const landing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(landing.current), [])
   const sparkleNote = useCallback((at: Position) => sceneApi.current()?.sparkle(at, 'twinkle'), [])
   const { performance: song, toggle: playRows, stop: stopMusic } = useMusicBox(world, farm.notePitches, sparkleNote)
   const openMap = useCallback((desk: boolean) => {
@@ -198,6 +226,22 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [saveFailed, setSaveFailed] = useState(false)
   const found = world.foundCount
   const treasureCount = world.treasures.length
+  const vegetablesHarvested = VEGETABLES.reduce((sum, crop) => sum + (farm.basket?.[crop.id] ?? 0), 0)
+  const fishCaught = Object.values(farm.fish ?? {}).reduce((sum, count) => sum + (count ?? 0), 0)
+  useEffect(() => {
+    award(metAchievements({
+      crafted: crafted.length, treasuresFound: found, treasureTotal: treasureCount, wheat: farm.wheat, vegetables: vegetablesHarvested,
+      herd: farm.herd, fish: fishCaught, sherds: farm.sherds?.length ?? 0, slept: false, riding: !!ride,
+    }))
+  }, [award, crafted.length, found, treasureCount, farm.wheat, vegetablesHarvested, farm.herd, fishCaught, farm.sherds, ride])
+  const cheer = cheers[0]
+  useEffect(() => {
+    if (!cheer) return
+    // そうさした おとの あとに「キラリン」
+    const jingle = setTimeout(() => { playCraftSound('medal'); vibrate('celebrate') }, CHEER_SOUND_DELAY_MS)
+    const timer = setTimeout(() => setCheers(queue => queue.slice(1)), CHEER_MS)
+    return () => { clearTimeout(jingle); clearTimeout(timer) }
+  }, [cheer])
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(null), TOAST_MS)
@@ -309,15 +353,40 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     })
     return () => { unwatch(); clearTimeout(timer) }
   }, [bee, world])
+  /**
+   * あめは そらの したの はたけを そだて、ゆきは みずを こおらせる。
+   * すこしずつ かわるので「もどす」の きろくには のこさない（あそんだ きろくが ながされないように）。
+   */
+  useGameInterval(() => {
+    if (sleeping || ride) return
+    const changes = weatherTick(world, weather)
+    if (!changes.length) return
+    settle(world)
+    setDirty(true)
+    if (weather === 'snow') award(['freeze'])
+    if (weatherChanges === 0) setToast(weather === 'rain' ? '🌧️ あめで はたけが そだったよ' : '🌨️ ゆきが つもって、みずが こおったよ')
+    setWeatherChanges(weatherChanges + 1)
+    playCraftSound(weather === 'rain' ? 'grow' : 'snow')
+  }, weather === 'clear' ? null : WEATHER_TICK_MS)
+  const changeWeather = () => {
+    const next = nextWeather(weather)
+    setWeather(next)
+    setWeatherChanges(0)
+    setToast(`${WEATHER_INFO[next].emoji} ${WEATHER_INFO[next].label}に なったよ`)
+    playCraftSound(next === 'rain' ? 'rain' : next === 'snow' ? 'snow' : 'select')
+  }
   const wakeUp = useEffectEvent(() => {
     setSleeping(false)
     setNight(false)
+    // ねて おきると はれる
+    setWeather('clear')
     const copper = weatherOutdoorCopper(world)
     const cane = growCaneOvernight(world)
     const gems = growAmethystOvernight(world)
-    if (copper.length || cane.length || gems.length) {
-      const message = [copper.length && 'そとの どうが すこし いろづいたよ', cane.length && 'サトウキビが のびたよ', gems.length && 'アメジストが そだったよ'].filter(Boolean).join('。')
-      commit([...copper, ...cane, ...gems], farm, 'morning', `🌅 おはよう！ ${message}`)
+    const berries = ripenBerries(world)
+    if (copper.length || cane.length || gems.length || berries.length) {
+      const message = [copper.length && 'そとの どうが すこし いろづいたよ', cane.length && 'サトウキビが のびたよ', gems.length && 'アメジストが そだったよ', berries.length && 'ベリーが なったよ'].filter(Boolean).join('。')
+      commit([...copper, ...cane, ...gems, ...berries], farm, 'morning', `🌅 おはよう！ ${message}`)
     } else {
       setToast('🌅 おはよう！ あさに なったよ')
       playCraftSound('morning')
@@ -346,13 +415,14 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     }
     setToast(null)
     setSleeping(true)
+    award(['sleep'])
     const changes = markHomeBed(world, position)
     if (changes.length) commit(changes, farm, 'sleep')
     else {
       playCraftSound('sleep')
       vibrate('tap')
     }
-  }, [night, world, commit, farm])
+  }, [night, world, commit, farm, award])
   const unlockCrafted = useCallback((made: CraftedMaterial) => {
     if (crafted.includes(made)) return
     const next = [...crafted, made]
@@ -381,7 +451,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setToast(color ? `🌀 ${materialDef(woolMaterial(color)).label}の ワープ！` : '🌀 ワープ！')
     playCraftSound('warp')
     vibrate('success')
-  }, [world, walker, walkWithCats])
+    award(['warp'])
+  }, [world, walker, walkWithCats, award])
   const board = useCallback((cart: CartRide) => {
     setRide(cart)
     setCursor({ ...cart.at, y: 0 })
@@ -622,6 +693,47 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }
       })
       commit(changes, farm, 'paint', `🧶 ${materialDef(woolMaterial(tint)).label}に そめたよ`)
+      return
+    }
+    if (mode === 'place' && isPainting(touched)) {
+      const changes = nextPainting(world, position)
+      commit(changes, farm, 'paint', `🖼️ ${materialDef(world.materialAt(position)!).label}`)
+      return
+    }
+    if (mode === 'place' && touched === 'berry_bush_ripe') {
+      commit(pickBerries(world, position), farm, 'eat', '🍒 あまずっぱい ベリー！')
+      return
+    }
+    if (mode === 'place' && touched === 'berry_bush') {
+      setToast('🌿 あめや よるの あいだに みが なるよ')
+      playCraftSound('select')
+      return
+    }
+    if (mode === 'place' && touched === 'campfire') {
+      sceneApi.current()?.sparkle(position, 'smoke')
+      const changes = warmUp(world, position)
+      if (changes.length) commit(changes, farm, 'flame', '🔥 あったかい！ こおりと ゆきが とけたよ')
+      else { setToast('🔥 ぽかぽか あったかい'); playCraftSound('flame') }
+      return
+    }
+    if (mode === 'place' && touched === 'raft') {
+      if (!floatingRaft(world, position)) { setToast('🛶 みずの うえに うかべてね'); playCraftSound('select'); return }
+      walkWithCats(position)
+      setToast('🛶 のったよ！ ⬆で こごう。きしへ すすむと おりるよ')
+      playCraftSound('select')
+      return
+    }
+    const rain = rainLevel(touched)
+    if (mode === 'place' && rain >= 0) {
+      if (rain < RAIN_FULL) {
+        setToast(`🌧️ あめが ふると みずが たまるよ（${rain}/${RAIN_FULL}）`)
+        playCraftSound('select')
+        return
+      }
+      const changes = sprinkle(world, position)
+      if (!changes.length) { setToast('🌱 ちかくに そだつ はたけが ないよ'); playCraftSound('select'); return }
+      sceneApi.current()?.sparkle(position, 'splash')
+      commit(changes, farm, 'grow', '💦 みずを まいたよ！ はたけが そだった')
       return
     }
     const nectar = hiveLevel(touched)
@@ -954,7 +1066,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     let nextFarm = cut ? { ...farm, canes: Math.min(MAX_WHEAT, (farm.canes ?? 0) + cut) } : farm
     if (gems) nextFarm = { ...nextFarm, shards: Math.min(MAX_WHEAT, (nextFarm.shards ?? 0) + gems) }
     commit(changes, gatherVegetables(addWheat(nextFarm, harvested), vegetables), cooled ? 'cool' : harvested ? 'harvest' : mode, cooled ? '⬛ ようがんが かたまった！' : undefined)
-  }, [world, farm, material, viewing, mode, wide, plan, commit, sleep, light, warp, ride, board, unlockCrafted, bee, night, setShelf, setFurnace, setLoom, setStoreAt, setNaming, openMap, playRows, setMaterial])
+  }, [world, farm, material, viewing, mode, wide, plan, commit, sleep, light, warp, walkWithCats, ride, board, unlockCrafted, bee, night, setShelf, setFurnace, setLoom, setStoreAt, setNaming, openMap, playRows, setMaterial])
   const unlockWool = useCallback((color: WoolColor) => {
     if (wool.includes(color)) return
     const next = [...wool, color]
@@ -1145,7 +1257,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     panelOpen: !!(pickerOpen || tuning || naming || nameAnimal || storeAt || mapOpen || crafting || shelf || furnace || loom || fishing || dyeTarget !== null || resetting || helpOpen || leaving),
     onInspectAnimal: (animal, cell) => setToast(`🔭 ${animalLabel(animal)} X ${cell.x} Z ${cell.z}`),
     onCompassHeading: material === 'compass' && walker ? setCompassHeading : undefined,
-    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: land.sky, lit, onPick: pick,
+    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: WEATHER_INFO[weather].sky ?? land.sky, lit, weather, onPick: pick,
     buildStart: plan?.start, onHold: plan ? undefined : hold, onAnimal: plan ? () => setToast('ブロックを えらんでね') : touchAnimal,
   })
   const sceneElement = useRef<HTMLDivElement | null>(null)
@@ -1199,17 +1311,39 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (!walker) return
     const candidates = api.current?.headings?.() ?? [api.current?.heading() ?? { x: 0, z: -1 }]
     let next = walker
+    // いかだに のっている ときは みずの うえを こぐ。きしへは あるいて おりる（みずには はいらない）
+    const rafting = floatingRaft(world, walker)
+    let rowed = false
     for (const heading of candidates) {
-      const attempt = walk(world, walker, back ? { x: -heading.x, z: -heading.z } : heading)
-      if (attempt !== walker) { next = attempt; break }
+      const dir = back ? { x: -heading.x, z: -heading.z } : heading
+      const paddled = rafting ? paddle(world, walker, dir) : null
+      if (paddled) { next = paddled; rowed = true; break }
+      const attempt = walk(world, walker, dir)
+      if (attempt !== walker && !(rafting && world.codeAt(attempt.x, attempt.y - 1, attempt.z) === WATER)) { next = attempt; break }
     }
     if (next === walker) return
     walkWithCats(next)
+    if (rowed) {
+      setDirty(true)
+      award(['raft'])
+      playCraftSound('step')
+      return
+    }
     const ground = { ...next, y: next.y - 1 }
     const underfoot = world.materialAt(ground)
     // ワープに のると つぎの ワープへ とぶ（ワープの うえを あるいている あいだは とばない）
     if (underfoot === 'portal' && world.materialAt({ ...walker, y: walker.y - 1 }) !== 'portal') {
       warp(ground)
+      return
+    }
+    // ぷるぷるブロックに のると ぽーんと はねて、すこし たつと おちてくる
+    const jump = bounce(world, next)
+    if (jump) {
+      setWalker(jump)
+      clearTimeout(landing.current)
+      landing.current = setTimeout(() => setWalker(current => current && current.x === jump.x && current.z === jump.z ? settleWalker(world, current) : current), BOUNCE_MS)
+      playCraftSound('boing')
+      vibrate('tap')
       return
     }
     // おんぷ ブロックの うえを あるくと おとが なる
@@ -1397,11 +1531,12 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       <button className={styles.icon} onClick={() => { pauseCart(); setCrafting('quick'); playCraftSound('select') }} aria-label="クラフトだいを ひらく">🛠️</button>
       <button className={styles.icon} onClick={() => { pauseCart(); setHelpOpen(true); playCraftSound('select') }} aria-label="あそびかた">❓</button>
       <button className={styles.icon} onClick={() => { setBee(null); setNight(value => !value); playCraftSound('select') }} aria-pressed={night} aria-label="よる">{night ? '🌙' : '☀️'}</button>
+      <button className={styles.icon} onClick={changeWeather} aria-label={`てんき：${WEATHER_INFO[weather].label}`}>{WEATHER_INFO[weather].emoji}</button>
       <button className={styles.icon} onClick={toggleSound} aria-pressed={sound} aria-label="おと">{sound ? '🔊' : '🔇'}</button>
     </header>
     <GamePlaySurface>
       <div className={styles.stage}>
-        <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : land.sky }}
+        <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : WEATHER_INFO[weather].sky ?? land.sky }} data-weather={weather}
           aria-label={ride ? 'トロッコ。スペースで はしる・とまる、したやじるしで むきを かえ、Enterで おりる' : walker
             ? 'ブロックの せかいを あるく。やじるしで すすむ・むきを かえ、PageUp・PageDownで のぼる・おりる、Enterで まんなかの ブロックを おく・こわす'
             : 'ブロックの せかい。やじるしで ばしょを えらび、Enterで おく・こわす。Shift＋Enterで その ブロックを えらぶ'} />
@@ -1447,6 +1582,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           <button className={styles.backward} {...backward} aria-label="うしろへ さがる">⬇</button>
         </div>}
         {toast && <p className={styles.toast} role="status">{toast}</p>}
+        <p className={styles.cheer} aria-live="polite">{cheer && <span key={cheer}>🏅 できた！ {achievement(cheer).emoji} {achievement(cheer).label}</span>}</p>
         {failed && <p className={styles.notice} role="alert">りったいの ひょうじが できなかったよ。もどって もういちど あそんでね。</p>}
         {saveFailed && <p className={styles.notice} role="alert">ほぞん できなかったよ。まえの ほぞんは そのままだよ。</p>}
         {mapOpen && <div className={styles.mapPanel} role="dialog" aria-label="せかいの ちず" onKeyDown={event => {
@@ -1672,6 +1808,16 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       onKeyDown={event => { if (event.key === 'Escape') { setHelpOpen(false); playCraftSound('select'); sceneElement.current?.focus() } }}>
       <h2>❓ あそびかた</h2>
       <div className={styles.helpBody}>
+        <section className={styles.helpSection} aria-label="できたこと">
+          <h3>🏅 できたこと {achieved.length}/{ACHIEVEMENTS.length}</h3>
+          <ul className={styles.medals}>{ACHIEVEMENTS.map(item => {
+            const done = achieved.includes(item.id)
+            return <li key={item.id} className={done ? styles.medalDone : undefined}>
+              <span aria-hidden="true">{done ? item.emoji : '❔'}</span>
+              <span><b>{item.label}</b>{done ? <small>（できた！）</small> : <small>{item.hint}</small>}</span>
+            </li>
+          })}</ul>
+        </section>
         {GUIDE_SECTIONS.map(section => (
           <section key={section.title} className={styles.helpSection}>
             <h3>{section.title}</h3>
@@ -1715,6 +1861,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🗺️ ちずを タッチすると そこへ とべるよ。✖は たから、🌀は ワープ、🛏️は ねた ベッド',
       '🧭 コンパスで ロードストーンや はたを タッチすると むきと のこりの マスが わかるよ',
       '🛤️ レールに トロッコを おいて タッチ！ えきや きばこ・レバーと くみあわせよう',
+      '🛶 いかだを みずに うかべて タッチ。⬆で こいで、きしへ すすむと おりるよ',
       '⛏️ ほらあな・アメジスト（🔮）・はっくつ（🏺）・うみの いせき（🐚）を さがそう',
     ],
   },
@@ -1726,6 +1873,11 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🐑 こむぎを あげると どうぶつと なかよしに。🧶「こわす」で けいとが とれるよ',
       '🎣 ちずの 🎣 で つり！ さかなで ネコと ともだちに なったり、すいそう（🫧）に いれられるよ',
       '🐝 ひるに すばこを タッチすると ハニカムや はちみつが とれるよ',
+      '🌧️ てんきの ボタンで あめや ゆきに。あめは はたけを そだて、ゆきは つもって みずを こおらせるよ。ねると はれるよ',
+      '🛢️ あまみずおけに あめが たまったら タッチ！ まわりの はたけに みずを まくよ',
+      '🔥 たきびを タッチすると、まわりの こおりや つもった ゆきが とけるよ',
+      '🟩 ぷるぷるブロックに あるいて のると ぽーんと はねるよ',
+      '🍒 ベリーの しげみは あめや よるに みが なるよ。🖼️ がくぶちは タッチで え が かわるよ',
     ],
   },
   {

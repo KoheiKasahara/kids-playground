@@ -27,6 +27,14 @@ export const RECIPES = [
   // おんぷ ブロックに ダイヤを はめると、きょくを ならす はこに なる
   { result: 'musicbox', ingredients: ['plank', 'note', 'diamond'] },
   { result: 'gift', ingredients: ['plank', 'plank', 'gold'] },
+  // いたを てつの わで しめた あまみずおけ
+  { result: 'rain_barrel', ingredients: ['plank', 'plank', 'iron_block'] },
+  // まるたと いたを たけで むすんだ いかだ
+  { result: 'raft', ingredients: ['wood', 'plank', 'bamboo'] },
+  // まるたを くんで たいまつで ひを つける
+  { result: 'campfire', ingredients: ['wood', 'wood', 'torch'] },
+  // はちみつと はっぱを ねりあわせた ぷるぷる
+  { result: 'jelly_block', ingredients: ['honey', 'honey', 'leaf'] },
   // はちみつの ろうに たいまつで ひを つける
   { result: 'candle', ingredients: ['honey', 'torch'] },
   { result: 'cookie', ingredients: ['chocolate', 'honey'] },
@@ -100,6 +108,8 @@ export const RECIPES = [
   { result: 'clay_urn', ingredients: ['terracotta', 'brick', 'terracotta'] },
   { result: 'sun_urn', ingredients: ['clay_urn', 'sun_sherd'] },
   { result: 'wave_urn', ingredients: ['clay_urn', 'wave_sherd'] },
+  // かみに はなで いろを つけて、いたの わくに いれる
+  { result: 'painting', ingredients: ['plank', 'paper', 'flower'] },
 ] as const satisfies readonly Recipe[]
 
 /** クラフトだいに ならべられる かず。 */

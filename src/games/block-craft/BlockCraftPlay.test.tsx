@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { isSoundEnabled } from '../../audio/sound'
 import { GAME_CATALOG } from '../gameCatalog'
-import BlockCraftPlay, { FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
+import BlockCraftPlay, { BOUNCE_MS, CHEER_MS, FUSE_MS, SLEEP_MS } from './BlockCraftPlay'
 import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, type Herd } from './animals'
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
@@ -15,9 +15,11 @@ import { NEW_WORLD } from './terrain'
 import type { CraftSceneOptions, SceneApi } from './useCraftScene'
 import { noteStep } from './notePitches'
 import { MUSIC_BEAT_MS, readMusicRows } from './useMusicBox'
+import { WEATHER_CHANGES_PER_TICK, WEATHER_INFO, WEATHER_TICK_MS } from './weather'
+import { ACHIEVEMENTS, ACHIEVEMENTS_KEY } from './achievements'
 import { playCraftSound, playNote } from './sounds'
 import { decodeGame, SAVE_KEY, type Game } from './save'
-import { blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
+import { BOUNCE_HEIGHT, blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
 
 const scene = vi.hoisted(() => ({ options: null as unknown as CraftSceneOptions, api: { current: null as SceneApi | null } }))
 vi.mock('./useCraftScene', () => ({ useCraftScene: (options: CraftSceneOptions) => { scene.options = options; return { setContainer: () => {}, failed: false, api: scene.api } } }))
@@ -126,8 +128,8 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・クラフトだい・あそびかた・よる・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(5 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(6 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
 })
 
 it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
@@ -2160,4 +2162,181 @@ it('gives friendly hints for eyedropper, unpaintable blocks, and non-soil seeds'
   await user.click(screen.getByRole('button', { name: '🖌️ ぬる' }))
   tap({ x: 8, y: 2, z: 8 })
   expect(screen.getByRole('status')).toHaveTextContent('この ブロックは ぬれないよ')
+})
+
+it('changes the weather: rain grows open fields, snow freezes open water, and neither fills the undo list', async () => {
+  const user = await start()
+  await choose(user, 'たね')
+  tap({ x: 8, y: 2, z: 8 })
+  const seed = { x: 8, y: 3, z: 8 }
+  const pond = blocks().filter(b => b.material === 'water' && world().topY(b.x, b.z) === b.y)
+  expect(pond.length).toBeGreaterThan(0)
+  expect(scene.options.weather).toBe('clear')
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：はれ' }))
+    expect(scene.options.weather).toBe('rain')
+    expect(scene.options.sky).toBe(WEATHER_INFO.rain.sky)
+    expect(playCraftSound).toHaveBeenLastCalledWith('rain')
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS) })
+    expect(world().materialAt(seed)).toBe('sprout')
+    expect(screen.getByRole('status')).toHaveTextContent('あめで はたけが そだった')
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS) })
+    expect(world().materialAt(seed)).toBe('wheat')
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：あめ' }))
+    expect(scene.options.weather).toBe('snow')
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS * Math.ceil(pond.length / WEATHER_CHANGES_PER_TICK)) })
+    expect(pond.every(p => world().materialAt(p) === 'ice')).toBe(true)
+    expect(playCraftSound).toHaveBeenLastCalledWith('snow')
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：ゆき' }))
+    expect(scene.options.weather).toBe('clear')
+    expect(scene.options.sky).toBe(biome('meadow').sky)
+  } finally { vi.useRealTimers() }
+  // ひとつ もどすと、たねを うえる まえに もどる（てんきの へんかは きろくしない）
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(seed)).toBeUndefined()
+  expect(screen.getByRole('button', { name: '↩ もどす' })).toBeDisabled()
+})
+
+it('celebrates the first craft once, shows it among the achievements and keeps it for other worlds', async () => {
+  const user = await start()
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  const list = () => within(screen.getByRole('region', { name: 'できたこと' }))
+  expect(list().getByRole('heading')).toHaveTextContent(`できたこと 0/${ACHIEVEMENTS.length}`)
+  expect(list().getByText('クラフトだいで なにか つくろう')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  await choose(user, 'クラフト')
+  tap({ x: 8, y: 2, z: 8 })
+  vi.useFakeTimers()
+  try {
+    tap({ x: 8, y: 3, z: 8 })
+    const panel = within(screen.getByRole('dialog', { name: 'クラフトだい' }))
+    fireEvent.click(panel.getByRole('button', { name: 'きを ならべる' }))
+    fireEvent.click(panel.getByRole('button', { name: 'ひかりを ならべる' }))
+    fireEvent.click(panel.getByRole('button', { name: 'たいまつを つくる' }))
+    expect(screen.getByText(/できた！ 🛠️ はじめての クラフト/)).toBeInTheDocument()
+    expect(playCraftSound).toHaveBeenLastCalledWith('craft')
+    act(() => { vi.advanceTimersByTime(CHEER_MS) })
+    expect(playCraftSound).toHaveBeenCalledWith('medal')
+    expect(screen.queryByText(/できた！/)).not.toBeInTheDocument()
+  } finally { vi.useRealTimers() }
+  expect(JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY)!)).toEqual(['craft'])
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  expect(list().getByRole('heading')).toHaveTextContent(`できたこと 1/${ACHIEVEMENTS.length}`)
+  expect(list().getByText('はじめての クラフト').closest('li')).toHaveTextContent('できた！')
+  await user.click(screen.getByRole('button', { name: 'とじる' }))
+  // べつの せかいでも のこり、もう いちど おしらせしない
+  await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+  await user.click(screen.getByRole('button', { name: /そのまま もどる/ }))
+  await user.click(screen.getByRole('button', { name: 'くさはら' }))
+  expect(screen.queryByText(/できた！/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'あそびかた' }))
+  expect(list().getByRole('heading')).toHaveTextContent(`できたこと 1/${ACHIEVEMENTS.length}`)
+})
+
+it('collects rain in a barrel and waters the field around it when it is full', async () => {
+  const land = createWorld()
+  const barrel = { x: 8, y: 3, z: 8 }, seed = { x: 9, y: 3, z: 8 }
+  editWorld(land, barrel, 'rain_barrel_two', 'place')
+  editWorld(land, { ...seed, y: 2 }, 'farmland', 'place')
+  editWorld(land, seed, 'seed', 'place')
+  const user = await start(land)
+  const sparkle = vi.fn()
+  scene.api.current = { ...api(), sparkle }
+  tap(barrel)
+  expect(screen.getByRole('status')).toHaveTextContent('あめが ふると みずが たまるよ（2/3）')
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：はれ' }))
+    act(() => { vi.advanceTimersByTime(WEATHER_TICK_MS) })
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：あめ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'てんき：ゆき' }))
+  } finally { vi.useRealTimers() }
+  expect(world().materialAt(barrel)).toBe('rain_barrel_full')
+  const grown = world().materialAt(seed)
+  tap(barrel)
+  expect(world().materialAt(barrel)).toBe('rain_barrel')
+  expect(world().materialAt(seed)).not.toBe(grown)
+  expect(sparkle).toHaveBeenCalledWith(barrel, 'splash')
+  expect(screen.getByRole('status')).toHaveTextContent('みずを まいたよ')
+  expect(playCraftSound).toHaveBeenLastCalledWith('grow')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(barrel)).toBe('rain_barrel_full')
+})
+
+it('boards a raft on the water by touch and paddles it forward with the walk pad', async () => {
+  const land = createWorld()
+  const surface = (x: number, z: number) => land.topY(x, z) >= 0 && land.materialAt({ x, y: land.topY(x, z), z }) === 'water' ? land.topY(x, z) : -1
+  const start_ = [...land.blocks()].find(b => b.material === 'water' && surface(b.x, b.z) === b.y && surface(b.x + 1, b.z) === b.y)!
+  const raft = { x: start_.x, y: start_.y + 1, z: start_.z }
+  editWorld(land, raft, 'raft', 'place')
+  const user = await start(land)
+  scene.api.current = api()
+  tap(raft)
+  expect(screen.getByRole('status')).toHaveTextContent('のったよ')
+  expect(scene.options.walker).toEqual(raft)
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  const moved = { ...raft, x: raft.x + 1 }
+  expect(scene.options.walker).toEqual(moved)
+  expect(world().materialAt(moved)).toBe('raft')
+  expect(world().materialAt(raft)).toBeUndefined()
+  expect(JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY)!)).toContain('raft')
+  // おかに おいた いかだには のれない
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  editWorld(world(), { x: 8, y: 3, z: 8 }, 'raft', 'place')
+  tap({ x: 8, y: 3, z: 8 })
+  expect(screen.getByRole('status')).toHaveTextContent('みずの うえに うかべてね')
+})
+
+it('warms up by a campfire: smoke rises and nearby ice melts, which can be undone', async () => {
+  const land = createWorld()
+  const fire = { x: 8, y: 3, z: 8 }, ice = { x: 9, y: 3, z: 8 }
+  editWorld(land, fire, 'campfire', 'place')
+  editWorld(land, ice, 'ice', 'place')
+  const user = await start(land)
+  const sparkle = vi.fn()
+  scene.api.current = { ...api(), sparkle }
+  tap(fire)
+  expect(sparkle).toHaveBeenCalledWith(fire, 'smoke')
+  expect(world().materialAt(ice)).toBe('water')
+  expect(screen.getByRole('status')).toHaveTextContent('こおりと ゆきが とけたよ')
+  expect(playCraftSound).toHaveBeenLastCalledWith('flame')
+  await user.click(screen.getByRole('button', { name: '↩ もどす' }))
+  expect(world().materialAt(ice)).toBe('ice')
+  tap(fire)
+  tap(fire)
+  expect(screen.getByRole('status')).toHaveTextContent('ぽかぽか')
+})
+
+it('changes the picture in a frame by touch and eats ripe berries from a bush', async () => {
+  const land = createWorld()
+  const frame = { x: 8, y: 3, z: 8 }, bush = { x: 9, y: 3, z: 8 }
+  editWorld(land, frame, 'painting', 'place')
+  editWorld(land, bush, 'berry_bush', 'place')
+  await start(land)
+  tap(frame)
+  expect(world().materialAt(frame)).toBe('painting_sea')
+  expect(screen.getByRole('status')).toHaveTextContent('うみの え')
+  expect(playCraftSound).toHaveBeenLastCalledWith('paint')
+  tap(bush)
+  expect(screen.getByRole('status')).toHaveTextContent('みが なるよ')
+  world().change(write => write(bush, materialCode('berry_bush_ripe')))
+  tap(bush)
+  expect(world().materialAt(bush)).toBe('berry_bush')
+  expect(screen.getByRole('status')).toHaveTextContent('ベリー')
+  expect(playCraftSound).toHaveBeenLastCalledWith('eat')
+})
+
+it('bounces up when walking onto a jelly block and comes back down', async () => {
+  const land = createWorld()
+  editWorld(land, { x: 9, y: 3, z: 8 }, 'jelly_block', 'place')
+  const user = await start(land)
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(scene.options.walker).toEqual({ x: 8, y: 3, z: 8 })
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  expect(scene.options.walker).toEqual({ x: 9, y: 4 + BOUNCE_HEIGHT, z: 8 })
+  expect(playCraftSound).toHaveBeenLastCalledWith('boing')
+  await act(() => new Promise(resolve => setTimeout(resolve, BOUNCE_MS + 50)))
+  expect(scene.options.walker).toEqual({ x: 9, y: 4, z: 8 })
 })

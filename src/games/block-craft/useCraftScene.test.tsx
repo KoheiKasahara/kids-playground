@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
-  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, useCraftScene, walkFov, type CraftSceneOptions,
+  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
 } from './useCraftScene'
 import { ANIMAL_SPAWNS, herdFrom } from './animals'
 import { FACED } from './textures'
@@ -138,9 +138,9 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   // 各コンポスターにつき木の板5枚と合成した箱1個、空の箱以外に土の面を1個。
   const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
   expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
-  // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ
+  // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ・あめと ゆき・ほしと つき
   // 建築の始点はカーソルと同じ形を使い、色だけを別に持つ。
-  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 6) * 2)
+  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 9) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)
   expect(meshesCreated).toBeGreaterThan(2)
   expect(meshDispose).toHaveBeenCalledTimes(meshesCreated)
@@ -562,3 +562,76 @@ it('adds a secondary heading candidate only when looking diagonally', () => {
   expect(headingCandidatesFromYaw(-Math.PI / 3)).toEqual([{ x: 1, z: 0 }, { x: 0, z: -1 }])
 })
 
+
+it('lets rain or snow fall around the view above the ground, and stops on a clear day', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const world = createWorld()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options({ world, weather: 'rain' }) })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const drops = scene.getObjectByName('weather') as THREE.InstancedMesh
+  const matrix = new THREE.Matrix4()
+  const position = new THREE.Vector3(), scale = new THREE.Vector3(), turn = new THREE.Quaternion()
+  const read = () => Array.from({ length: drops.count }, (_, i) => {
+    drops.getMatrixAt(i, matrix)
+    matrix.decompose(position, turn, scale)
+    return { x: position.x, y: position.y, z: position.z, tall: scale.y > scale.x }
+  })
+  let time = 16
+  const run = (ms: number) => act(() => { for (const end = time + ms; time < end; time += 16) frames.run(time) })
+  run(32)
+  expect(drops.count).toBe(MAX_WEATHER_DROPS)
+  const fallen = (from: ReturnType<typeof read>, to: ReturnType<typeof read>) => to.filter((drop, i) => drop.y < from[i].y).length
+  const rain = read()
+  expect(rain.every(drop => drop.tall)).toBe(true)
+  run(160)
+  const later = read()
+  expect(later.every(drop => drop.y > world.topY(Math.round(drop.x), Math.round(drop.z)))).toBe(true)
+  expect(later.every(drop => Math.abs(drop.x - SIZE / 2) <= SIZE && Math.abs(drop.z - SIZE / 2) <= SIZE)).toBe(true)
+  expect(fallen(rain, later)).toBeGreaterThan(MAX_WEATHER_DROPS * 0.8)
+  // ゆきは まるい つぶで、あめより ゆっくり おちる
+  view.rerender(options({ world, weather: 'snow' }))
+  run(32)
+  const snow = read()
+  expect(snow.every(drop => !drop.tall)).toBe(true)
+  expect(hexOf(drops.material as THREE.MeshBasicMaterial)).toBe('ffffff')
+  run(160)
+  const drift = read()
+  const rainFall = rain.reduce((sum, drop, i) => sum + Math.max(0, drop.y - later[i].y), 0)
+  const snowFall = snow.reduce((sum, drop, i) => sum + Math.max(0, drop.y - drift[i].y), 0)
+  expect(snowFall).toBeLessThan(rainFall / 3)
+  view.rerender(options({ world, weather: 'clear' }))
+  run(32)
+  expect(drops.count).toBe(0)
+  view.unmount()
+})
+const hexOf = (material: THREE.MeshBasicMaterial) => material.color.getHexString()
+
+it('shows stars and a moon far away in the night sky only, following the camera', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options({ world }) })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene, camera] = resources.render.mock.lastCall as [THREE.Scene, THREE.PerspectiveCamera]
+  const stars = scene.getObjectByName('stars') as THREE.InstancedMesh
+  const moon = scene.getObjectByName('moon')!
+  expect(stars.count).toBe(STAR_COUNT)
+  expect(stars.parent!.visible).toBe(false)
+  view.rerender(options({ world, night: true }))
+  expect(stars.parent!.visible).toBe(true)
+  expect(stars.parent!.position.equals(camera.position)).toBe(true)
+  // ほしと つきは そらの うえの ほうで、カメラが みえる きょりの なか
+  const matrix = new THREE.Matrix4(), at = new THREE.Vector3()
+  for (let i = 0; i < STAR_COUNT; i++) {
+    stars.getMatrixAt(i, matrix)
+    at.setFromMatrixPosition(matrix)
+    expect(at.y).toBeGreaterThan(0)
+    expect(at.length()).toBeLessThan(camera.far)
+  }
+  expect(moon.position.y).toBeGreaterThan(0)
+  view.rerender(options({ world, night: false }))
+  expect(stars.parent!.visible).toBe(false)
+  view.unmount()
+})

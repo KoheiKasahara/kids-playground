@@ -1,4 +1,5 @@
 import { bannerThread } from './banners'
+import { RAIN_BARRELS, rainLevel } from './weather'
 import { plantedPot, POT_FLOWERS, copperStage, MATERIAL_DEFS, WAYMARKS, pickAs, unwaxedCopper, type Material } from './world'
 
 /** ブロックの もようの おおきさ（ドット）。 */
@@ -214,6 +215,20 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
     case 'melon': return x % 4 === 0 ? -0.4 : x % 4 === 2 && noise > 0.5 ? 0.25 : n
     case 'hive_sensor': case 'hive_sensor_on':
       return x >= 4 && x <= 11 && y >= 3 && y <= 12 && (x % 3 === 1) && y < x + 2 ? 0.65 : n - 0.12
+    // いたの すじと、てつの わ。まんなかの めもりが みずの かず
+    case 'rain_barrel': case 'rain_barrel_one': case 'rain_barrel_two': case 'rain_barrel_full': {
+      if (y === 3 || y === 12) return -0.5 + n
+      if (x >= 7 && x <= 8 && y >= 5 && y <= 10) return 10 - y < rainLevel(material) * 2 ? 0.75 : -0.25
+      return x % 4 === 0 ? -0.3 + n : n
+    }
+    // ならべた いたと、むすんだ たけの ひも
+    // したは くんだ まるた、うえは ゆらめく ほのお
+    case 'campfire': return y >= 9 ? ((x + y) % 5 === 0 ? -0.4 : 0.15 + n) : y % 3 === 0 ? -0.55 : -0.3 + n
+    // ふわふわの ゆき（ところどころ あおみがかる）
+    case 'snow_layer': return noise > 0.85 ? -0.12 : n * 0.5
+    // ぷるぷるの なかに ちいさな かたまり
+    case 'jelly_block': return x >= 5 && x <= 10 && y >= 5 && y <= 10 ? -0.2 + n : x === 0 || y === 0 || x === 15 || y === 15 ? -0.12 : 0.12 + n * 0.5
+    case 'raft': return x % 4 === 0 ? -0.35 + n : y === 3 || y === 12 ? 0.3 : n
     case 'beehive': case 'beehive_one': case 'beehive_two': case 'beehive_full': {
       if (y >= 5 && y <= 7 && x >= 4 && x <= 11) return -0.8
       const level = material === 'beehive_full' ? 3 : material === 'beehive_two' ? 2 : material === 'beehive_one' ? 1 : 0
@@ -327,6 +342,7 @@ const ORE_STONE = hex('#838891')
 const TRUNK = hex('#8a5a2b')
 const DIRT = hex('#ae7950')
 const PLANK = hex('#e0b46c')
+const WATER = hex('#53b9e4')
 const PUMPKIN = hex('#ef8a1f')
 const MUSHROOM_STEM = hex('#f2e6d0')
 const COAL = hex('#2f3440')
@@ -402,6 +418,13 @@ function sprite(material: Material, x: number, y: number, noise: number, base: R
         if (Math.abs(x - center) <= 1 && y <= tip) return shade(base, y >= tip - 1 ? 0.77 : n - 0.13)
       }
       return null
+    }
+    // まるい しげみ。みが なると あかい つぶ
+    case 'berry_bush': case 'berry_bush_ripe': {
+      const r = Math.hypot((x - 7.5) / 7.5, (y - 6.5) / 6.5)
+      if (r > 1 || (r > 0.8 && noise > 0.6)) return null
+      if (material === 'berry_bush_ripe' && (x * 5 + y * 3) % 7 === 0 && y > 1) return shade([206, 44, 64], n)
+      return shade(base, noise > 0.7 ? 0.18 : -0.1 + n)
     }
     case 'azalea': case 'flowering_azalea': case 'azalea_leaves': {
       if (material !== 'azalea_leaves' && y < 5) return x === 7 || x === 8 ? shade(TRUNK, n) : null
@@ -488,7 +511,7 @@ function sprite(material: Material, x: number, y: number, noise: number, base: R
 }
 
 /** うえと よこで もようが ちがう ブロック（くさは うえが みどりで よこが つち、きは うえに ねんりん）。 */
-export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', ...POT_FLOWERS.map(plantedPot)]
+export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', ...POT_FLOWERS.map(plantedPot), ...RAIN_BARRELS]
 export type Face = 'side' | 'top' | 'bottom'
 const FACE_SEEDS: Record<Face, number> = { side: 0, top: 101, bottom: 211 }
 
@@ -501,6 +524,15 @@ function cap(material: Material, face: Face, x: number, y: number, noise: number
   const n = (noise - 0.5) * 0.16
   const ring = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))
   switch (material) {
+    // うえから みると、ふちの なかに たまった みず（たまるほど あかるい みずいろ）
+    case 'rain_barrel':
+    case 'rain_barrel_one':
+    case 'rain_barrel_two':
+    case 'rain_barrel_full': {
+      if (face === 'bottom' || ring >= 6.5) return shade(base, (face === 'bottom' ? -0.2 : 0.1) + n)
+      const level = rainLevel(material)
+      return level ? shade(WATER, (level - 2) * 0.12 + ((x + y * 2) % 9 === 0 ? 0.25 : n)) : shade(base, -0.55 + n)
+    }
     case 'waymark_north':
     case 'waymark_east':
     case 'waymark_south':
@@ -565,8 +597,44 @@ function hasPatina(x: number, y: number, stage: number) {
 }
 
 /** よこの めんの もよう。 */
+/** がくぶちの え（y は したから うえ）。 */
+function paintingPixel(material: Material, x: number, y: number, noise: number): Rgb {
+  const n = (noise - 0.5) * 0.12
+  if (x === 0 || y === 0 || x === 15 || y === 15) return shade([111, 72, 41], n - 0.1)
+  if (x === 1 || y === 1 || x === 14 || y === 14) return shade([178, 128, 74], n)
+  switch (material) {
+    case 'painting_sea': {
+      if (y < 7) return shade([46, 116, 186], (x + y) % 4 === 0 ? 0.3 : n)
+      if (y < 9 && x >= 6 && x <= 10) return shade([140, 86, 46], n)
+      if (x === 8 && y < 13) return shade([241, 236, 222], n)
+      return shade([150, 205, 238], n)
+    }
+    case 'painting_flower': {
+      if (x >= 7 && x <= 8 && y < 9) return shade([67, 140, 64], n)
+      const petals = Math.hypot(x - 7.5, y - 10.5)
+      if (petals < 1.5) return shade([244, 206, 64], n)
+      if (petals < 3.6) return shade([234, 104, 152], n)
+      return shade([246, 233, 205], n)
+    }
+    case 'painting_night': {
+      if (Math.hypot(x - 10.5, y - 10.5) < 2.2 && Math.hypot(x - 11.5, y - 11.5) >= 2) return shade([250, 236, 160], n)
+      if ((x * 7 + y * 3) % 11 === 0) return [255, 255, 236]
+      return shade(y < 4 ? [38, 54, 92] : [24, 32, 66], n)
+    }
+    default: {
+      if (Math.hypot(x - 11, y - 11) < 2) return shade([250, 214, 72], n)
+      if (y < 5 + Math.round(2 * Math.sin(x / 2.5))) return shade([96, 168, 82], n)
+      return shade([160, 214, 240], n)
+    }
+  }
+}
+
 function side(material: Material, x: number, y: number, noise: number, base: Rgb): Rgb {
   switch (material) {
+    case 'painting':
+    case 'painting_sea':
+    case 'painting_flower':
+    case 'painting_night': return paintingPixel(material, x, y, noise)
     case 'copper_bulb':
     case 'copper_bulb_lit':
     case 'copper_bulb_powered':

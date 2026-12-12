@@ -340,6 +340,27 @@ export const MATERIALS = [
   { id: 'amethyst_shard', label: 'アメジストの かけら', color: '#b591db', emoji: '💜', cross: true, passable: true, height: 0.47, width: 0.48 },
   { id: 'spyglass', label: 'ぼうえんきょう', color: '#c98556', emoji: '🔭', cross: true, passable: true, width: 0.85, height: 0.75 },
   ...WAYMARKS.map((id, i) => ({ id, label: WAYMARK_LABELS[i] + 'の みちしるべ', emoji: WAYMARK_ARROWS[i], color: '#c59961', height: 0.09, width: 0.9, depth: 0.9, passable: true })),
+  // あめが ふると みずが たまる おけ（いっぱいで タッチすると まわりの はたけに みずを まく）
+  { id: 'rain_barrel', label: 'あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92 },
+  { id: 'rain_barrel_one', label: 'みずが すこしの あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
+  { id: 'rain_barrel_two', label: 'みずが はんぶんの あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
+  { id: 'rain_barrel_full', label: 'みずが いっぱいの あまみずおけ', color: '#8b6a44', emoji: '💧', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
+  // みずに うかべて のる。のっている あいだは いっしょに みずの うえを すすむ
+  { id: 'raft', label: 'いかだ', color: '#c49a5a', emoji: '🛶', width: 0.96, height: 0.18, passable: true },
+  // タッチすると けむりが あがり、まわりの こおりや つもった ゆきが とける
+  { id: 'campfire', label: 'たきび', color: '#e8762b', emoji: '🔥', glow: true, width: 0.9, height: 0.45 },
+  // ゆきの ひに じめんに うすく つもる（たきびで とける）
+  { id: 'snow_layer', label: 'つもった ゆき', color: '#f4f8fd', emoji: '🌨️', height: 0.12, passable: true },
+  // がくぶち：タッチすると え が かわる
+  { id: 'painting', label: 'がくぶち', color: '#8a5a34', emoji: '🖼️' },
+  { id: 'painting_sea', label: 'うみの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  { id: 'painting_flower', label: 'はなの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  { id: 'painting_night', label: 'よぞらの え', color: '#8a5a34', emoji: '🖼️', hidden: true, pickAs: 'painting' },
+  // あるいて のると ぽーんと はねる
+  { id: 'jelly_block', label: 'ぷるぷるブロック', color: '#7fd36b', emoji: '🟩', opacity: 0.85 },
+  // あめや よるの あいだに みが なる しげみ（タッチで たべる）
+  { id: 'berry_bush', label: 'ベリーの しげみ', color: '#3f7f3a', emoji: '🌿', plant: true, cross: true, width: 0.9, height: 0.8 },
+  { id: 'berry_bush_ripe', label: 'みの なった しげみ', color: '#3f7f3a', emoji: '🍒', plant: true, cross: true, width: 0.9, height: 0.8, hidden: true, pickAs: 'berry_bush' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -381,11 +402,11 @@ export type BlockCategory = {
 /** ブロックいちらんの カテゴリ（ぜんぶの PALETTE ブロックを 1つずつ ふくむ）。 */
 export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
   { id: 'nature', label: 'しぜん', emoji: '🌱', items: ['grass', 'dirt', 'stone', 'sand', 'sandstone', 'snow', 'ice', 'water', 'lava', 'obsidian', 'cloud', 'sponge',
-    'basalt', 'prismarine', 'quartz', 'gravel', 'clay', 'iron_ore', 'copper_ore', 'gold_ore',
+    'basalt', 'prismarine', 'quartz', 'gravel', 'clay', 'snow_layer', 'iron_ore', 'copper_ore', 'gold_ore',
     'diamond_ore', 'lapis', 'moss', 'smooth_basalt', 'calcite', 'amethyst_block', 'budding_amethyst', 'amethyst_shard'] },
   { id: 'plants', label: 'き・はな', emoji: '🌳', items: ['wood', 'leaf', 'sakura', 'bamboo', 'cactus', 'sapling', 'flower', 'tallgrass', 'seed', 'mushroom', 'mushcap', 'hay', 'coral', 'shell',
     'kelp', 'sea_pickle', 'beehive', 'poppy', 'cornflower', 'oxeye_daisy', 'sunflower', 'carrot_start',
-    'potato_start', 'beetroot_start', 'composter', 'azalea', 'flowering_azalea', 'bone_meal', 'sugar_cane'] },
+    'potato_start', 'beetroot_start', 'composter', 'azalea', 'flowering_azalea', 'bone_meal', 'sugar_cane', 'berry_bush'] },
   { id: 'build', label: 'たてもの', emoji: '🧱', items: ['plank', 'brick', 'stonebrick', 'glass', 'slab', 'stairs', 'ladder', 'fence', 'door', 'bookshelf', 'carpet',
     'gate', 'terracotta', 'smooth_stone', 'cracked_brick', 'iron_block', 'copper_block', 'scaffolding', 'chain',
     'iron_bars', 'mossy_brick', 'chiseled_brick', 'iron_door', 'iron_trapdoor', 'cut_copper', 'chiseled_copper', 'copper_grate',
@@ -397,7 +418,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'wool_purple', 'wool_navy', 'wool_cyan', 'wool_green', 'wool_lime', 'wool_brown', 'wool_black', 'wool_gray',
     'wool_light_gray', 'carpet_white', 'carpet_pink', 'carpet_yellow', 'carpet_blue', 'carpet_red', 'carpet_orange', 'carpet_magenta',
     'carpet_purple', 'carpet_navy', 'carpet_cyan', 'carpet_green', 'carpet_lime', 'carpet_brown', 'carpet_black', 'carpet_gray',
-    'carpet_light_gray', 'banner_plain', 'banner_stripe', 'banner_cross', 'banner_diamond', 'banner_flower', 'moss_carpet'] },
+    'carpet_light_gray', 'banner_plain', 'banner_stripe', 'banner_cross', 'banner_diamond', 'banner_flower', 'moss_carpet', 'painting'] },
   { id: 'food', label: 'たべもの', emoji: '🎂', items: ['pumpkin', 'melon', 'honey', 'cake', 'chocolate', 'cookie',
     'cod', 'salmon', 'tropical_fish', 'cooked_cod', 'cooked_salmon', 'honeycomb', 'carrot', 'potato',
     'beetroot', 'sugar', 'pumpkin_pie'] },
@@ -406,7 +427,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
-    'waymark_south', 'waymark_west'] },
+    'waymark_south', 'waymark_west', 'rain_barrel', 'raft', 'campfire', 'jelly_block'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10
@@ -564,6 +585,7 @@ const water = materialCode('water')
 const lava = materialCode('lava')
 const snow = materialCode('snow')
 const ice = materialCode('ice')
+const raft = materialCode('raft')
 const obsidian = materialCode('obsidian')
 
 export type CellChange = Readonly<Position & { before: number; after: number }>
@@ -1325,7 +1347,7 @@ const rungAt = (world: World, x: number, y: number, z: number) => !!CLIMBABLE[wo
 
 function fall(world: World, p: Position): Position {
   let y = p.y
-  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && !solidAt(world, p.x, y - 1, p.z)
+  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && world.codeAt(p.x, y, p.z) !== raft && !solidAt(world, p.x, y - 1, p.z)
     && !rungAt(world, p.x, y, p.z) && !rungAt(world, p.x, y - 1, p.z)) y--
   return { ...p, y }
 }
@@ -1400,6 +1422,32 @@ export function settleWalker(world: World, walker: Position): Position {
 /** その れつの いちばん うえの じめんに たつ（そらの しまや やねの うえでも、みえている ばしょから はじまる）。 */
 export function startWalker(world: World, x: number, z: number): Position {
   return settleWalker(world, { x, y: Math.max(1, world.topY(x, z, true) + 1), z })
+}
+
+/** みずの うえに うかんだ いかだ（その うえに のっていると こげる）。 */
+export const floatingRaft = (world: World, at: Position) => world.codeAt(at.x, at.y, at.z) === raft && world.codeAt(at.x, at.y - 1, at.z) === water
+/** のっている いかだを となりの みずの うえへ こぐ。すすめなければ null（きしへは walk で おりる）。 */
+export function paddle(world: World, from: Position, dir: { x: number; z: number }): Position | null {
+  if (!floatingRaft(world, from)) return null
+  const next = { x: from.x + dir.x, y: from.y, z: from.z + dir.z }
+  if (!inside(world, next) || world.codeAt(next.x, next.y, next.z) || world.codeAt(next.x, next.y - 1, next.z) !== water
+    || solidAt(world, next.x, next.y + 1, next.z)) return null
+  world.change(write => { write(from, 0); write(next, raft) })
+  return next
+}
+
+/** ぷるぷるブロックで はねる たかさ。 */
+export const BOUNCE_HEIGHT = 3
+/** ぷるぷるブロックの うえに いると、あたまの うえが あいている ぶんだけ（BOUNCE_HEIGHT まで）とびあがる。はねなければ null。 */
+export function bounce(world: World, at: Position): Position | null {
+  if (world.materialAt({ ...at, y: at.y - 1 }) !== 'jelly_block') return null
+  let top = at
+  for (let rise = 1; rise <= BOUNCE_HEIGHT; rise++) {
+    const up = { ...at, y: at.y + rise }
+    if (!inside(world, up) || !bodyFree(world, up)) break
+    top = up
+  }
+  return top === at ? null : top
 }
 
 export function walk(world: World, from: Position, dir: { x: number; z: number }): Position {
