@@ -15,7 +15,7 @@ import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game, type ShelfBooks } from './save'
 import {
   definitionAt, arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, copperStage, eatFood, editWorld, explode, extendScaffold, fertilize, firingMessage, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, landingNear, markHomeBed, materialCode, materialDef, netMaterialChange, nearestConduit, nextPortal,
-  isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
+  floatingRaft, paddle, isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
 import { useCraftScene, type SceneApi, type Sparkle } from './useCraftScene'
@@ -66,6 +66,7 @@ const CHIMES: Record<'snowman' | 'bell' | 'musicbox', { message: string; sparkle
 }
 type HistoryEntry = { farm: Farm } & ({ changes: Changes; trip?: symbol } | { world: World })
 const OBSIDIAN = materialCode('obsidian')
+const WATER = materialCode('water')
 /** ばくだんに ひが ついてから はじけるまで [ms]。 */
 export const FUSE_MS = 1600
 /** できたことの おしらせを だしている じかん [ms]。 */
@@ -687,6 +688,13 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       commit(changes, farm, 'paint', `🧶 ${materialDef(woolMaterial(tint)).label}に そめたよ`)
       return
     }
+    if (mode === 'place' && touched === 'raft') {
+      if (!floatingRaft(world, position)) { setToast('🛶 みずの うえに うかべてね'); playCraftSound('select'); return }
+      walkWithCats(position)
+      setToast('🛶 のったよ！ ⬆で こごう。きしへ すすむと おりるよ')
+      playCraftSound('select')
+      return
+    }
     const rain = rainLevel(touched)
     if (mode === 'place' && rain >= 0) {
       if (rain < RAIN_FULL) {
@@ -1030,7 +1038,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     let nextFarm = cut ? { ...farm, canes: Math.min(MAX_WHEAT, (farm.canes ?? 0) + cut) } : farm
     if (gems) nextFarm = { ...nextFarm, shards: Math.min(MAX_WHEAT, (nextFarm.shards ?? 0) + gems) }
     commit(changes, gatherVegetables(addWheat(nextFarm, harvested), vegetables), cooled ? 'cool' : harvested ? 'harvest' : mode, cooled ? '⬛ ようがんが かたまった！' : undefined)
-  }, [world, farm, material, viewing, mode, wide, plan, commit, sleep, light, warp, ride, board, unlockCrafted, bee, night, setShelf, setFurnace, setLoom, setStoreAt, setNaming, openMap, playRows, setMaterial])
+  }, [world, farm, material, viewing, mode, wide, plan, commit, sleep, light, warp, walkWithCats, ride, board, unlockCrafted, bee, night, setShelf, setFurnace, setLoom, setStoreAt, setNaming, openMap, playRows, setMaterial])
   const unlockWool = useCallback((color: WoolColor) => {
     if (wool.includes(color)) return
     const next = [...wool, color]
@@ -1275,12 +1283,24 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (!walker) return
     const candidates = api.current?.headings?.() ?? [api.current?.heading() ?? { x: 0, z: -1 }]
     let next = walker
+    // いかだに のっている ときは みずの うえを こぐ。きしへは あるいて おりる（みずには はいらない）
+    const rafting = floatingRaft(world, walker)
+    let rowed = false
     for (const heading of candidates) {
-      const attempt = walk(world, walker, back ? { x: -heading.x, z: -heading.z } : heading)
-      if (attempt !== walker) { next = attempt; break }
+      const dir = back ? { x: -heading.x, z: -heading.z } : heading
+      const paddled = rafting ? paddle(world, walker, dir) : null
+      if (paddled) { next = paddled; rowed = true; break }
+      const attempt = walk(world, walker, dir)
+      if (attempt !== walker && !(rafting && world.codeAt(attempt.x, attempt.y - 1, attempt.z) === WATER)) { next = attempt; break }
     }
     if (next === walker) return
     walkWithCats(next)
+    if (rowed) {
+      setDirty(true)
+      award(['raft'])
+      playCraftSound('step')
+      return
+    }
     const ground = { ...next, y: next.y - 1 }
     const underfoot = world.materialAt(ground)
     // ワープに のると つぎの ワープへ とぶ（ワープの うえを あるいている あいだは とばない）
@@ -1803,6 +1823,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '🗺️ ちずを タッチすると そこへ とべるよ。✖は たから、🌀は ワープ、🛏️は ねた ベッド',
       '🧭 コンパスで ロードストーンや はたを タッチすると むきと のこりの マスが わかるよ',
       '🛤️ レールに トロッコを おいて タッチ！ えきや きばこ・レバーと くみあわせよう',
+      '🛶 いかだを みずに うかべて タッチ。⬆で こいで、きしへ すすむと おりるよ',
       '⛏️ ほらあな・アメジスト（🔮）・はっくつ（🏺）・うみの いせき（🐚）を さがそう',
     ],
   },

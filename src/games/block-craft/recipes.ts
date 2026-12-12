@@ -29,6 +29,8 @@ export const RECIPES = [
   { result: 'gift', ingredients: ['plank', 'plank', 'gold'] },
   // いたを てつの わで しめた あまみずおけ
   { result: 'rain_barrel', ingredients: ['plank', 'plank', 'iron_block'] },
+  // まるたと いたを たけで むすんだ いかだ
+  { result: 'raft', ingredients: ['wood', 'plank', 'bamboo'] },
   // はちみつの ろうに たいまつで ひを つける
   { result: 'candle', ingredients: ['honey', 'torch'] },
   { result: 'cookie', ingredients: ['chocolate', 'honey'] },

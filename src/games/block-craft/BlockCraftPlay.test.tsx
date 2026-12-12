@@ -2263,3 +2263,27 @@ it('collects rain in a barrel and waters the field around it when it is full', a
   await user.click(screen.getByRole('button', { name: '↩ もどす' }))
   expect(world().materialAt(barrel)).toBe('rain_barrel_full')
 })
+
+it('boards a raft on the water by touch and paddles it forward with the walk pad', async () => {
+  const land = createWorld()
+  const surface = (x: number, z: number) => land.topY(x, z) >= 0 && land.materialAt({ x, y: land.topY(x, z), z }) === 'water' ? land.topY(x, z) : -1
+  const start_ = [...land.blocks()].find(b => b.material === 'water' && surface(b.x, b.z) === b.y && surface(b.x + 1, b.z) === b.y)!
+  const raft = { x: start_.x, y: start_.y + 1, z: start_.z }
+  editWorld(land, raft, 'raft', 'place')
+  const user = await start(land)
+  scene.api.current = api()
+  tap(raft)
+  expect(screen.getByRole('status')).toHaveTextContent('のったよ')
+  expect(scene.options.walker).toEqual(raft)
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  const moved = { ...raft, x: raft.x + 1 }
+  expect(scene.options.walker).toEqual(moved)
+  expect(world().materialAt(moved)).toBe('raft')
+  expect(world().materialAt(raft)).toBeUndefined()
+  expect(JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY)!)).toContain('raft')
+  // おかに おいた いかだには のれない
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  editWorld(world(), { x: 8, y: 3, z: 8 }, 'raft', 'place')
+  tap({ x: 8, y: 3, z: 8 })
+  expect(screen.getByRole('status')).toHaveTextContent('みずの うえに うかべてね')
+})

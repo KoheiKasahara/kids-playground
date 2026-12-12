@@ -221,6 +221,8 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
       if (x >= 7 && x <= 8 && y >= 5 && y <= 10) return 10 - y < rainLevel(material) * 2 ? 0.75 : -0.25
       return x % 4 === 0 ? -0.3 + n : n
     }
+    // ならべた いたと、むすんだ たけの ひも
+    case 'raft': return x % 4 === 0 ? -0.35 + n : y === 3 || y === 12 ? 0.3 : n
     case 'beehive': case 'beehive_one': case 'beehive_two': case 'beehive_full': {
       if (y >= 5 && y <= 7 && x >= 4 && x <= 11) return -0.8
       const level = material === 'beehive_full' ? 3 : material === 'beehive_two' ? 2 : material === 'beehive_one' ? 1 : 0

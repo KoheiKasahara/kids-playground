@@ -345,6 +345,8 @@ export const MATERIALS = [
   { id: 'rain_barrel_one', label: 'みずが すこしの あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
   { id: 'rain_barrel_two', label: 'みずが はんぶんの あまみずおけ', color: '#8b6a44', emoji: '🛢️', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
   { id: 'rain_barrel_full', label: 'みずが いっぱいの あまみずおけ', color: '#8b6a44', emoji: '💧', width: 0.84, height: 0.92, hidden: true, pickAs: 'rain_barrel' },
+  // みずに うかべて のる。のっている あいだは いっしょに みずの うえを すすむ
+  { id: 'raft', label: 'いかだ', color: '#c49a5a', emoji: '🛶', width: 0.96, height: 0.18, passable: true },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -411,7 +413,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
-    'waymark_south', 'waymark_west', 'rain_barrel'] },
+    'waymark_south', 'waymark_west', 'rain_barrel', 'raft'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10
@@ -569,6 +571,7 @@ const water = materialCode('water')
 const lava = materialCode('lava')
 const snow = materialCode('snow')
 const ice = materialCode('ice')
+const raft = materialCode('raft')
 const obsidian = materialCode('obsidian')
 
 export type CellChange = Readonly<Position & { before: number; after: number }>
@@ -1330,7 +1333,7 @@ const rungAt = (world: World, x: number, y: number, z: number) => !!CLIMBABLE[wo
 
 function fall(world: World, p: Position): Position {
   let y = p.y
-  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && !solidAt(world, p.x, y - 1, p.z)
+  while (y > 1 && definitionAt(world.codeAt(p.x, y, p.z))?.ladder === undefined && world.codeAt(p.x, y, p.z) !== raft && !solidAt(world, p.x, y - 1, p.z)
     && !rungAt(world, p.x, y, p.z) && !rungAt(world, p.x, y - 1, p.z)) y--
   return { ...p, y }
 }
@@ -1405,6 +1408,18 @@ export function settleWalker(world: World, walker: Position): Position {
 /** その れつの いちばん うえの じめんに たつ（そらの しまや やねの うえでも、みえている ばしょから はじまる）。 */
 export function startWalker(world: World, x: number, z: number): Position {
   return settleWalker(world, { x, y: Math.max(1, world.topY(x, z, true) + 1), z })
+}
+
+/** みずの うえに うかんだ いかだ（その うえに のっていると こげる）。 */
+export const floatingRaft = (world: World, at: Position) => world.codeAt(at.x, at.y, at.z) === raft && world.codeAt(at.x, at.y - 1, at.z) === water
+/** のっている いかだを となりの みずの うえへ こぐ。すすめなければ null（きしへは walk で おりる）。 */
+export function paddle(world: World, from: Position, dir: { x: number; z: number }): Position | null {
+  if (!floatingRaft(world, from)) return null
+  const next = { x: from.x + dir.x, y: from.y, z: from.z + dir.z }
+  if (!inside(world, next) || world.codeAt(next.x, next.y, next.z) || world.codeAt(next.x, next.y - 1, next.z) !== water
+    || solidAt(world, next.x, next.y + 1, next.z)) return null
+  world.change(write => { write(from, 0); write(next, raft) })
+  return next
 }
 
 export function walk(world: World, from: Position, dir: { x: number; z: number }): Position {

@@ -15,6 +15,7 @@ export const ACHIEVEMENTS = [
   { id: 'warp', emoji: '🌀', label: 'ワープで ひとっとび', hint: 'ワープを 2つ おいて タッチしよう' },
   { id: 'dragon', emoji: '🐉', label: 'ドラゴンが うまれた', hint: 'たまごを つくって タッチしよう' },
   { id: 'freeze', emoji: '🌨️', label: 'ゆきの ひ', hint: 'てんきを ゆきに して みずを こおらせよう' },
+  { id: 'raft', emoji: '🛶', label: 'いかだで こぎだす', hint: 'いかだを みずに うかべて のろう' },
 ] as const
 export type AchievementId = typeof ACHIEVEMENTS[number]['id']
 export type Achievement = typeof ACHIEVEMENTS[number]
