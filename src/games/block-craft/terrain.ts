@@ -306,6 +306,7 @@ export function crystalMine(d: Draft, mouth: Spot, dx: number, dz: number): bool
   d.set(approach.x, floor + 1, approach.z, 'minecart')
   const lapis = cell(6, -2)
   d.set(lapis.x, floor + 1, lapis.z, 'lapis')
+  d.set(lapis.x, floor + 2, lapis.z, 'amethyst_shard')
   // 部屋の左右に鉱脈が露出し、足元の鉱石は床を掘って見つけられる。
   for (const side of [-1, 1]) {
     for (const forward of [7, 8]) {
@@ -408,6 +409,7 @@ export function giantTree(d: Draft, x: number, z: number, tall: number, stairs =
     d.set(x + dx, ground + deck, z + dz, 'plank')
     d.fill(x + dx, z + dz, ground + deck + 1, ground + deck + 2, null)
   }
+  d.set(x - 2, ground + deck + 1, z, 'spyglass')
   d.set(x - 2, ground + deck + 1, z - 2, 'lamp')
   d.set(x + 3, ground + deck + 1, z + 3, 'lamp')
 }
@@ -450,6 +452,7 @@ export function cabin(d: Draft, x: number, z: number, door: Spot = { x: 0, z: 1 
   level(d, flagX, flagZ, floor, 'stone')
   d.set(flagX, floor, flagZ, 'stone')
   d.set(flagX, floor + 1, flagZ, door.x ? 'flag_blue_diamond_x' : 'flag_blue_diamond_z')
+  d.set(x - door.x - door.z, floor + 1, z - door.z + door.x, roof === 'obsidian' ? 'furnace' : 'bed')
   d.set(x, floor + 1, z, 'carpet_navy')
   d.set(x + door.x, floor + 1, z + door.z, 'carpet_blue')
 }
@@ -563,6 +566,7 @@ export function pyramid(d: Draft, x: number, z: number, radius: number, material
   if (!room) return
   for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]] as const) d.set(x + dx, base + 1, z + dz, 'gold')
   d.set(x, base + 3, z, 'lamp')
+  d.set(x, base + 1, z - 2, 'sun_urn')
 }
 
 /** ようがんの ふきだす やま。ながれる ようがんの すじも つける。 */
@@ -595,6 +599,9 @@ export function igloo(d: Draft, x: number, z: number) {
     if (r > 2.4 && r <= 3.5 && !entrance) d.set(x + dx, ground + dy, z + dz, 'snow')
   })
   d.set(x, ground + 3, z, 'lamp')
+  d.set(x, ground + 1, z, 'carpet_blue')
+  d.set(x - 1, ground + 1, z - 1, 'bed')
+  d.set(x + 1, ground + 1, z - 1, 'candle')
 }
 
 export function snowman(d: Draft, x: number, z: number) {
@@ -628,6 +635,7 @@ export function lighthouse(d: Draft, x: number, z: number) {
   })
   square(2, (dx, dz) => d.set(x + dx, ground + 9, z + dz, 'stonebrick'))
   d.set(x, ground + 10, z, 'lamp')
+  d.set(x, ground + 1, z - 1, 'tropical_aquarium')
   for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) d.set(x + dx, ground + 10, z + dz, 'glass')
   square(1, (dx, dz) => d.set(x + dx, ground + 11, z + dz, 'brick'))
 }
@@ -751,6 +759,7 @@ export function castle(d: Draft, x: number, z: number) {
   for (const dx of [5, 6]) d.set(x + dx, ground + 1, z + 5, 'redstone_wire')
   d.set(x + 5, ground + 1, z + 1, 'gold')
   d.set(x + 6, ground + 1, z + 1, 'emerald')
+  d.set(x + 6, ground + 2, z + 1, 'note')
   // 門の左手に並ぶドラム。側面から土台の素材を見比べられる。
   for (const [i, base] of (['stone', 'sand', 'glass'] as const).entries()) {
     d.set(x - 6 + i, ground + 1, z + 5, base)

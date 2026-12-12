@@ -442,6 +442,14 @@ it('starts a wide new world in each land with its own sky and animals, and resum
   } finally { vi.mocked(Math.random).mockRestore() }
 })
 
+it('puts the saved game before all new worlds', () => {
+  writeGame({ world: createWorld(), biome: 'meadow', wheat: 0, herd: herdFrom(ANIMAL_SPAWNS), seed: 0 })
+  mount()
+  const resume = screen.getByRole('button', { name: /つづきから あそぶ/ })
+  const lands = screen.getByRole('group', { name: 'あたらしい せかいを えらぶ' })
+  expect(resume.compareDocumentPosition(lands)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
 it('offers every land on the title', () => {
   mount()
   const lands = screen.getByRole('group', { name: 'あたらしい せかいを えらぶ' })

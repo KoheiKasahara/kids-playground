@@ -5,7 +5,7 @@ import {
 } from './terrain'
 import type { Dimensions, Material, WoolColor, World } from './world'
 
-export type BiomeId = 'meadow' | 'desert' | 'snow' | 'island' | 'forest' | 'volcano' | 'sky' | 'castle' | 'crystal' | 'adventure'
+export type BiomeId = 'meadow' | 'desert' | 'snow' | 'island' | 'forest' | 'volcano' | 'sky' | 'castle' | 'crystal' | 'adventure' | 'sakura' | 'aquarium'
 export type AnimalSpec = { kind: AnimalKind; wool?: WoolColor }
 export type Biome = {
   id: BiomeId; label: string; emoji: string
@@ -64,7 +64,9 @@ const createMeadow = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, 
     },
     decorate() {
       oaks(g, 620)
-      plants(g, 330, 'flower')
+      plants(g, 180, 'flower')
+      plants(g, 75, 'cornflower')
+      plants(g, 75, 'sunflower')
       plants(g, 30, 'sapling')
       plants(g, 24, 'pumpkin')
       plants(g, 30, 'mushroom')
@@ -338,6 +340,7 @@ const createSky = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, see
           if (d.top(temple.x + dx, temple.z + dz) === temple.y) d.fill(temple.x + dx, temple.z + dz, temple.y + 1, temple.y + 3, 'sandstone')
         }
         d.fill(temple.x, temple.z, temple.y + 1, temple.y + 2, 'crystal')
+        d.set(temple.x, temple.y + 3, temple.z, 'lodestone')
       }
       const giant = isles[2]
       if (giant) giantMushroom(d, giant.x, giant.z, 6)
@@ -491,6 +494,74 @@ const createAdventure = (dimensions = NEW_WORLD, seed = 0) => generate(dimension
   }
 })
 
+const createSakura = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, seed, g => {
+  const { c, d } = g
+  function cherry(x: number, z: number) {
+    const y = d.top(x, z)
+    d.fill(x, z, y + 1, y + 3, 'wood')
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      const r = Math.hypot(dx, dz)
+      if (r <= 2.3) d.fill(x + dx, z + dz, y + 4, y + (r <= 1.5 ? 5 : 4), 'sakura')
+    }
+  }
+  return {
+    homeTop: 'grass',
+    shape(x, z) {
+      const hills = g.n(x, z, 22)
+      return hills < 0.32 ? sea : { h: SEA + (hills - 0.32) * 10 * g.lift, top: 'grass' }
+    },
+    decorate() {
+      g.scatter(g.count(280), (x, z, _top, material) => {
+        if (material === 'grass' && Math.hypot(x - c, z - c) > 16) cherry(x, z)
+      })
+      for (const side of [-1, 1]) {
+        cherry(c + side * 4, c - 3)
+        cherry(c + side * 4, c + 3)
+      }
+      if (g.size >= 32) {
+        cabin(d, c, c - 10, { x: 0, z: 1 }, 'plank', 'sakura')
+        apiary(d, c, c + 9)
+      }
+      for (const flower of ['poppy', 'cornflower', 'oxeye_daisy', 'flowering_azalea'] as const) plants(g, 200, flower)
+    },
+  }
+})
+
+const createAquarium = (dimensions = NEW_WORLD, seed = 0) => generate(dimensions, seed, g => {
+  const { c, d } = g
+  const length = Math.min(c - 2, 12)
+  return {
+    shape(x, z) {
+      const shore = 7 + g.n(x, z, 12) * 6
+      if (Math.abs(x - c) <= 6 && Math.abs(z - c) <= length) return { h: SEA, top: 'grass' }
+      return Math.hypot(x - c, z - c) < shore ? { h: SEA, top: 'sand' } : sea
+    },
+    decorate() {
+      const tanks = ['cod_aquarium', 'salmon_aquarium', 'tropical_aquarium'] as const
+      for (let i = -length; i <= length; i++) {
+        const z = c + i
+        const archway = i !== 0 && i % 4 === 0
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx || i) d.set(c + dx, SEA, z, dx === 0 ? 'quartz' : 'prismarine_bricks')
+          if (archway) d.set(c + dx, SEA + 4, z, dx === 0 ? 'sea_lantern' : 'blue_glass')
+        }
+        for (const side of [-1, 1]) {
+          const x = c + side * 2
+          if (archway) d.fill(x, z, SEA + 1, SEA + 4, 'dark_prismarine')
+          else {
+            d.set(x, SEA + 1, z, 'aquarium')
+            d.set(x, SEA + 2, z, tanks[Math.floor(g.rng() * tanks.length)])
+            d.set(x, SEA + 3, z, 'glass')
+          }
+        }
+      }
+      g.scatter(g.count(640), (x, z, top, material) => {
+        if (material === 'water') d.set(x, top, z, g.rng() < 0.5 ? 'coral' : 'kelp')
+      })
+    },
+  }
+})
+
 const sheep = (wool: WoolColor): AnimalSpec => ({ kind: 'sheep', wool })
 const cat: AnimalSpec = { kind: 'cat' }
 const chicken: AnimalSpec = { kind: 'chicken' }, rabbit: AnimalSpec = { kind: 'rabbit' }
@@ -506,6 +577,8 @@ export const BIOMES: readonly Biome[] = [
   { id: 'castle', label: 'おしろ', emoji: '🏰', sky: '#d3ecf6', create: createCastle, animals: [sheep('white'), sheep('pink'), chicken, chicken, chicken, rabbit, rabbit, sheep('white'), cat] },
   { id: 'crystal', label: 'クリスタル', emoji: '🔮', sky: '#ddd2f6', create: createCrystal, animals: [sheep('blue'), sheep('pink'), sheep('blue'), sheep('pink'), rabbit, rabbit] },
   { id: 'adventure', label: 'だいぼうけん', emoji: '🗺️', sky: '#bfe6f2', create: createAdventure, animals: [sheep('white'), sheep('pink'), sheep('yellow'), sheep('blue'), chicken, chicken, rabbit, rabbit] },
+  { id: 'sakura', label: 'さくらの さと', emoji: '🌸', sky: '#ffe1ed', create: createSakura, animals: [sheep('pink'), sheep('white'), rabbit, rabbit, cat] },
+  { id: 'aquarium', label: 'すいぞくかん', emoji: '🐠', sky: '#b9edfa', create: createAquarium, animals: [cat, cat, chicken, chicken, sheep('blue')] },
 ]
 export const biome = (id: BiomeId): Biome => BIOMES.find(b => b.id === id)!
 export const isBiomeId = (value: unknown): value is BiomeId => BIOMES.some(b => b.id === value)
