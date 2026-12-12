@@ -10,6 +10,7 @@ import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
 import { CRAFTED, INGREDIENTS, isCrafted } from './recipes'
 import { CART_STEP_MS } from './rails'
+import { writeQuickSet } from './quickSets'
 import { NEW_WORLD } from './terrain'
 import type { CraftSceneOptions, SceneApi } from './useCraftScene'
 import { noteStep } from './notePitches'
@@ -63,6 +64,56 @@ async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
   const picker = await openPicker(user)
   await user.click(within(picker).getByRole('button', { name }))
 }
+
+it('saves a quick set, cancels overwriting and restores the selected block after re-entry', async () => {
+  const user = await start()
+  const openSet = async () => {
+    const panel = within(await openPicker(user))
+    await user.click(panel.getByRole('button', { name: /セット/ }))
+    return within(panel.getByRole('group', { name: 'セット1' }))
+  }
+  await choose(user, 'はちみつ')
+  const slot = await openSet()
+  await user.click(slot.getByRole('button', { name: /しまう/ }))
+  await user.keyboard('{Escape}')
+  await user.click(screen.getByRole('button', { name: 'タイトルへ もどる' }))
+  await user.click(screen.getByRole('button', { name: /つづきから あそぶ/ }))
+  const saved = await openSet()
+  await user.click(saved.getByRole('button', { name: /しまう/ }))
+  await user.click(saved.getByRole('button', { name: 'やめる' }))
+  await user.click(saved.getByRole('button', { name: /つかう/ }))
+  expect(screen.getByRole('button', { name: 'はちみつ' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('application')).toHaveFocus()
+})
+
+it('ignores hidden blocks in saved sets and keeps unavailable items locked in a new world', async () => {
+  writeQuickSet(1, { items: ['workbench', 'door_open', ...DEFAULT_QUICK_MATERIALS.slice(2)], selected: 'door_open' })
+  writeQuickSet(2, { items: ['workbench', 'carrot', ...DEFAULT_QUICK_MATERIALS.slice(2)], selected: 'carrot' })
+  const user = await start()
+  const panel = within(await openPicker(user))
+  await user.click(panel.getByRole('button', { name: /セット/ }))
+  const load = (slot: number) => within(panel.getByRole('group', { name: `セット${slot}` })).getByRole('button', { name: /つかう/ })
+  expect(load(1)).toBeDisabled()
+  await user.click(load(2))
+  expect(screen.getByRole('button', { name: /やさいを しゅうかく/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'くさ' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('builds a house from two taps and undoes the entire house in one step', async () => {
+  const user = await start()
+  const panel = within(await openPicker(user))
+  await user.click(panel.getByRole('button', { name: /けんちく/ }))
+  await user.click(panel.getByRole('button', { name: /おうち/ }))
+  await user.click(panel.getByRole('button', { name: 'れんが' }))
+  await user.click(panel.getByRole('button', { name: /ふたつの かど/ }))
+  const before = blocks()
+  tap({ x: 2, y: 2, z: 2 })
+  expect(blocks()).toEqual(before)
+  tap({ x: 6, y: 2, z: 6 })
+  expect(world().materialAt({ x: 4, y: 6, z: 4 })).toBe('brick')
+  await user.click(screen.getByRole('button', { name: /もどす/ }))
+  expect(blocks()).toEqual(before)
+})
 
 it('shows only the essential controls', async () => {
   await start()

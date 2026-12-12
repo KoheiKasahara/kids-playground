@@ -36,6 +36,7 @@ export type SceneApi = {
 export type CraftSceneOptions = {
   world: World
   cursor: Position
+  buildStart?: Position
   panelOpen?: boolean
   night?: boolean
   onCompassHeading?: (heading: Heading) => void
@@ -336,6 +337,10 @@ export function useCraftScene(options: CraftSceneOptions) {
     const outline = new THREE.LineSegments(outlineGeometry, outlineMaterial)
     outline.renderOrder = 2
     scene.add(outline)
+    const anchor = new THREE.LineSegments(outlineGeometry, new THREE.LineBasicMaterial({ color: '#38faff', depthTest: false }))
+    anchor.renderOrder = 3
+    anchor.visible = false
+    scene.add(anchor)
 
     // どうぶつ
     const unit = new THREE.BoxGeometry(1, 1, 1)
@@ -708,6 +713,10 @@ export function useCraftScene(options: CraftSceneOptions) {
       const top = topBlock(world, cursor.x, cursor.z)
       const cursorChanged = !walker && (outline.position.x !== top.x || outline.position.y !== top.y || outline.position.z !== top.z)
       outline.position.set(top.x, top.y, top.z)
+      const start = latest.current.buildStart
+      const anchorChanged = anchor.visible !== !!start || (start && !anchor.position.equals(start))
+      anchor.visible = !!start
+      if (start) anchor.position.set(start.x, start.y, start.z)
       const walkChanged = walker !== walking
       setWalking(walker)
       outline.visible = !walker && !latest.current.viewing
@@ -726,7 +735,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       const torchChanged = handLight.visible !== torchVisible
       handLight.visible = torchVisible
       if (!frame) aimCamera(1)
-      if (terrainChanged || herdChanged || nightChanged || walkChanged || cursorChanged || litChanged || torchChanged || headingChanged || zoomChanged) render()
+      if (terrainChanged || herdChanged || nightChanged || walkChanged || cursorChanged || anchorChanged || litChanged || torchChanged || headingChanged || zoomChanged) render()
     }
     let shownSky: string | undefined
 
@@ -1081,6 +1090,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       unwatchGround?.()
       outlineGeometry.dispose()
       outlineMaterial.dispose()
+      anchor.material.dispose()
       renderer.dispose()
       canvas.remove()
     }

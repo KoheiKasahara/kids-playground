@@ -139,10 +139,28 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
   expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
   // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ
-  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 5) * 2)
+  // 建築の始点はカーソルと同じ形を使い、色だけを別に持つ。
+  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 6) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)
   expect(meshesCreated).toBeGreaterThan(2)
   expect(meshDispose).toHaveBeenCalledTimes(meshesCreated)
+})
+
+it('marks the first building corner until the plan ends', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const props = options()
+  const view = renderHook((next: CraftSceneOptions) => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const anchor = scene.children.find(o => o instanceof THREE.LineSegments && !o.visible)!
+  const buildStart = { x: 4, y: 2, z: 6 }
+  view.rerender({ ...props, buildStart })
+  expect(anchor.visible).toBe(true)
+  expect(anchor.position.toArray()).toEqual([4, 2, 6])
+  view.rerender(props)
+  expect(anchor.visible).toBe(false)
+  view.unmount()
 })
 
 it('animates only while the game is visible and stops the loop on blur, context loss and exit', () => {
