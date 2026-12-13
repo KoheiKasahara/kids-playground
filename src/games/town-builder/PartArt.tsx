@@ -575,6 +575,67 @@ const BUILDINGS: Record<BuildingId, BuildingArt> = {
     </g>,
     windows: [[40, 46, 20, 10]],
   },
+  pizza: {
+    body: <g>{shadow}
+      <rect x="14" y="42" width="72" height="44" fill="#fff4e6" {...LINE} />
+      <rect x="10" y="34" width="80" height="10" fill="#2f9e44" {...LINE} />
+      {[18, 42, 66].map((x) => <rect key={x} x={x} y="35" width="12" height="8" fill="#ffffff" />)}
+      {[30, 54].map((x) => <rect key={x} x={x} y="35" width="12" height="8" fill="#e03131" />)}
+      <path d="M50 6 L68 30 Q50 36 32 30 Z" fill="#ffd43b" {...LINE} strokeWidth={1.8} />
+      <path d="M32 30 Q50 36 68 30" stroke="#e0a458" strokeWidth="4" fill="none" strokeLinecap="round" />
+      {([[46, 20], [55, 25], [42, 27]] as const).map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.8" fill="#e03131" />)}
+      <rect x="58" y="58" width="16" height="28" rx="2" fill="#8d5a2b" {...LINE} />
+    </g>,
+    windows: [[22, 52, 28, 18]],
+  },
+  'toy-shop': {
+    body: <g>{shadow}
+      <rect x="14" y="42" width="72" height="44" fill="#e7f5ff" {...LINE} />
+      <rect x="10" y="34" width="80" height="10" fill="#7950f2" {...LINE} />
+      {([[30, 18, '#ff6b6b'], [50, 18, '#ffd43b'], [70, 18, '#4dabf7']] as const).map(([x, y, color]) => <rect key={x} x={x - 7} y={y} width="14" height="14" rx="2" fill={color} {...LINE} strokeWidth={1.6} />)}
+      <circle cx="40" cy="12" r="6" fill="#69db7c" {...LINE} strokeWidth={1.6} />
+      <path d="M40 18 L40 30" stroke="#46404f" strokeWidth="1.4" />
+      <rect x="42" y="60" width="16" height="26" rx="2" fill="#ae3ec9" {...LINE} />
+    </g>,
+    windows: [[19, 52, 18, 16], [63, 52, 18, 16]],
+  },
+  museum: {
+    body: <g>{shadow}
+      <rect x="10" y="80" width="80" height="6" fill="#ced4da" {...LINE} strokeWidth={1.6} />
+      <rect x="14" y="42" width="72" height="38" fill="#f8f9fa" {...LINE} />
+      <path d="M8 44 L50 18 L92 44 Z" fill="#adb5bd" {...LINE} />
+      {[22, 34, 66, 78].map((x) => <rect key={x} x={x - 3} y="46" width="6" height="34" fill="#ffffff" {...LINE} strokeWidth={1.4} />)}
+      <path d="M38 34 Q44 26 52 30 Q56 26 60 30 L62 36 M44 34 L44 40 M56 34 L56 40" stroke="#46404f" strokeWidth="2" fill="none" strokeLinecap="round" />
+      <rect x="43" y="58" width="14" height="22" rx="2" fill="#8d5a2b" {...LINE} />
+    </g>,
+    windows: [[42, 46, 16, 8]],
+  },
+  'city-hall': {
+    body: <g>{shadow}
+      <rect x="10" y="44" width="80" height="42" fill="#fff3bf" {...LINE} />
+      <rect x="8" y="40" width="84" height="6" fill="#868e96" {...LINE} />
+      <rect x="38" y="18" width="24" height="24" fill="#fff3bf" {...LINE} />
+      <path d="M36 20 L50 10 L64 20 Z" fill="#1c7ed6" {...LINE} />
+      <path d="M50 10 L50 2" stroke="#46404f" strokeWidth="1.6" />
+      <path d="M50 2 L60 5 L50 8 Z" fill="#e03131" />
+      <Clock cx={50} cy={30} r={7} />
+      <rect x="42" y="64" width="16" height="22" fill="#a0703c" {...LINE} />
+    </g>,
+    windows: grid([16, 28, 62, 74], [52, 68], 10, 9),
+  },
+  bowling: {
+    body: <g>{shadow}
+      <rect x="10" y="44" width="80" height="42" fill="#d0ebff" {...LINE} />
+      <rect x="8" y="38" width="84" height="8" fill="#1971c2" {...LINE} />
+      <path d="M50 4 Q44 10 46 16 Q42 22 42 30 Q42 38 50 38 Q58 38 58 30 Q58 22 54 16 Q56 10 50 4 Z" fill="#ffffff" {...LINE} strokeWidth={1.8} />
+      <path d="M45.5 18 L54.5 18 M45 21 L55 21" stroke="#e03131" strokeWidth="2" />
+      <circle cx="70" cy="30" r="8" fill="#e03131" {...LINE} strokeWidth={1.8} />
+      {([[68, 27], [72, 27], [70, 31]] as const).map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.2" fill="#46404f" />)}
+      <rect x="42" y="62" width="16" height="24" rx="2" fill="#495057" {...LINE} />
+    </g>,
+    windows: [[16, 52, 20, 14], [64, 52, 20, 14]],
+    bulbs: [18, 34, 66, 82].map((x) => [x, 42, 2] as const),
+  },
   donut: {
     body: <g>{shadow}
       <rect x="16" y="44" width="68" height="42" fill="#fff4e6" {...LINE} />
