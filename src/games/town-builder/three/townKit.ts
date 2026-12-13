@@ -11,11 +11,13 @@ export type V3 = readonly [number, number, number]
 export type Mat = string | THREE.Material
 
 /** よるに ひかる ざいりょう。 */
-export type GlowKind = 'window' | 'windowOff' | 'bulb' | 'red' | 'headlight' | 'tail' | 'fire'
+export type GlowKind = 'window' | 'windowOff' | 'bulb' | 'red' | 'headlight' | 'tail' | 'fire' | 'displayAmber' | 'displayGreen'
 
 type GlowSpec = { day: string; night: string; emissive: string; dayGlow: number; nightGlow: number }
 
 const GLOWS: Record<GlowKind, GlowSpec> = {
+  displayAmber: { day: '#ffbd61', night: '#ffbd61', emissive: '#ffab41', dayGlow: 0, nightGlow: 1.4 },
+  displayGreen: { day: '#99dbac', night: '#99dbac', emissive: '#89dc9e', dayGlow: 0, nightGlow: 1.4 },
   window: { day: '#cfeefe', night: '#3d4770', emissive: '#ffd76a', dayGlow: 0, nightGlow: 1.35 },
   windowOff: { day: '#cfeefe', night: '#262d48', emissive: '#000000', dayGlow: 0, nightGlow: 0 },
   bulb: { day: '#fff3b0', night: '#fff3b0', emissive: '#ffe680', dayGlow: 0.15, nightGlow: 2.2 },

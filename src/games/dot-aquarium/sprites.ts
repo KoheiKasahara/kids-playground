@@ -314,7 +314,7 @@ export function crabModel(f: number, wave: boolean): Model {
 }
 
 /** チンアナゴ（たて。した が すな の なか）。 */
-function eel(f: number): Model {
+function eel(f: number, striped = false): Model {
   const w = 12, h = 30
   const ph = f / 4 * TAU
   const pts: [number, number][] = []
@@ -327,13 +327,14 @@ function eel(f: number): Model {
   }
   const prims: Prim[] = []
   const dots = (s: Sample) => (hash2(Math.floor(s.px), Math.floor(s.py), 5) < .07 ? { ramp: R.black, flat: .55 } : undefined)
+  const pattern = striped ? (s: Sample) => Math.floor(s.py / 4) % 2 ? { ramp: R.orange } : { ramp: R.white } : dots
   for (let i = 0; i < N; i++) {
     const [x1, y1] = pts[i], [x2, y2] = pts[i + 1]
-    prims.push({ t: 'cap', x1, y1, x2, y2, r1: 1.8, r2: 1.8, ramp: R.eel, pat: dots })
+    prims.push({ t: 'cap', x1, y1, x2, y2, r1: 1.8, r2: 1.8, ramp: R.eel, pat: pattern })
   }
   const [hx, hy] = pts[N]
   prims.push(
-    { t: 'ell', x: hx + .6, y: hy + .4, rx: 2.3, ry: 2, ramp: R.eel, gloss: .3 },
+    { t: 'ell', x: hx + .6, y: hy + .4, rx: 2.3, ry: 2, ramp: striped ? R.orange : R.eel, gloss: .3 },
     { t: 'eye', x: hx + 1.3, y: hy - .2, r: 1.05 },
     { t: 'px', x: hx + 2.6, y: hy + 1.4, color: '#4a4a44' },
   )
@@ -475,33 +476,34 @@ function octopus(f: number): Model {
 }
 
 /** イカ（うでが まえ・さんかくの ひれが うしろ）。 */
-function squid(f: number): Model {
+function squid(f: number, firefly = false): Model {
   const w = 28, h = 13, cy = 6.5
+  const body = firefly ? R.jelly : R.squid
   const ph = f / 4 * TAU
   const fin = Math.sin(ph)
   const prims: Prim[] = [
-    { t: 'poly', pts: [[9.5, cy], [4.5, cy - 5.6 - fin * .6], [1, cy], [4.5, cy + 5.6 + fin * .6]], ramp: R.squid, flat: .7, alpha: .8 },
+    { t: 'poly', pts: [[9.5, cy], [4.5, cy - 5.6 - fin * .6], [1, cy], [4.5, cy + 5.6 + fin * .6]], ramp: body, flat: .7, alpha: .8 },
   ]
   // うで 2ほん（ながい）。
   for (let i = 0; i < 2; i++) {
     const sway = Math.sin(ph + i * 2) * .9
     const ey = cy - .8 + i * 1.6 + sway
     prims.push(
-      { t: 'cap', x1: 19, y1: cy - .4 + i * .8, x2: 25.6, y2: ey, r1: .5, r2: .45, ramp: R.squid, shift: -.08 },
-      { t: 'ell', x: 26, y: ey, rx: 1.1, ry: .8, ramp: R.squid, flat: .7 },
+      { t: 'cap', x1: 19, y1: cy - .4 + i * .8, x2: 25.6, y2: ey, r1: .5, r2: .45, ramp: body, shift: -.08 },
+      { t: 'ell', x: 26, y: ey, rx: 1.1, ry: .8, ramp: body, flat: .7 },
     )
   }
   prims.push(
     {
-      t: 'cap', x1: 4, y1: cy, x2: 16.5, y2: cy, r1: 1.4, r2: 3.4, ramp: R.squid, gloss: .65, alpha: .95,
+      t: 'cap', x1: 4, y1: cy, x2: 16.5, y2: cy, r1: 1.4, r2: 3.4, ramp: body, gloss: .65, alpha: .95,
       pat: s => (hash2(Math.floor(s.px), Math.floor(s.py), 23) < .16 ? { ramp: R.squidDot, shift: .1 } : undefined),
     },
-    { t: 'ell', x: 18.2, y: cy, rx: 2.6, ry: 2.4, ramp: R.squid, edge: true },
+    { t: 'ell', x: 18.2, y: cy, rx: 2.6, ry: 2.4, ramp: body, edge: true },
   )
   // みじかい うで。
   for (let i = 0; i < 4; i++) {
     const sway = Math.sin(ph + i * 1.3) * .7
-    prims.push({ t: 'cap', x1: 19.6, y1: cy - 1.5 + i, x2: 23.8, y2: cy - 2.1 + i * 1.4 + sway, r1: .8, r2: .4, ramp: R.squid, shift: -.04, pat: s => (s.u > .5 && hash2(Math.floor(s.px), Math.floor(s.py), 3) < .3 ? { ramp: R.squidDot } : undefined) })
+    prims.push({ t: 'cap', x1: 19.6, y1: cy - 1.5 + i, x2: 23.8, y2: cy - 2.1 + i * 1.4 + sway, r1: .8, r2: .4, ramp: body, shift: -.04, pat: s => (s.u > .5 && hash2(Math.floor(s.px), Math.floor(s.py), 3) < .3 ? { ramp: R.squidDot } : undefined) })
   }
   prims.push({ t: 'eye', x: 18.4, y: cy - .6, r: 1.3, iris: '#60c8ff' })
   return { w, h, prims }
@@ -716,6 +718,213 @@ function starfish(f: number): Model {
   return { w: 26, h: 26, prims }
 }
 
+function sardine(f: number): Model {
+  const wag = Math.sin(f / 4 * TAU)
+  return { w: 24, h: 12, prims: [
+    { t: 'poly', pts: [[7, 6], [1, 2 + wag], [3, 6 + wag], [1, 10 + wag]], ramp: R.silver },
+    { t: 'poly', pts: [[10, 4], [12, 1], [15, 4]], ramp: R.neon },
+    { t: 'ell', x: 14, y: 6, rx: 8.5, ry: 3.6, ramp: R.silver, gloss: .55,
+      pat: s => {
+        if (s.v < -.28) return { ramp: R.neon }
+        if (Math.abs(s.v) < .18 && s.u < .4 && Math.floor(s.px) % 3 === 0) return { ramp: R.navy }
+        return undefined
+      } },
+    { t: 'eye', x: 19, y: 5, r: 1.2 },
+  ] }
+}
+
+function sandDollar(f: number): Model {
+  const crawl = Math.sin(f / FRAMES * TAU)
+  const prims: Prim[] = []
+  for (let i = 0; i < 8; i++) {
+    const x = 3 + i * 2.6
+    const y = 8 + 5 * Math.sin(i / 7 * Math.PI)
+    prims.push({ t: 'cap', x1: x, y1: y - 1, x2: x + crawl, y2: y + 1, r1: .8, r2: .6, ramp: R.brown })
+  }
+  prims.push({ t: 'ell', x: 12, y: 8, rx: 10, ry: 6, ramp: R.brown })
+  for (let i = 0; i < 5; i++) {
+    const angle = i / 5 * TAU - Math.PI / 2
+    const dx = Math.cos(angle), dy = Math.sin(angle)
+    prims.push({ t: 'cap', x1: 12 + dx * 2, y1: 7.5 + dy, x2: 12 + dx * 6, y2: 7.5 + dy * 4, r1: 1.1, r2: .55, ramp: R.tan })
+  }
+  return { w: 25, h: 16, prims }
+}
+
+function nautilus(f: number): Model {
+  const wave = Math.sin(f / FRAMES * TAU)
+  const stripes = (s: Sample) => Math.cos(Math.atan2(s.py - 10, s.px - 11) * 9) > .5 ? { ramp: R.tan } : undefined
+  return { w: 30, h: 23, prims: [
+    { t: 'ell', x: 11, y: 10, rx: 9, ry: 9, ramp: R.white, pat: stripes },
+    { t: 'ell', x: 11, y: 10, rx: 3, ry: 3, ramp: R.tan },
+    { t: 'ell', x: 12, y: 10, rx: 1.5, ry: 1.5, ramp: R.white },
+    { t: 'ell', x: 18, y: 15, rx: 5, ry: 4, ramp: R.tan },
+    ...[-1, 0, 1].map(i => ({ t: 'cap' as const, x1: 21, y1: 15 + i, x2: 27 - Math.abs(i), y2: 16 + i * 3 + wave, r1: 1, r2: .6, ramp: R.white })),
+    { t: 'eye', x: 20, y: 14, r: 1.4 },
+  ] }
+}
+
+function pipefish(f: number): Model {
+  const sway = Math.sin(f / FRAMES * TAU)
+  const rings = (s: Sample) => Math.floor(s.px) % 4 === 0 ? { ramp: R.tan } : undefined
+  return { w: 39, h: 12, prims: [
+    { t: 'poly', pts: [[7, 7], [1, 4 + sway], [2, 9 + sway]], ramp: R.fin, alpha: .8 },
+    { t: 'cap', x1: 5, y1: 7 + sway, x2: 17, y2: 8, r1: .9, r2: 1.7, ramp: R.olive, pat: rings },
+    { t: 'poly', pts: [[15, 7], [14 + sway, 3], [20, 6]], ramp: R.fin, alpha: .7 },
+    { t: 'cap', x1: 17, y1: 8, x2: 27, y2: 6, r1: 1.7, r2: 2, ramp: R.olive, pat: rings },
+    { t: 'ell', x: 28, y: 5.5, rx: 3, ry: 2.3, ramp: R.olive },
+    { t: 'cap', x1: 30, y1: 5.5, x2: 37, y2: 5, r1: 1.1, r2: .8, ramp: R.tan },
+    { t: 'eye', x: 29, y: 5, r: 1 },
+  ] }
+}
+
+function yellowtailDamsel(f: number): Model {
+  const flick = Math.sin(f / FRAMES * TAU)
+  return { w: 22, h: 17, prims: [
+    { t: 'poly', pts: [[8, 8], [2, 4 + flick], [2, 12 + flick], [8, 10]], ramp: R.lemon },
+    { t: 'poly', pts: [[7, 7], [8, 3], [13, 2], [17, 4], [18, 7]], ramp: R.royal },
+    { t: 'poly', pts: [[8, 11], [9, 15], [16, 12]], ramp: R.navy },
+    { t: 'ell', x: 13, y: 8.5, rx: 6.7, ry: 5.1, ramp: R.royal, gloss: .55 },
+    { t: 'poly', pts: [[14, 9], [10 + flick, 12], [13, 11]], ramp: R.fin },
+    { t: 'eye', x: 17, y: 7, r: 1.25 },
+  ] }
+}
+
+function yellowtailFusilier(f: number): Model {
+  const flick = Math.sin(f / FRAMES * TAU)
+  return { w: 29, h: 15, prims: [
+    { t: 'poly', pts: [[9, 7], [2, 2 + flick], [4, 7 + flick], [1, 13 + flick], [9, 9]], ramp: R.lemon },
+    { t: 'poly', pts: [[9, 6], [15, 2], [20, 3], [21, 6]], ramp: R.lemon },
+    { t: 'ell', x: 17, y: 8, rx: 10, ry: 4.2, ramp: R.royal, gloss: .4,
+      pat: s => s.py < 6.8 && s.px < 21 ? { ramp: R.lemon } : undefined },
+    { t: 'poly', pts: [[18, 8], [13 + flick, 11], [17, 10]], ramp: R.fin },
+    { t: 'eye', x: 23, y: 7, r: 1.2 },
+  ] }
+}
+
+function anthias(f: number): Model {
+  const flick = Math.sin(f / FRAMES * TAU)
+  return { w: 24, h: 15, prims: [
+    { t: 'poly', pts: [[8, 8], [1, 2 + flick], [4, 8 + flick], [1, 13 + flick], [8, 9]], ramp: R.orange },
+    { t: 'poly', pts: [[8, 7], [13, 3], [17, 2], [18, 7]], ramp: R.gold },
+    { t: 'ell', x: 14, y: 8, rx: 8, ry: 4.1, ramp: R.orange, gloss: .45,
+      pat: s => s.v > .48 ? { ramp: R.gold } : undefined },
+    { t: 'cap', x1: 19, y1: 7, x2: 16, y2: 10, r1: .65, r2: .65, ramp: R.jelly },
+    { t: 'poly', pts: [[14, 9], [10 + flick, 13], [16, 10]], ramp: R.gold },
+    { t: 'eye', x: 19, y: 7, r: 1.2 },
+  ] }
+}
+
+function moorishIdol(f: number): Model {
+  const wave = Math.sin(f / FRAMES * TAU)
+  return { w: 29, h: 26, prims: [
+    { t: 'poly', pts: [[9, 15], [2, 11 + wave], [3, 19 + wave]], ramp: R.black },
+    { t: 'cap', x1: 17, y1: 9, x2: 12, y2: 4, r1: 1.8, r2: 1.1, ramp: R.white },
+    { t: 'cap', x1: 12, y1: 4, x2: 3, y2: 3 + wave * 2, r1: 1.1, r2: .6, ramp: R.white },
+    { t: 'poly', pts: [[10, 18], [8, 24], [17, 20]], ramp: R.gold },
+    { t: 'ell', x: 16, y: 15, rx: 9, ry: 8, ramp: R.white, gloss: .4,
+      pat: s => {
+        const band = s.u + .2 * s.v
+        if (band < -.48 || (band > .16 && band < .55)) return { ramp: R.black }
+        if (band < -.05) return { ramp: R.gold }
+        return undefined
+      } },
+    { t: 'cap', x1: 22, y1: 16, x2: 26, y2: 17, r1: 1.8, r2: 1, ramp: R.cream },
+    { t: 'eye', x: 22, y: 13, r: 1.2 },
+  ] }
+}
+
+function horseshoeCrab(f: number): Model {
+  const step = Math.sin(f / FRAMES * TAU)
+  const prims: Prim[] = [
+    { t: 'cap', x1: 15, y1: 10, x2: 1, y2: 12 + step, r1: 1.5, r2: .5, ramp: R.brown },
+  ]
+  for (let i = 0; i < 4; i++) {
+    const x = 17 + 3 * i
+    prims.push({ t: 'cap', x1: x, y1: 12, x2: x - 2 + (i % 2 ? step : -step), y2: 16, r1: 1, r2: .6, ramp: R.brown })
+  }
+  prims.push(
+    { t: 'poly', pts: [[12, 9], [19, 5], [23, 8], [21, 14], [17, 13], [14, 15]], ramp: R.shellRim },
+    { t: 'ell', x: 26, y: 9, rx: 9, ry: 6, ramp: R.olive, gloss: .35 },
+    { t: 'poly', pts: [[22, 10], [18, 15], [28, 13]], ramp: R.olive },
+    { t: 'eye', x: 29, y: 7, r: 1 },
+  )
+  return { w: 37, h: 18, prims }
+}
+
+function fireGoby(f: number): Model {
+  const sway = Math.sin(f / FRAMES * TAU)
+  return { w: 26, h: 19, prims: [
+    { t: 'poly', pts: [[7, 12], [1, 8 + sway], [2, 15 + sway]], ramp: R.red },
+    { t: 'cap', x1: 16, y1: 10, x2: 13 + sway * 2, y2: 1, r1: 1.4, r2: .7, ramp: R.cream },
+    { t: 'poly', pts: [[9, 11], [6, 7], [14, 10]], ramp: R.orange },
+    { t: 'ell', x: 14, y: 12, rx: 9.5, ry: 3.4, ramp: R.white, gloss: .45,
+      pat: s => s.u < -.45 ? { ramp: R.red } : s.u < -.05 ? { ramp: R.orange } : undefined },
+    { t: 'poly', pts: [[16, 13], [12 + sway, 17], [18, 14]], ramp: R.fin, alpha: .8 },
+    { t: 'eye', x: 20, y: 11, r: 1.2 },
+  ] }
+}
+
+function bandedShrimp(f: number): Model {
+  const stride = Math.sin(f / FRAMES * TAU)
+  const bands = (s: Sample) => Math.floor(s.px / 3) % 2 ? { ramp: R.red } : undefined
+  const prims: Prim[] = []
+  for (let i = 0; i < 4; i++) {
+    const x = 8 + i * 2
+    prims.push({ t: 'cap', x1: x, y1: 11, x2: x - 2 + (i % 2 ? stride : -stride), y2: 16, r1: .9, r2: .5, ramp: R.white })
+  }
+  prims.push(
+    { t: 'poly', pts: [[2, 8], [7, 11], [2, 13]], ramp: R.red },
+    { t: 'cap', x1: 5, y1: 11, x2: 14, y2: 9, r1: 1.4, r2: 3, ramp: R.white, pat: bands },
+    { t: 'ell', x: 16, y: 9, rx: 4, ry: 2.8, ramp: R.white, pat: bands },
+    { t: 'cap', x1: 14, y1: 11, x2: 22, y2: 13 + stride, r1: 1.2, r2: 1.6, ramp: R.white, pat: bands },
+    { t: 'cap', x1: 18, y1: 8, x2: 27, y2: 2 + stride, r1: .65, r2: .5, ramp: R.white },
+    { t: 'cap', x1: 18, y1: 8, x2: 29, y2: 6 - stride, r1: .65, r2: .5, ramp: R.white },
+    { t: 'eye', x: 18, y: 7, r: 1 },
+  )
+  return { w: 31, h: 18, prims }
+}
+
+function clione(f: number): Model {
+  const beat = Math.sin(f / FRAMES * TAU)
+  const spread = 7 + beat * 2
+  const tipY = 10 - beat * 4
+  const prims: Prim[] = []
+  for (const side of [-1, 1]) {
+    prims.push({ t: 'poly', pts: [[11, 10], [11 + side * spread, tipY], [11 + side * (spread - 1), tipY + 3], [11, 14]], ramp: R.fin, alpha: .76 })
+  }
+  prims.push(
+    { t: 'cap', x1: 11, y1: 10, x2: 10 + beat, y2: 20, r1: 3.3, r2: .8, ramp: R.white, alpha: .76 },
+    { t: 'ell', x: 11, y: 8, rx: 3.2, ry: 3.8, ramp: R.fin, alpha: .85 },
+    { t: 'ell', x: 11, y: 11, rx: 1.4, ry: 2.5, ramp: R.orange },
+    { t: 'cap', x1: 9, y1: 6, x2: 8, y2: 3, r1: 1.2, r2: .7, ramp: R.orange },
+    { t: 'cap', x1: 13, y1: 6, x2: 14, y2: 3, r1: 1.2, r2: .7, ramp: R.orange },
+  )
+  return { w: 23, h: 23, prims }
+}
+
+export function hermit(f: number, hidden = false): Model {
+  const shell: Prim[] = [
+    { t: 'ell', x: 9, y: 8, rx: 8, ry: 7, ramp: R.tan },
+    { t: 'ell', x: 8, y: 8, rx: 4.5, ry: 4, ramp: R.shellRim },
+    { t: 'ell', x: 9, y: 8, rx: 2, ry: 2, ramp: R.tan },
+  ]
+  if (hidden) return { w: 27, h: 19, prims: shell }
+  const stride = Math.sin(f / 4 * TAU) * 2
+  const prims: Prim[] = []
+  for (let i = 0; i < 3; i++) {
+    const x = 11 + i * 3
+    prims.push({ t: 'cap', x1: x, y1: 12, x2: x - 2 + (i % 2 ? stride : -stride), y2: 17, r1: 1.6, r2: .8, ramp: R.crab })
+  }
+  prims.push(
+    { t: 'ell', x: 15, y: 12, rx: 6, ry: 3, ramp: R.orange },
+    ...shell,
+    { t: 'cap', x1: 18, y1: 11, x2: 20, y2: 7, r1: 1.2, r2: 1, ramp: R.orange },
+    { t: 'eye', x: 20, y: 7, r: 1.2 },
+    { t: 'ell', x: 22, y: 12 + stride / 2, rx: 3, ry: 2, ramp: R.crab },
+  )
+  return { w: 27, h: 19, prims }
+}
+
 export const FRAMES = 4
 
 export function creatureModel(id: SpeciesId, f: number): Model {
@@ -729,10 +938,12 @@ export function creatureModel(id: SpeciesId, f: number): Model {
     case 'jelly': return jelly(f)
     case 'crab': return crabModel(f, false)
     case 'eel': return eel(f)
+    case 'splendidEel': return eel(f, true)
     case 'turtle': return turtle(f)
     case 'shark': return shark(f)
     case 'octopus': return octopus(f)
     case 'squid': return squid(f)
+    case 'fireflySquid': return squid(f, true)
     case 'moray': return moray(f)
     case 'ray': return ray(f)
     case 'sunfish': return sunfish(f)
@@ -741,6 +952,29 @@ export function creatureModel(id: SpeciesId, f: number): Model {
     case 'lionfish': return lionfish(f)
     case 'dolphin': return dolphin(f)
     case 'penguin': return penguin(f)
+    case 'yellowtailDamsel': return yellowtailDamsel(f)
+    case 'yellowtailFusilier': return yellowtailFusilier(f)
+    case 'sandDollar': return sandDollar(f)
+    case 'nautilus': return nautilus(f)
+    case 'pipefish': return pipefish(f)
+    case 'anthias': return anthias(f)
+    case 'moorishIdol': return moorishIdol(f)
+    case 'horseshoeCrab': return horseshoeCrab(f)
+    case 'fireGoby': return fireGoby(f)
+    case 'bandedShrimp': return bandedShrimp(f)
+    case 'clione': return clione(f)
+    case 'hermit': return hermit(f)
+    case 'sardine': return sardine(f)
+    case 'nudibranch': {
+      const sway = Math.sin(f / FRAMES * TAU)
+      return { w: 24, h: 14, prims: [
+        { t: 'ell', x: 12, y: 9, rx: 10, ry: 3.5, ramp: R.gold },
+        { t: 'ell', x: 12, y: 8, rx: 9, ry: 3, ramp: R.royal },
+        { t: 'cap', x1: 7, y1: 7, x2: 5 + sway, y2: 4, r1: 2, r2: 1, ramp: R.orange },
+        { t: 'cap', x1: 16, y1: 7, x2: 16 + sway, y2: 3, r1: 1, r2: 1, ramp: R.orange },
+        { t: 'cap', x1: 19, y1: 7, x2: 20 + sway, y2: 4, r1: 1, r2: 1, ramp: R.orange },
+      ] }
+    }
     case 'starfish': return starfish(f)
   }
 }

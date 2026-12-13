@@ -5,7 +5,7 @@ import { addCreature, checkCreature, createWorld, dropFood, stepWorld } from './
 import { speciesDef } from './data'
 
 describe('新しいいきもの', () => {
-  test.each(['dolphin', 'penguin', 'starfish'] as const)('%s の絵・上限・えさやり', id => {
+  test.each(['dolphin', 'penguin', 'starfish', 'nudibranch', 'sardine', 'hermit', 'splendidEel', 'clione', 'fireflySquid', 'bandedShrimp', 'fireGoby', 'horseshoeCrab', 'moorishIdol', 'anthias', 'pipefish', 'nautilus', 'sandDollar', 'yellowtailFusilier', 'yellowtailDamsel'] as const)('%s の絵・上限・えさやり', id => {
     const frames = Array.from({ length: FRAMES }, (_, f) => {
       const model = creatureModel(id, f)
       const pixels = bake(model.prims, model.w, model.h)

@@ -1,12 +1,14 @@
+import { COMPOST } from './compost'
+import { FISH_MATERIALS } from './fishing'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
-  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, useCraftScene, walkFov, type CraftSceneOptions,
+  CHIPS_PER_BLOCK, clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_POPS, TOUCHABLE_OUTLINE_COLOR, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
 } from './useCraftScene'
 import { ANIMAL_SPAWNS, herdFrom } from './animals'
 import { FACED } from './textures'
-import { createWorld, DEFAULT_WORLD, editWorld, MATERIALS, startWalker } from './world'
+import { createWorld, DEFAULT_WORLD, editWorld, materialCode, MATERIALS, startWalker, topBlock } from './world'
 
 const resources = vi.hoisted(() => ({
   render: vi.fn(), rendererDispose: vi.fn(), controlsDispose: vi.fn(), disconnect: vi.fn(),
@@ -48,6 +50,60 @@ function stubFrames() {
   return { run, pending: () => callbacks.size }
 }
 
+it('reuses a moving nameplate and disposes its texture when renaming or leaving the world', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const canvas = { measureText: () => ({ width: 60 }), fillRect: vi.fn(), fillText: vi.fn() }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvas as unknown as CanvasRenderingContext2D)
+  const cat = { kind: 'cat' as const, id: 4, x: 5, z: 5, collar: 'red' as const, name: 'みかん' }
+  const props = options({ herd: [cat] })
+  const view = renderHook(useCraftScene, { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const plate = scene.getObjectByName('みかん') as THREE.Sprite
+  const oldTexture = vi.spyOn(plate.material.map!, 'dispose')
+  view.rerender({ ...props, herd: [{ ...cat, x: 6 }] })
+  expect(scene.getObjectByName('みかん')).toBe(plate)
+  view.rerender({ ...props, herd: [{ ...cat, name: 'ゆず' }] })
+  expect(oldTexture).toHaveBeenCalledOnce()
+  expect(scene.getObjectByName('みかん')).toBeUndefined()
+  const renamed = scene.getObjectByName('ゆず') as THREE.Sprite
+  const texture = vi.spyOn(renamed.material.map!, 'dispose')
+  view.unmount()
+  expect(texture).toHaveBeenCalledOnce()
+})
+
+it('magnifies the projection through a spyglass and restores the current camera on closing it', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const props = options()
+  const view = renderHook(useCraftScene, { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const camera = resources.orbit!.camera as THREE.PerspectiveCamera
+  const wide = camera.projectionMatrix.elements[0]
+  view.rerender({ ...props, viewing: true })
+  expect(camera.projectionMatrix.elements[0]).toBeCloseTo(wide * 3)
+  const walker = startWalker(props.world, 8, 8)
+  view.rerender({ ...props, viewing: true, walker })
+  const narrow = camera.projectionMatrix.elements[0]
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  expect(scene.fog).toBeNull()
+  // 地面まで10マス離れた位置から同じ光線を当てる。望遠鏡の観察では手の届く範囲を越えられる。
+  const pointAtGround = () => {
+    camera.position.set(8, 12, 8)
+    camera.lookAt(8, 2, 8)
+    view.result.current.api.current!.actAtCenter('pick')
+  }
+  pointAtGround()
+  expect(props.onPick).toHaveBeenCalledTimes(1)
+  view.rerender({ ...props, viewing: false, walker })
+  expect(scene.fog).toBeInstanceOf(THREE.Fog)
+  pointAtGround()
+  expect(props.onPick).toHaveBeenCalledTimes(1)
+  expect(camera.projectionMatrix.elements[0]).toBeCloseTo(narrow / 3)
+  view.unmount()
+})
+
 it('disposes GPU resources, observer, timers and input handlers on exit and can enter again', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect = resources.disconnect })
   stubFrames()
@@ -77,13 +133,35 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   }
   // はこ・ばってん・かいだん・どうぶつ・わく。わくの もとの はこと、ばってんの いた 2まい・かいだんの だん 2つは つくる ときに すてる。
   // ばくだんの ひかり・かけら・ひかる つぶは どうぶつの はこを つかう
-  // はしご本体と、組み立てに使った支柱2本・横木3本も解放する。
-  expect(geometryDispose).toHaveBeenCalledTimes((5 + 1 + 4 + 1 + 5) * 2)
-  // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ
-  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 5) * 2)
+  // トロッコ本体の合成メッシュ1個と、底・側板・車輪の元のはこ9個も解放する。
+  // 生魚と焼き魚の輪郭にも個別の立体がある。
+  // 各コンポスターにつき木の板5枚と合成した箱1個、空の箱以外に土の面を1個。
+  const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
+  expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
+  // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ・あめと ゆき・ほしと つき
+  // ・おいた／こわした ブロックの うごき・こわした ブロックの かけら
+  // 建築の始点はカーソルと同じ形を使い、色だけを別に持つ。
+  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 11) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)
   expect(meshesCreated).toBeGreaterThan(2)
   expect(meshDispose).toHaveBeenCalledTimes(meshesCreated)
+})
+
+it('marks the first building corner until the plan ends', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const props = options()
+  const view = renderHook((next: CraftSceneOptions) => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const anchor = scene.children.find(o => o instanceof THREE.LineSegments && !o.visible)!
+  const buildStart = { x: 4, y: 2, z: 6 }
+  view.rerender({ ...props, buildStart })
+  expect(anchor.visible).toBe(true)
+  expect(anchor.position.toArray()).toEqual([4, 2, 6])
+  view.rerender(props)
+  expect(anchor.visible).toBe(false)
+  view.unmount()
 })
 
 it('animates only while the game is visible and stops the loop on blur, context loss and exit', () => {
@@ -104,6 +182,22 @@ it('animates only while the game is visible and stops the loop on blur, context 
   expect(frames.pending()).toBe(0)
   act(() => { window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')) })
   expect(frames.pending()).toBe(0)
+  view.unmount()
+  expect(frames.pending()).toBe(0)
+})
+
+it('pauses background WebGL animation in a menu and resumes after closing it on an active page', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames(), props = options()
+  const view = renderHook(next => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  view.rerender({ ...props, panelOpen: true })
+  expect(frames.pending()).toBe(0)
+  act(() => window.dispatchEvent(new Event('blur')))
+  view.rerender({ ...props, panelOpen: false })
+  expect(frames.pending()).toBe(0)
+  act(() => window.dispatchEvent(new Event('focus')))
+  expect(frames.pending()).toBe(1)
   view.unmount()
   expect(frames.pending()).toBe(0)
 })
@@ -133,13 +227,19 @@ it('switches to walking, turns, and keeps animating animals without errors', () 
   const view = renderHook(props => useCraftScene(props), { initialProps: options({ world }) })
   act(() => view.result.current.setContainer(container))
   view.rerender(options({ world, walker: startWalker(world, 8, 8), night: true }))
+  view.rerender(options({ world, walker: startWalker(world, 8, 8), night: true, holdingTorch: true }))
+  const [scene, camera] = resources.render.mock.lastCall as [THREE.Scene, THREE.Camera]
+  const light = scene.children.find(child => child instanceof THREE.PointLight)!
+  expect(light.visible).toBe(true)
+  expect(light.position.toArray()).toEqual(camera.position.toArray())
   const api = view.result.current.api.current!
   const facing = api.heading()
   expect(Math.abs(facing.x) + Math.abs(facing.z)).toBe(1)
   act(() => { api.turn('left'); api.turn('left') })
   expect(api.heading()).toEqual({ x: -facing.x || 0, z: -facing.z || 0 })
   for (let time = 16; time < 5000; time += 16) frames.run(time)
-  view.rerender(options({ world, walker: null }))
+  view.rerender(options({ world, walker: null, holdingTorch: true }))
+  expect(light.visible).toBe(false)
   expect(resources.render).toHaveBeenCalled()
   view.unmount()
 })
@@ -193,6 +293,35 @@ it('starts close to the cursor in a wide world, follows focus, and views the pla
   expect(target.toArray()).toEqual([far.x, far.y, far.z])
   const after = camera.position.clone().sub(target)
   expect(after.distanceTo(offset)).toBeLessThan(1e-9)
+  view.unmount()
+})
+
+it('lifts the overhead view one block at a time, keeping its angle, within the world height', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const container = document.createElement('div')
+  const view = renderHook(props => useCraftScene(props), { initialProps: options({ world, cursor: { x: 8, y: 0, z: 8 } }) })
+  act(() => view.result.current.setContainer(container))
+  const { target, camera } = resources.orbit!
+  const api = view.result.current.api.current!
+  const start = target.y, offset = camera.position.clone().sub(target)
+  resources.render.mockClear()
+  expect(api.lift(1)).toBe(true)
+  expect(target.y).toBe(start + 1)
+  expect(camera.position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9)
+  expect(resources.render).toHaveBeenCalled()
+  // せかいの たかさより うえには いかない
+  for (let i = 0; i < world.height; i++) api.lift(1)
+  expect(target.y).toBe(world.height - 2)
+  expect(api.lift(1)).toBe(false)
+  for (let i = 0; i < world.height; i++) api.lift(-1)
+  expect(target.y).toBe(0)
+  expect(api.lift(-1)).toBe(false)
+  expect(camera.position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9)
+  // あるいている ときは うごかさない
+  view.rerender(options({ world, cursor: { x: 8, y: 0, z: 8 }, walker: startWalker(world, 8, 8) }))
+  expect(api.lift(1)).toBe(false)
   view.unmount()
 })
 
@@ -340,6 +469,98 @@ it('flashes lit bombs and throws pieces from a blast until they fall away', () =
   view.unmount()
 })
 
+it('outlines the tapped block, falls back to the top of the column, and marks touchable blocks', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const top = topBlock(world, 5, 5)
+  const wall = { x: 5, y: top.y + 1, z: 5 }
+  editWorld(world, [wall, { ...wall, y: wall.y + 1 }], 'stone', 'place')
+  const props = options({ world, aim: wall })
+  const view = renderHook(next => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const outline = scene.getObjectByName('outline') as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
+  // かべの よこを タッチしても、わくは てっぺんへ とばない
+  expect(outline.position.toArray()).toEqual([wall.x, wall.y, wall.z])
+  expect(outline.material.color.equals(TOUCHABLE_OUTLINE_COLOR)).toBe(false)
+  view.rerender({ ...props, touchable: at => at.y === wall.y })
+  expect(outline.material.color.equals(TOUCHABLE_OUTLINE_COLOR)).toBe(true)
+  // こわして なくなったら、その れつの いちばん うえ
+  editWorld(world, wall, 'stone', 'remove')
+  view.rerender({ ...props })
+  expect(outline.position.toArray()).toEqual([wall.x, wall.y + 1, wall.z])
+  // カーソルが ほかの れつへ うごいたら、ふるい タッチは つかわない
+  view.rerender({ ...props, cursor: { x: 6, y: 0, z: 5 } })
+  expect(outline.position.y).toBe(topBlock(world, 6, 5).y)
+  view.unmount()
+})
+
+it('outlines the block in the middle of the view while walking and reports it', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const world = createWorld()
+  const walker = startWalker(world, 8, 8)
+  // どちらを むいていても めの たかさに あたる よう、2マス さきを ぐるりと かこむ
+  const ring = []
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) ring.push({ x: walker.x + dx, y: walker.y + 1, z: walker.z + dz })
+  }
+  editWorld(world, ring, 'stone', 'place')
+  const onAim = vi.fn()
+  const props = options({ world, onAim })
+  const view = renderHook(next => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  view.rerender({ ...props, walker })
+  // むきを かえて カメラが おちつくまで うごかす
+  act(() => view.result.current.api.current!.turn('left'))
+  act(() => { for (let time = 16; time <= 1000; time += 16) frames.run(time) })
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const outline = scene.getObjectByName('outline')!
+  const aimed = onAim.mock.lastCall![0]
+  expect(ring).toContainEqual(aimed)
+  expect(outline.visible).toBe(true)
+  expect(outline.position.toArray()).toEqual([aimed.x, aimed.y, aimed.z])
+  // そらに もどると ねらいは なくなる
+  view.rerender({ ...props, walker: null })
+  expect(onAim).toHaveBeenLastCalledWith(null)
+  view.unmount()
+})
+
+it('pops placed blocks and shrinks broken ones with pieces of their colour', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options() })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const pops = scene.getObjectByName('pops') as THREE.InstancedMesh
+  const chips = scene.getObjectByName('chips') as THREE.InstancedMesh
+  const stone = materialCode('stone'), brick = materialCode('brick')
+  act(() => view.result.current.api.current!.edited([{ x: 4, y: 3, z: 4, before: 0, after: stone }]))
+  act(() => { frames.run(16) })
+  expect(pops.count).toBe(1)
+  expect(chips.count).toBe(0)
+  act(() => view.result.current.api.current!.edited([{ x: 4, y: 3, z: 4, before: brick, after: 0 }]))
+  act(() => { frames.run(32) })
+  expect(pops.count).toBe(2)
+  expect(chips.count).toBe(CHIPS_PER_BLOCK)
+  const color = new THREE.Color()
+  chips.getColorAt(0, color)
+  expect(color.getHexString()).toBe(MATERIALS.find(m => m.id === 'brick')!.color.slice(1))
+  // ドアの あけしめの ような おきかえや みずは うごかさない
+  act(() => view.result.current.api.current!.edited([{ x: 4, y: 3, z: 4, before: stone, after: stone }, { x: 4, y: 4, z: 4, before: 0, after: materialCode('water') }]))
+  act(() => { frames.run(48) })
+  expect(pops.count).toBe(2)
+  act(() => { for (let time = 64; time <= 1000; time += 16) frames.run(time) })
+  expect(pops.count).toBe(0)
+  expect(chips.count).toBe(0)
+  const many = Array.from({ length: MAX_POPS + 10 }, (_, x) => ({ x, y: 3, z: 4, before: 0, after: stone }))
+  act(() => view.result.current.api.current!.edited(many))
+  act(() => { frames.run(1016) })
+  expect(pops.count).toBe(MAX_POPS)
+  view.unmount()
+})
+
 const hexes = (mesh: THREE.InstancedMesh) => {
   const color = new THREE.Color()
   return Array.from({ length: mesh.count }, (_, i) => { mesh.getColorAt(i, color); return color.getHexString() })
@@ -463,3 +684,76 @@ it('adds a secondary heading candidate only when looking diagonally', () => {
   expect(headingCandidatesFromYaw(-Math.PI / 3)).toEqual([{ x: 1, z: 0 }, { x: 0, z: -1 }])
 })
 
+
+it('lets rain or snow fall around the view above the ground, and stops on a clear day', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const world = createWorld()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options({ world, weather: 'rain' }) })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const drops = scene.getObjectByName('weather') as THREE.InstancedMesh
+  const matrix = new THREE.Matrix4()
+  const position = new THREE.Vector3(), scale = new THREE.Vector3(), turn = new THREE.Quaternion()
+  const read = () => Array.from({ length: drops.count }, (_, i) => {
+    drops.getMatrixAt(i, matrix)
+    matrix.decompose(position, turn, scale)
+    return { x: position.x, y: position.y, z: position.z, tall: scale.y > scale.x }
+  })
+  let time = 16
+  const run = (ms: number) => act(() => { for (const end = time + ms; time < end; time += 16) frames.run(time) })
+  run(32)
+  expect(drops.count).toBe(MAX_WEATHER_DROPS)
+  const fallen = (from: ReturnType<typeof read>, to: ReturnType<typeof read>) => to.filter((drop, i) => drop.y < from[i].y).length
+  const rain = read()
+  expect(rain.every(drop => drop.tall)).toBe(true)
+  run(160)
+  const later = read()
+  expect(later.every(drop => drop.y > world.topY(Math.round(drop.x), Math.round(drop.z)))).toBe(true)
+  expect(later.every(drop => Math.abs(drop.x - SIZE / 2) <= SIZE && Math.abs(drop.z - SIZE / 2) <= SIZE)).toBe(true)
+  expect(fallen(rain, later)).toBeGreaterThan(MAX_WEATHER_DROPS * 0.8)
+  // ゆきは まるい つぶで、あめより ゆっくり おちる
+  view.rerender(options({ world, weather: 'snow' }))
+  run(32)
+  const snow = read()
+  expect(snow.every(drop => !drop.tall)).toBe(true)
+  expect(hexOf(drops.material as THREE.MeshBasicMaterial)).toBe('ffffff')
+  run(160)
+  const drift = read()
+  const rainFall = rain.reduce((sum, drop, i) => sum + Math.max(0, drop.y - later[i].y), 0)
+  const snowFall = snow.reduce((sum, drop, i) => sum + Math.max(0, drop.y - drift[i].y), 0)
+  expect(snowFall).toBeLessThan(rainFall / 3)
+  view.rerender(options({ world, weather: 'clear' }))
+  run(32)
+  expect(drops.count).toBe(0)
+  view.unmount()
+})
+const hexOf = (material: THREE.MeshBasicMaterial) => material.color.getHexString()
+
+it('shows stars and a moon far away in the night sky only, following the camera', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options({ world }) })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene, camera] = resources.render.mock.lastCall as [THREE.Scene, THREE.PerspectiveCamera]
+  const stars = scene.getObjectByName('stars') as THREE.InstancedMesh
+  const moon = scene.getObjectByName('moon')!
+  expect(stars.count).toBe(STAR_COUNT)
+  expect(stars.parent!.visible).toBe(false)
+  view.rerender(options({ world, night: true }))
+  expect(stars.parent!.visible).toBe(true)
+  expect(stars.parent!.position.equals(camera.position)).toBe(true)
+  // ほしと つきは そらの うえの ほうで、カメラが みえる きょりの なか
+  const matrix = new THREE.Matrix4(), at = new THREE.Vector3()
+  for (let i = 0; i < STAR_COUNT; i++) {
+    stars.getMatrixAt(i, matrix)
+    at.setFromMatrixPosition(matrix)
+    expect(at.y).toBeGreaterThan(0)
+    expect(at.length()).toBeLessThan(camera.far)
+  }
+  expect(moon.position.y).toBeGreaterThan(0)
+  view.rerender(options({ world, night: false }))
+  expect(stars.parent!.visible).toBe(false)
+  view.unmount()
+})

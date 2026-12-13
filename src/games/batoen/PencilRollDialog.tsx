@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { faceLabel, type Character } from './characters'
+import { CHARACTERS, faceLabel, type CharacterId } from './characters'
+import { CHARACTER_ART } from './art'
 import { drawPencil } from './pencilRenderer'
 import { playBatoenSound } from './sounds'
 import styles from './BatoenPlay.module.css'
 
 type Props = {
-  character: Character
+  characterId: CharacterId
   faceIndex: number
+  critical: boolean
   turnLabel: string
   human: boolean
   timeScale: number
@@ -15,16 +17,27 @@ type Props = {
   onFinish: () => void
 }
 
-export default function PencilRollDialog({ character, faceIndex, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
+export default function PencilRollDialog({ characterId, faceIndex, critical, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
+  const character = CHARACTERS[characterId]
+  const portrait = useRef<HTMLImageElement | null>(null)
+  useEffect(() => {
+    const image = new Image()
+    image.src = CHARACTER_ART[characterId]
+    portrait.current = image
+    return () => { portrait.current = null }
+  }, [characterId])
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const elapsed = useRef(0)
+  const rollStarted = useRef(false)
   const shown = useRef(false)
   const [revealed, setRevealed] = useState(false)
-  const labels = useMemo(() => character.faces.map(faceLabel), [character])
+  const labels = useMemo(() => character.faces.map(move => ({ name: move.name, effect: faceLabel(move) })), [character])
+  const result = labels[faceIndex]
+  const windupTime = human ? 320 : 240
   const rollTime = human ? 1120 : 700
   const zoomTime = human ? 410 : 290
-  const motionTime = rollTime + zoomTime
+  const motionTime = windupTime + rollTime + zoomTime
   const endTime = motionTime + (human ? 1000 : 650)
 
   useLayoutEffect(() => {
@@ -50,15 +63,20 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
       // Backgrounded tabs and layout changes never advance an unseen turn.
       elapsed.current += previous === undefined ? 0 : (now - previous) / timeScale
       previous = now
-      const progress = Math.min(1, elapsed.current / rollTime)
-      const zoom = Math.max(0, Math.min(1, (elapsed.current - rollTime) / zoomTime))
-      drawPencil(element, labels, faceIndex, 1 - (1 - progress) ** 2.35, zoom * zoom * (3 - 2 * zoom))
+      const rollElapsed = Math.max(0, elapsed.current - windupTime)
+      if (rollElapsed > 0 && !reducedMotion && !shown.current && !rollStarted.current) {
+        rollStarted.current = true
+        playBatoenSound('roll')
+      }
+      const progress = Math.min(1, rollElapsed / rollTime)
+      const zoom = Math.max(0, Math.min(1, (rollElapsed - rollTime) / zoomTime))
+      drawPencil(element, characterId, portrait.current, labels, faceIndex, 1 - (1 - progress) ** 2.35, zoom * zoom * (3 - 2 * zoom))
       if (zoom === 1) reveal()
       if (elapsed.current >= endTime) onFinish()
       else request = requestAnimationFrame(frame)
     }
     return () => cancelAnimationFrame(request)
-  }, [active, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, timeScale, zoomTime])
+  }, [active, characterId, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, timeScale, windupTime, zoomTime])
 
   function advance() {
     if (shown.current) {
@@ -66,7 +84,7 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
       return
     }
     elapsed.current = motionTime
-    if (canvas.current) drawPencil(canvas.current, labels, faceIndex, 1, 1)
+    if (canvas.current) drawPencil(canvas.current, characterId, portrait.current, labels, faceIndex, 1, 1)
     reveal()
   }
 
@@ -87,9 +105,12 @@ export default function PencilRollDialog({ character, faceIndex, turnLabel, huma
       </header>
       <div className={styles.rollTable} data-revealed={revealed}>
         <canvas ref={canvas} aria-hidden="true" />
+        {revealed && critical && <strong className={styles.criticalBadge} aria-hidden="true">かいしん！</strong>}
+        <output aria-live="polite" className={styles.srOnly}>
+          {revealed ? `${critical ? 'かいしん！ ' : ''}${result.name}、${result.effect}` : ''}
+        </output>
       </div>
       <footer className={styles.rollFooter}>
-        <output aria-live="polite">{revealed ? labels[faceIndex] : ''}</output>
         <button type="button" className={styles.secondary} onClick={advance} autoFocus>
           {revealed ? 'たいせんへ' : 'スキップ'}
         </button>

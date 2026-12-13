@@ -1,5 +1,5 @@
 import {
-  currentPartId, findPart, fitScale, isBuilding, isGroundTool, isLarge, scalesOf, spanOf,
+  currentPartId, findPart, fitScale, isBuilding, isGroundTool, isLarge, isWaterPart, scalesOf, spanOf,
   type BuildingId, type NetworkId, type Scale, type TilePart, type ToolId,
 } from './parts'
 
@@ -132,6 +132,12 @@ function combineNetwork(part: TilePart | null, tool: NetworkId): TilePart {
   return part === other ? 'crossing' : tool
 }
 
+function groundForBuilding(part: BuildingId, ground: Ground): Ground {
+  if (part === 'swim-ring' || part === 'beach-ball') return ground
+  if (isWaterPart(part)) return 'water'
+  return ground === 'water' ? 'grass' : ground
+}
+
 function placeTile(tile: Tile, tool: ToolId): Tile {
   if (tool === 'erase') {
     if (tile.part) return { ground: tile.ground, part: null }
@@ -139,7 +145,7 @@ function placeTile(tile: Tile, tool: ToolId): Tile {
   }
   if (isGroundTool(tool)) {
     // みちや せんろの したに みずを つくると はしに なる。たてものは みずの うえに たてない。
-    const keep = tool === 'water' && isBuilding(tile.part) ? null : tile.part
+    const keep = isBuilding(tile.part) && groundForBuilding(tile.part, tool) !== tool ? null : tile.part
     if (tile.ground === tool && tile.part === keep) return tile
     return { ground: tool, part: keep }
   }
@@ -148,7 +154,7 @@ function placeTile(tile: Tile, tool: ToolId): Tile {
     return part === tile.part ? tile : { ground: tile.ground, part }
   }
   // たてものや しぜんは みずを うめたてて おく。おなじ ものなら かわらない。
-  const ground = tile.ground === 'water' ? 'grass' : tile.ground
+  const ground = groundForBuilding(tool, tile.ground)
   if (tile.ground === ground && tile.part === tool) return tile
   return { ground, part: tool }
 }
@@ -175,7 +181,7 @@ function placeLarge(town: Town, index: number, part: BuildingId, scale: Scale): 
   for (const cell of cells) if (copy[cell].anchor !== undefined) clearLarge(copy, cell)
   // すな・ゆきの うえは その じめんの まま、みずは うめたてて くさはらに する。
   for (const cell of cells) {
-    const ground = copy[cell].ground === 'water' ? 'grass' : copy[cell].ground
+    const ground = groundForBuilding(part, copy[cell].ground)
     copy[cell] = scale > 1 ? { ground, part, anchor, scale } : { ground, part, anchor }
   }
   return copy
@@ -188,6 +194,12 @@ function placeLarge(town: Town, index: number, part: BuildingId, scale: Scale): 
 export function applyTool(town: Town, index: number, tool: ToolId, scale: Scale = 1): Town {
   const tile = town[index]
   if (!tile) return town
+  if (isGroundTool(tool) && isBuilding(tile.part) && groundForBuilding(tile.part, tool) === tool) {
+    if (tile.ground === tool) return town
+    const copy = town.slice()
+    copy[index] = { ...tile, ground: tool }
+    return copy
+  }
   const fitted = fitScale(tool, scale)
   if (isLarge(tool, fitted)) return placeLarge(town, index, tool, fitted)
   if (tile.anchor !== undefined) {
@@ -310,7 +322,7 @@ function decodeTile(value: string, version: 1 | 2 | 3, count: number): Tile | nu
   if (partText === undefined) return bare(ground)
   const part = currentPartId(partText)
   if (!isTilePart(part)) return null
-  if (ground === 'water' && isBuilding(part)) return null
+  if (isBuilding(part) && groundForBuilding(part, ground) !== ground) return null
   let scale: Scale = 1
   if (scaleText !== undefined) {
     // おおきさは 2 か 3 だけ かく（ちいさい ときは かかない）。version 1 には おおきさが ない。

@@ -20,6 +20,7 @@ import { playJellySound } from '../../games/jelly-merge/sounds'
 import { playFishingSound } from '../../games/fishing-pond/sounds'
 import { scale } from '../../games/frog-chorus/music'
 import { playFrog, playPondTap } from '../../games/frog-chorus/sounds'
+import * as fukuwarai from '../../games/fukuwarai/sounds'
 import * as gochiso from '../../games/gochiso-race/sounds'
 import { playDerbySound } from '../../games/homerun-derby/sounds'
 import * as house from '../../games/house-builder/sounds'
@@ -49,6 +50,7 @@ import { playGlobeZoomSound } from '../../games/earth-globe/sounds'
 import { playDeliverySound } from '../../games/forest-delivery/sounds'
 import * as flagPuzzle from '../../games/flag-roll-puzzle/sounds'
 import * as hanabi from '../../games/hanabi-don/sounds'
+import * as koroMon from '../../games/koro-mon-battle/sounds'
 import * as hoshi from '../../games/hoshi-tsunagi/sounds'
 import * as starParade from '../../games/star-parade/sounds'
 import { fleetSound } from '../../games/sea-breeze-fleet/sounds'
@@ -61,6 +63,7 @@ import * as rokuro from '../../games/kurukuru-rokuro/sounds'
 import * as sandbox from '../../games/magic-sandbox/sounds'
 import * as marble from '../../games/marble-course/sounds'
 import * as mato from '../../games/mato-ate/sounds'
+import * as bidama from '../../games/bidama-shooter/sounds'
 import { playMiniSound, startMiniBgm } from '../../games/mini-4wd/sounds'
 import * as oekaki from '../../games/oekaki-korokoro/sounds'
 import * as onaji from '../../games/onaji-pon/sounds'
@@ -111,11 +114,24 @@ function pianoNotes(count: number): SoundSample['play'] {
 }
 
 export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSample[]>> = {
-  batoen: (['pick', 'start', 'roll', 'face', 'attack', 'heal', 'guard', 'transform', 'win', 'lose'] satisfies BatoenSound[])
+  batoen: (['pick', 'start', 'roll', 'face', 'attack', 'heal', 'guard', 'transform', 'win', 'lose',
+    'critical', 'poison', 'sleep', 'reflect', 'charge', 'again'] satisfies BatoenSound[])
     .map(sound => sample(sound, () => playBatoenSound(sound))),
   'frog-chorus': [
     ...scale.map(({ id, note }) => sample(note + 'の かえる', () => playFrog(id))),
     sample('タップ', playPondTap),
+  ],
+  fukuwarai: [
+    sample('ぺたっ', fukuwarai.playStick),
+    sample('ひとつ もどす', fukuwarai.playUndo),
+    sample('ぜんぶ おけた', fukuwarai.playReady),
+    sample('めかくしを とる', fukuwarai.playReveal),
+    sample('ぽん', () => fukuwarai.playPop(2)),
+    sample('えらぶ', fukuwarai.playSelect),
+    sample('そっくり', () => fukuwarai.playResult('perfect')),
+    sample('にてる', () => fukuwarai.playResult('good')),
+    sample('おもしろい かお', () => fukuwarai.playResult('funny')),
+    background('BGM', 6, fukuwarai.startBgm),
   ],
   'bee-garden': [sample('とぶ', () => playBeeSound()), sample('クリア', () => playBeeSound(true))],
   'block-craft': [
@@ -131,6 +147,7 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('ドラゴンの ひ', () => playCraftSound('flame')), sample('ワープ', () => playCraftSound('warp')), sample('はなび', () => playCraftSound('firework')),
     sample('ゆきだるま', () => playCraftSound('snowman')), sample('ベル', () => playCraftSound('bell')),
     sample('オルゴール', () => playCraftSound('musicbox')), sample('プレゼント', () => playCraftSound('gift')),
+    sample('あめ', () => playCraftSound('rain')), sample('ゆき', () => playCraftSound('snow')), sample('できたこと', () => playCraftSound('medal')), sample('はねる', () => playCraftSound('boing')),
   ],
   'town-builder': [sample('おく', () => playTownSound('build')), sample('みち', () => playTownSound('road')), sample('けす', () => playTownSound('erase')), sample('そだつ', () => playTownSound('grow')), sample('3Dで みる', () => playTownSound('view')), sample('のる', () => playTownSound('ride'))],
   'iro-no-yuka': [
@@ -262,6 +279,7 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   'working-vehicle-quiz': QUIZ_ANSWER,
   'math-quiz': QUIZ_ANSWER,
   'color-mix-quiz': [sample('まぜる', quiz.playColorMixSound), ...QUIZ_ANSWER],
+  'eclipse-drift': [...QUIZ_ANSWER, sample('旋回', quiz.playPanelOpenSound)],
   'prefecture-quiz': [sample('せいかい', quiz.playCorrectSound), sample('ピースを おく', quiz.playPanelOpenSound)],
   'world-travel-quiz': [sample('せいかい', quiz.playCorrectSound)],
   'japan-travel-quiz': [sample('せいかい', quiz.playCorrectSound)],
@@ -500,6 +518,12 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('ロボ', robo.playRobotSound),
     sample('クリア', robo.playClearSound),
   ],
+  'bidama-shooter': [
+    sample('うつ', () => bidama.playShootSound(1)),
+    sample('ビンに あたる', () => bidama.playHitSound('bottle', 1)),
+    sample('たおれる', bidama.playDownSound),
+    sample('クリア', bidama.playClearSound),
+  ],
   'mato-ate': [sample('うつ', mato.playShootSound), sample('あたり', () => mato.playHitSound('normal', true, 1)), sample('はずれ', mato.playMissSound), sample('クリア', mato.playClearSound)],
   'dot-adventure': [
     sample('タップ', dotAdventure.playTapSound),
@@ -631,4 +655,22 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     }),
   ],
   'onaji-pon': [sample('つなぐ', () => onaji.playConnectSound(1)), sample('ひく', onaji.playDrawSound), sample('だめ', onaji.playNopeSound), sample('クリア', onaji.playClearSound)],
+  'koro-mon-battle': [
+    sample('えらぶ', koroMon.playSelect),
+    sample('ころがす', koroMon.playThrow),
+    sample('まわる', () => koroMon.playSpinTick(1)),
+    sample('とめる', koroMon.playStop),
+    sample('はねる', () => koroMon.playBounce(1)),
+    sample('ドン', koroMon.playDon),
+    sample('きまった', koroMon.playSuccess),
+    sample('ざんねん', koroMon.playMiss),
+    sample('ダメージ', () => koroMon.playHit(false)),
+    sample('こうかばつぐん', () => koroMon.playHit(true)),
+    sample('かいふく', koroMon.playHeal),
+    sample('ガード', koroMon.playGuard),
+    sample('しんかチャレンジ', koroMon.playEvolveCharge),
+    sample('しんか', koroMon.playEvolve),
+    sample('かち', koroMon.playWin),
+    sample('まけ', koroMon.playLose),
+  ],
 }

@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import BatoenPlay from './BatoenPlay'
+import { drawPencil } from './pencilRenderer'
+import { playBatoenSound } from './sounds'
 
 vi.mock('./pencilRenderer', () => ({ drawPencil: vi.fn() }))
 vi.mock('./sounds', () => ({ playBatoenSound: vi.fn() }))
@@ -18,10 +20,13 @@ function openGame() {
 }
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+/** こうげきの 演出が おわって つぎの 手番へ うつるまで（はやい）。 */
+const ATTACK_MS = 1200
 const waitForPlay = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 describe('バトエンの画面', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(.999)
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
@@ -30,6 +35,34 @@ describe('バトエンの画面', () => {
     Object.defineProperty(HTMLDialogElement.prototype, 'close', {
       configurable: true, value(this: HTMLDialogElement) { this.open = false },
     })
+  })
+
+  it('えんぴつが静止する間を置き、転がったら技を表示する', async () => {
+    openGame()
+    click('はやい')
+    click('4人たいせん')
+    vi.mocked(Math.random).mockReturnValueOnce(.24)
+    click('えんぴつを ふる')
+
+    await waitForPlay(300)
+    const dialog = screen.getByRole('dialog')
+    const result = within(dialog).getByRole('status')
+    expect(result).toBeEmptyDOMElement()
+    expect(drawPencil).toHaveBeenCalled()
+    expect(vi.mocked(drawPencil).mock.calls.every(call => call[5] === 0)).toBe(true)
+    expect(playBatoenSound).not.toHaveBeenCalledWith('roll')
+
+    await waitForPlay(100)
+    expect(vi.mocked(drawPencil).mock.lastCall?.[5]).toBeGreaterThan(0)
+    expect(playBatoenSound).toHaveBeenCalledWith('roll')
+    expect(result).toBeEmptyDOMElement()
+
+    await waitForPlay(1600)
+    expect(result).toHaveTextContent('しっぽうち、あいて1体に1')
+    expect(vi.mocked(drawPencil).mock.lastCall?.slice(4)).toEqual([1, 1, 1])
+    expect(vi.mocked(drawPencil).mock.lastCall?.[3][1]).toEqual({ name: 'しっぽうち', effect: 'あいて1体に1' })
+    expect(within(dialog).getByRole('heading', { name: 'でた わざ' })).toBeVisible()
+    expect(vi.mocked(playBatoenSound).mock.calls.filter(([sound]) => sound === 'roll')).toHaveLength(1)
   })
 
   afterEach(() => {
@@ -52,11 +85,16 @@ describe('バトエンの画面', () => {
     fireEvent.click(screen.getByRole('button', { name: /CPU 1.*HP 12\/12/ }))
     const hit = screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })
     expect(hit).toHaveAttribute('data-motion', 'hit')
-    await waitForPlay(700)
+    expect(hit).toHaveAttribute('data-role', 'target')
+    expect(screen.getByRole('button', { name: /きみ.*HP/ })).toHaveAttribute('data-role', 'attacker')
+    expect(screen.getByText('きみの しっぽうち ➜ CPU 1')).toBeVisible()
+    await waitForPlay(ATTACK_MS)
     expect(screen.getByText('きみの ばん')).toBeVisible()
     click('はやい')
     expect(hit).toHaveAttribute('data-motion', 'hit')
-    await waitForPlay(690)
+    await waitForPlay(ATTACK_MS - 10)
+    expect(screen.getByText('きみの ばん')).toBeVisible()
+    await waitForPlay(10)
     expect(screen.getByText('CPU 1の ばん')).toBeVisible()
     expect(screen.getAllByText('いまの ばん')).toHaveLength(1)
     expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toHaveAttribute('data-active', 'true')
@@ -74,6 +112,7 @@ describe('バトエンの画面', () => {
     const details = screen.getByRole('dialog', { name: '月喰いの幼竜の 6つのわざ' })
     expect(within(details).getAllByRole('listitem')).toHaveLength(6)
     click('へんしんの あと')
+    expect(within(details).getByText('つきかげブレス')).toBeVisible()
     expect(within(details).getByText('あいて全員に2')).toBeVisible()
     click('とじる')
 
@@ -101,7 +140,7 @@ describe('バトエンの画面', () => {
     click('えんぴつを ふる')
     expect(screen.getByRole('dialog')).toBeVisible()
     click('スキップ')
-    expect(within(screen.getByRole('dialog')).getByText('あいて1体に1')).toBeVisible()
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('しっぽうち、あいて1体に1')
     expect(screen.getByRole('button', { name: /CPU 1.*HP 12\/12/, hidden: true })).toBeDisabled()
     click('たいせんへ')
     const target = screen.getByRole('button', { name: /CPU 1.*HP 12\/12/ })
@@ -109,7 +148,7 @@ describe('バトエンの画面', () => {
     fireEvent.click(target)
     expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toBeDisabled()
 
-    await waitForPlay(700)
+    await waitForPlay(ATTACK_MS)
     const turn = screen.getByRole('status')
     expect(within(turn).getByText('CPU 1の ばん')).toBeVisible()
     expect(within(turn).getByText('燈騎士')).toBeVisible()
@@ -160,5 +199,36 @@ describe('バトエンの画面', () => {
     click('オート')
     await waitForPlay(1400)
     expect(within(screen.getByRole('dialog')).getByText('CPU 2の ばん')).toBeVisible()
+  })
+
+  it('かいしんと どくを 文字と バッジで しめし、新しい キャラも えらべる', async () => {
+    openGame()
+    click('はやい')
+    expect(screen.getByRole('button', { name: /影写し/ })).toBeVisible()
+    click(/真鍮蜘蛛/)
+    click('4人たいせん')
+    vi.mocked(Math.random).mockReturnValueOnce(.25).mockReturnValueOnce(0)
+    click('えんぴつを ふる')
+    click('スキップ')
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('かいしん！')).toBeVisible()
+    expect(within(dialog).getByRole('status')).toHaveTextContent('かいしん！ どくばり、あいて1体に1 ＋どく')
+    click('たいせんへ')
+    expect(screen.getByText('かいしん！ どくばり ・ あいてを えらぶ')).toBeVisible()
+    const target = screen.getAllByRole('button', { name: /CPU 1/ })[0]
+    const before = Number(/HP (\d+)\//.exec(target.getAttribute('aria-label') ?? '')?.[1])
+    fireEvent.click(target)
+    const hit = screen.getByRole('button', { name: new RegExp(`CPU 1.*HP ${before - 2}/`) })
+    expect(within(hit).getByLabelText('どく のこり3かい')).toBeVisible()
+    expect(screen.getByText('かいしんの いちげき！ きみの どくばり ➜ CPU 1')).toBeVisible()
+    // The hit sound waits until the beam reaches the target.
+    await waitForPlay(390)
+    expect(playBatoenSound).not.toHaveBeenCalledWith('critical')
+    await waitForPlay(10)
+    expect(playBatoenSound).toHaveBeenCalledWith('critical')
+    expect(playBatoenSound).toHaveBeenCalledWith('poison')
+    await waitForPlay(ATTACK_MS - 400)
+    expect(screen.getByText('どくの ダメージ')).toBeVisible()
+    expect(screen.getByRole('button', { name: new RegExp(`CPU 1.*HP ${before - 3}/`) })).toBeVisible()
   })
 })

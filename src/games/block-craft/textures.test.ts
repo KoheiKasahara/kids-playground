@@ -17,9 +17,12 @@ it('draws an opaque, patterned, repeatable texture for every material, with see-
     expect(colors.size).toBeGreaterThan(1)
   }
   expect(blockPixels('brick')).toEqual(blockPixels('brick'))
-  // むきだけ ちがう かいだんは おなじ もよう
-  const looks = MATERIALS.filter(m => (!('stairs' in m) || m.stairs === 0) && (!('ladder' in m) || m.ladder === 0))
+  // むきだけ ちがう かいだんと まるたは おなじ もよう
+  const looks = MATERIALS.filter(m => (!('stairs' in m) || m.stairs === 0) && (!('ladder' in m) || m.ladder === 0) && !('pickAs' in m && m.pickAs === 'wood'))
   expect(new Set(looks.map(m => blockPixels(m.id).join(','))).size).toBe(looks.length)
+  for (const face of ['side', 'top', 'bottom'] as const) {
+    for (const log of ['wood_x', 'wood_z'] as const) expect(blockPixels(log, face)).toEqual(blockPixels('wood', face))
+  }
   expect(new Set(MATERIALS.filter(m => 'stairs' in m).map(m => blockPixels(m.id).join(','))).size).toBe(1)
 })
 
