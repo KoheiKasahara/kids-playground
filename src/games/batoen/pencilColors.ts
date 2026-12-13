@@ -13,4 +13,5 @@ export const lacquer: Record<CharacterId, [string, string]> = {
   bard: ['#bd4a86', '#f0a7ce'],
   dragon: ['#c23c56', '#ff995e'],
   storm: ['#5266de', '#ffe86c'],
+  shadow: ['#3a2a66', '#b48cff'],
 }

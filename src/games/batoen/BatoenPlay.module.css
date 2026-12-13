@@ -336,6 +336,16 @@
 .mark[data-mark='△'] { color: #ffcf81; }
 .mark[data-mark='■'] { color: #d6bbff; }
 .guard { color: #ffde99; }
+.condition {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #2b3550;
+  font-size: .86em;
+}
+.condition[data-condition='poison'] { background: #5b2f7d; color: #f0c8ff; }
+.condition[data-condition='sleep'] { background: #2c4a7e; color: #c9e2ff; }
+.condition[data-condition='charge'] { background: #7d3a22; color: #ffd6a8; }
+.condition[data-condition='reflect'] { background: #1f5b63; color: #b8fbff; }
 
 .meter {
   position: absolute;
@@ -359,6 +369,38 @@
   animation: float calc(var(--effect-time) * .65) steps(7) both;
 }
 .damage[data-heal='true'] { color: #91ffe2; }
+.damage[data-critical='true'] { color: #ffd34d; font-size: clamp(28px, 6.6cqw, 52px); }
+.conditionPopup {
+  position: absolute;
+  z-index: 4;
+  top: 30%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #5b2f7d;
+  color: #f6dcff;
+  font-size: clamp(14px, 3.4cqw, 22px);
+  font-weight: 900;
+  animation: float calc(var(--effect-time) * .65) steps(7) both;
+}
+.conditionPopup[data-condition='sleep'] { background: #2c4a7e; color: #dbeaff; }
+.fighter[data-motion='sleep'] img { animation: sleep calc(var(--effect-time) * .6) ease-in-out both; }
+.criticalBadge {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 2px 12px;
+  border: 2px solid #fff1b8;
+  border-radius: 999px;
+  background: #c2401f;
+  color: #fff6d6;
+  font-size: clamp(16px, 4vw, 24px);
+  font-weight: 900;
+  text-shadow: 0 2px #4a1408;
+  animation: float .5s steps(5) both;
+}
 .fighter[data-motion='strike'] img { animation: strike calc(var(--effect-time) * .6) ease-in-out both; }
 .fighter[data-motion='hit'] img { animation: hit calc(var(--effect-time) * .6) steps(8) both; }
 .fighter[data-motion='heal'] img { animation: heal .56s steps(6) both; }
@@ -375,6 +417,7 @@
 }
 @keyframes heal { 52% { filter: drop-shadow(0 0 13px #86ffe0); transform: translateY(-5%); } }
 @keyframes transform { 32% { transform: scale(1.1); filter: brightness(2) drop-shadow(0 0 18px #caaaff); } }
+@keyframes sleep { 50% { filter: brightness(.7) saturate(.6); transform: rotate(-6deg) translateY(3%); } }
 @keyframes guard { 45% { filter: drop-shadow(0 0 9px #ffcf70); } }
 @keyframes float { from { opacity: .25; transform: translateY(5px); } to { opacity: 1; transform: translateY(-9px); } }
 
@@ -536,7 +579,9 @@
 @media (prefers-reduced-motion: reduce) {
   .fighter img,
   .fighter[data-motion] img,
-  .damage { animation: none; }
+  .damage,
+  .conditionPopup,
+  .criticalBadge { animation: none; }
   .meter { transition: none; }
 }
 
