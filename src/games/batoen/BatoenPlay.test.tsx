@@ -20,6 +20,8 @@ function openGame() {
 }
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
+/** こうげきの 演出が おわって つぎの 手番へ うつるまで（はやい）。 */
+const ATTACK_MS = 1200
 const waitForPlay = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 describe('バトエンの画面', () => {
@@ -83,11 +85,16 @@ describe('バトエンの画面', () => {
     fireEvent.click(screen.getByRole('button', { name: /CPU 1.*HP 12\/12/ }))
     const hit = screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })
     expect(hit).toHaveAttribute('data-motion', 'hit')
-    await waitForPlay(700)
+    expect(hit).toHaveAttribute('data-role', 'target')
+    expect(screen.getByRole('button', { name: /きみ.*HP/ })).toHaveAttribute('data-role', 'attacker')
+    expect(screen.getByText('きみの しっぽうち ➜ CPU 1')).toBeVisible()
+    await waitForPlay(ATTACK_MS)
     expect(screen.getByText('きみの ばん')).toBeVisible()
     click('はやい')
     expect(hit).toHaveAttribute('data-motion', 'hit')
-    await waitForPlay(690)
+    await waitForPlay(ATTACK_MS - 10)
+    expect(screen.getByText('きみの ばん')).toBeVisible()
+    await waitForPlay(10)
     expect(screen.getByText('CPU 1の ばん')).toBeVisible()
     expect(screen.getAllByText('いまの ばん')).toHaveLength(1)
     expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toHaveAttribute('data-active', 'true')
@@ -141,7 +148,7 @@ describe('バトエンの画面', () => {
     fireEvent.click(target)
     expect(screen.getByRole('button', { name: /CPU 1.*HP 11\/12/ })).toBeDisabled()
 
-    await waitForPlay(700)
+    await waitForPlay(ATTACK_MS)
     const turn = screen.getByRole('status')
     expect(within(turn).getByText('CPU 1の ばん')).toBeVisible()
     expect(within(turn).getByText('燈騎士')).toBeVisible()
@@ -213,10 +220,14 @@ describe('バトエンの画面', () => {
     fireEvent.click(target)
     const hit = screen.getByRole('button', { name: new RegExp(`CPU 1.*HP ${before - 2}/`) })
     expect(within(hit).getByLabelText('どく のこり3かい')).toBeVisible()
-    expect(screen.getByText('かいしんの いちげき！ どくばり')).toBeVisible()
+    expect(screen.getByText('かいしんの いちげき！ きみの どくばり ➜ CPU 1')).toBeVisible()
+    // The hit sound waits until the beam reaches the target.
+    await waitForPlay(390)
+    expect(playBatoenSound).not.toHaveBeenCalledWith('critical')
+    await waitForPlay(10)
     expect(playBatoenSound).toHaveBeenCalledWith('critical')
     expect(playBatoenSound).toHaveBeenCalledWith('poison')
-    await waitForPlay(700)
+    await waitForPlay(ATTACK_MS - 400)
     expect(screen.getByText('どくの ダメージ')).toBeVisible()
     expect(screen.getByRole('button', { name: new RegExp(`CPU 1.*HP ${before - 3}/`) })).toBeVisible()
   })
