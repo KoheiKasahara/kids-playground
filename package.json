@@ -34,7 +34,7 @@
     "matter-js": "^0.20.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.6",
+    "react-router-dom": "^7.18.7",
     "three": "^0.187.0",
     "three-globe": "^2.45.6",
     "topojson-client": "^3.1.0",
