@@ -15,7 +15,7 @@ import { biome, BIOMES } from './biomes'
 import { MAX_WHEAT, newGame, readCrafted, readGame, readWool, writeCrafted, writeGame, writeWool, type Game, type ShelfBooks } from './save'
 import {
   definitionAt, arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, copperStage, eatFood, editWorld, explode, extendScaffold, fertilize, firingMessage, GIFT_SURPRISES, growTree, isCrop, key, ladderForFace, ladderStep, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, landingNear, markHomeBed, materialCode, materialDef, netMaterialChange, nearestConduit, nextPortal,
-  bounce, floatingRaft, paddle, isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
+  bounce, floatingRaft, fly, flyStep, hoverWalker, paddle, isPotFlower, plantedPot, openGift, WAYMARKS, pickAs, portalColor, settleWalker, smeltBlock, stackSlabs, stairsToward, startWalker, growCaneOvernight, tendCane, tendCrops, toggleDoor, toggleLamps, toggleLever, topBlock, undoChanges, unwaxedCopper, walk, weatherOutdoorCopper, wheatAt, woolMaterial,
   type Changes, type EditMode, type Material, type Position, type WoolColor, type World,
 } from './world'
 import { useCraftScene, type SceneApi, type Sparkle } from './useCraftScene'
@@ -160,6 +160,9 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [ride, setRide] = useState<CartRide | null>(null)
   const [compassHeading, setCompassHeading] = useState({ x: 0, z: -1 })
   const [walker, setWalker] = useState<Position | null>(null)
+  /** あるく ときに そらを とぶ（おちずに うえ・したへ うごける）。 */
+  const [flight, setFlight] = useState(false)
+  const flying = !!walker && flight
   const [toast, setToast] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -249,8 +252,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   }, [toast])
 
   const settle = useCallback((next: World) => {
-    setWalker(previous => previous && settleWalker(next, previous))
-  }, [])
+    setWalker(previous => previous && (flying ? hoverWalker : settleWalker)(next, previous))
+  }, [flying])
   /** こわした・もどした ばくだんの ひを けす。 */
   const pruneFuses = useCallback((current: World) => {
     let pruned = false
@@ -457,6 +460,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setRide(cart)
     setCursor({ ...cart.at, y: 0 })
     setWalker(null)
+    setFlight(false)
     setToast('🛒 のったよ！「はしる」で しゅっぱつ')
     playCraftSound('select')
   }, [])
@@ -1311,6 +1315,17 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (!walker) return
     const candidates = api.current?.headings?.() ?? [api.current?.heading() ?? { x: 0, z: -1 }]
     let next = walker
+    // とんでいる ときは おちずに すすむ（じめんの しかけは うごかさない）
+    if (flying) {
+      for (const heading of candidates) {
+        next = fly(world, walker, back ? { x: -heading.x, z: -heading.z } : heading)
+        if (next !== walker) break
+      }
+      if (next === walker) return
+      walkWithCats(next)
+      playCraftSound('step')
+      return
+    }
     // いかだに のっている ときは みずの うえを こぐ。きしへは あるいて おりる（みずには はいらない）
     const rafting = floatingRaft(world, walker)
     let rowed = false
@@ -1359,7 +1374,20 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (walker) setCursor({ x: walker.x, y: 0, z: walker.z })
     if (walker) setWalker(null)
     else walkWithCats(startWalker(world, cursor.x, cursor.z))
+    setFlight(false)
     playCraftSound('select')
+  }
+  /** とぶのを やめると したの じめんに おりる。 */
+  const toggleFly = () => {
+    if (!walker) return
+    if (flying) walkWithCats(settleWalker(world, walker))
+    else setToast('🕊️ とんでるよ！「のぼる」「おりる」で うえ・した')
+    setFlight(!flying)
+    playCraftSound('select')
+  }
+  /** そらから ながめる ばしょを 1だん うえ・したへ うごかす。 */
+  const liftView = (dy: 1 | -1) => {
+    if (api.current?.lift(dy)) playCraftSound('select')
   }
   const travelTo = (x: number, z: number, arrival?: Position) => {
     setCursor({ x, y: 0, z })
@@ -1382,8 +1410,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     const x = cell(event.clientX - rect.left, rect.width), z = cell(event.clientY - rect.top, rect.height)
     travelTo(x, z)
   }
-  const climbUp = walker && (ladderStep(world, walker, 1) ?? climb(world, walker, 1))
-  const climbDown = walker && (ladderStep(world, walker, -1) ?? climb(world, walker, -1))
+  const climbUp = walker && (flying ? flyStep(world, walker, 1) : ladderStep(world, walker, 1) ?? climb(world, walker, 1))
+  const climbDown = walker && (flying ? flyStep(world, walker, -1) : ladderStep(world, walker, -1) ?? climb(world, walker, -1))
   const climbTo = (destination: Position | null) => {
     if (!destination) return
     walkWithCats(destination)
@@ -1395,6 +1423,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const backward = useHoldRepeat(() => step(true))
   const turnLeft = useHoldRepeat(() => turn('left'))
   const turnRight = useHoldRepeat(() => turn('right'))
+  const viewUp = useHoldRepeat(() => liftView(1))
+  const viewDown = useHoldRepeat(() => liftView(-1))
   const undo = () => {
     setBee(null)
     const previous = history.at(-1)
@@ -1478,6 +1508,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       if (act) api.current?.actAtCenter(event.shiftKey ? 'hold' : 'pick')
       return
     }
+    if (event.key === 'PageUp' || event.key === 'PageDown') {
+      event.preventDefault()
+      liftView(event.key === 'PageUp' ? 1 : -1)
+    }
     if (event.key === 'ArrowLeft') move(-1, 0)
     if (event.key === 'ArrowRight') move(1, 0)
     if (event.key === 'ArrowUp') move(0, -1)
@@ -1539,7 +1573,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : WEATHER_INFO[weather].sky ?? land.sky }} data-weather={weather}
           aria-label={ride ? 'トロッコ。スペースで はしる・とまる、したやじるしで むきを かえ、Enterで おりる' : walker
             ? 'ブロックの せかいを あるく。やじるしで すすむ・むきを かえ、PageUp・PageDownで のぼる・おりる、Enterで まんなかの ブロックを おく・こわす'
-            : 'ブロックの せかい。やじるしで ばしょを えらび、Enterで おく・こわす。Shift＋Enterで その ブロックを えらぶ'} />
+            : 'ブロックの せかい。やじるしで ばしょを えらび、Enterで おく・こわす。Shift＋Enterで その ブロックを えらぶ。PageUp・PageDownで みる たかさを かえる'} />
         {viewing && <div className={styles.scopeMask} aria-hidden="true" />}
         {material === 'spyglass' && <button className={styles.scopeToggle} aria-pressed={viewing} onClick={() => {
           setMaterial(viewing ? 'spyglass' : 'viewing')
@@ -1571,11 +1605,16 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           ♫ {song.step + 1} / {song.beats.length} ■
         </button>}
         {!ride && <button className={styles.walkToggle} onClick={toggleWalk} aria-pressed={!!walker} aria-label="あるく">🚶 あるく</button>}
+        {walker && <button className={styles.flyToggle} onClick={toggleFly} aria-pressed={flying} aria-label="とぶ">🕊️ とぶ</button>}
+        {!walker && !ride && <div className={styles.viewPad} role="group" aria-label="みる たかさ">
+          <button {...viewUp} aria-label="みる ばしょを うえへ">🎥⬆</button>
+          <button {...viewDown} aria-label="みる ばしょを したへ">🎥⬇</button>
+        </div>}
         {walker && <div className={styles.walkPad} role="group" aria-label="あるく そうさ">
           <button className={styles.turnLeft} {...turnLeft} aria-label="ひだりを むく">↶</button>
           <button className={styles.forward} {...forward} aria-label="まえへ すすむ">⬆</button>
           <button className={styles.turnRight} {...turnRight} aria-label="みぎを むく">↷</button>
-          {(climbUp || climbDown) && <>
+          {(flying || climbUp || climbDown) && <>
             <button className={styles.ascend} {...ascend} disabled={!climbUp} aria-label="のぼる">のぼる</button>
             <button className={styles.descend} {...descend} disabled={!climbDown} aria-label="おりる">おりる</button>
           </>}
@@ -1848,6 +1887,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
     items: [
       '👆 タッチで ブロックを おく',
       '👉 ドラッグで まわりを みる・✌️ 2ほんゆびで いどう・ちかづく',
+      '🎥⬆ 🎥⬇ で みる たかさを かえると、たかい たてものも つくりやすいよ',
       '✋ ながおしで その ブロックを えらぶ（スポイト）',
       '📦「ブロック」で なかまべつに さがしたり、セットほぞん・2てんけんちくが できるよ',
       '🖌️「ぬる」で ブロックを かえたり、どうを みずや はちみつで みがけるよ',
@@ -1858,6 +1898,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
     title: 'たんけん・ちず・のりもの',
     items: [
       '🚶 あるいて たんけん（おしっぱなしで すすむ・むきをかえる）。🪜 はしご・あしばは「のぼる」「おりる」',
+      '🕊️「とぶ」で そらを とべるよ。「のぼる」「おりる」で うえ・した、もういちど おすと じめんに おりる',
       '🗺️ ちずを タッチすると そこへ とべるよ。✖は たから、🌀は ワープ、🛏️は ねた ベッド',
       '🧭 コンパスで ロードストーンや はたを タッチすると むきと のこりの マスが わかるよ',
       '🛤️ レールに トロッコを おいて タッチ！ えきや きばこ・レバーと くみあわせよう',

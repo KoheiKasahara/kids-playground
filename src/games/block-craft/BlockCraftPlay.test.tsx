@@ -54,7 +54,7 @@ async function startNew(name = 'くさはら') {
   await user.click(screen.getByRole('button', { name }))
   return { user, view }
 }
-const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn() })
+const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn() })
 const tap = (position: Position, normal: Position = { x: 0, y: 1, z: 0 }, direction: Position = { x: 0, y: -1, z: 1 }) => act(() => scene.options.onPick(position, normal, direction))
 async function openPicker(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'ブロック' }))
@@ -128,8 +128,8 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(6 + 2 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく・みる たかさ（うえ・した）、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(6 + 4 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
 })
 
 it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
@@ -665,6 +665,53 @@ it('shows climbing controls on a ladder and moves one rung by touch or keyboard'
   fireEvent.keyDown(sceneView, { key: 'PageDown' })
   await user.click(down)
   expect(scene.options.walker?.y).toBe(4)
+})
+
+it('flies while walking: rises and sinks freely, moves without falling, and lands on the ground when stopped', async () => {
+  const user = await start()
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(screen.queryByRole('button', { name: 'のぼる' })).not.toBeInTheDocument()
+  const flyButton = screen.getByRole('button', { name: 'とぶ' })
+  await user.click(flyButton)
+  expect(flyButton).toHaveAttribute('aria-pressed', 'true')
+  const up = screen.getByRole('button', { name: 'のぼる' }), down = screen.getByRole('button', { name: 'おりる' })
+  expect(down).toBeDisabled()
+  await user.click(up)
+  fireEvent.keyDown(screen.getByRole('application'), { key: 'PageUp' })
+  expect(scene.options.walker).toEqual({ x: 8, y: 5, z: 8 })
+  // そらの うえを おちずに すすむ
+  await user.click(screen.getByRole('button', { name: 'まえへ すすむ' }))
+  expect(scene.options.walker).toEqual({ x: 9, y: 5, z: 8 })
+  // したの ブロックを こわしても おちない
+  fireEvent.click(screen.getByRole('button', { name: /こわす/ }))
+  tap({ x: 9, y: 2, z: 8 })
+  expect(world().materialAt({ x: 9, y: 2, z: 8 })).toBeUndefined()
+  expect(scene.options.walker).toEqual({ x: 9, y: 5, z: 8 })
+  await user.click(down)
+  expect(scene.options.walker).toEqual({ x: 9, y: 4, z: 8 })
+  // もういちど おすと したの じめんに おりる
+  await user.click(flyButton)
+  expect(flyButton).toHaveAttribute('aria-pressed', 'false')
+  expect(scene.options.walker).toEqual({ x: 9, y: 2, z: 8 })
+  // あるくのを やめて また あるくと、あるきから はじまる
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(screen.queryByRole('button', { name: 'とぶ' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(screen.getByRole('button', { name: 'とぶ' })).toHaveAttribute('aria-pressed', 'false')
+})
+
+it('raises and lowers the overhead view by buttons or PageUp/PageDown, and hides them while walking', async () => {
+  const user = await start()
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを うえへ' }))
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを したへ' }))
+  fireEvent.keyDown(screen.getByRole('application'), { key: 'PageUp' })
+  fireEvent.keyDown(screen.getByRole('application'), { key: 'PageDown' })
+  expect(vi.mocked(scene.api.current.lift).mock.calls).toEqual([[1], [-1], [1], [-1]])
+  expect(playCraftSound).toHaveBeenLastCalledWith('select')
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  expect(screen.queryByRole('group', { name: 'みる たかさ' })).not.toBeInTheDocument()
 })
 
 it('keeps walking while a walk button is held, and takes one step for a tap', async () => {
