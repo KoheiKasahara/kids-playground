@@ -8,6 +8,7 @@ import styles from './BatoenPlay.module.css'
 type Props = {
   characterId: CharacterId
   faceIndex: number
+  critical: boolean
   turnLabel: string
   human: boolean
   timeScale: number
@@ -16,7 +17,7 @@ type Props = {
   onFinish: () => void
 }
 
-export default function PencilRollDialog({ characterId, faceIndex, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
+export default function PencilRollDialog({ characterId, faceIndex, critical, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
   const character = CHARACTERS[characterId]
   const portrait = useRef<HTMLImageElement | null>(null)
   useEffect(() => {
@@ -104,7 +105,10 @@ export default function PencilRollDialog({ characterId, faceIndex, turnLabel, hu
       </header>
       <div className={styles.rollTable} data-revealed={revealed}>
         <canvas ref={canvas} aria-hidden="true" />
-        <output aria-live="polite" className={styles.srOnly}>{revealed ? `${result.name}、${result.effect}` : ''}</output>
+        {revealed && critical && <strong className={styles.criticalBadge} aria-hidden="true">かいしん！</strong>}
+        <output aria-live="polite" className={styles.srOnly}>
+          {revealed ? `${critical ? 'かいしん！ ' : ''}${result.name}、${result.effect}` : ''}
+        </output>
       </div>
       <footer className={styles.rollFooter}>
         <button type="button" className={styles.secondary} onClick={advance} autoFocus>

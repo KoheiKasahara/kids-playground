@@ -2,6 +2,7 @@ import { getSharedAudioContext, isSoundEnabled, playNoiseBurst, playTone } from 
 
 export type BatoenSound =
   | 'pick' | 'start' | 'roll' | 'face' | 'attack' | 'heal' | 'guard' | 'transform' | 'win' | 'lose'
+  | 'critical' | 'poison' | 'sleep' | 'reflect' | 'charge' | 'again'
 
 const tones: Record<BatoenSound, readonly number[]> = {
   pick: [440],
@@ -14,6 +15,12 @@ const tones: Record<BatoenSound, readonly number[]> = {
   transform: [293.66, 440, 587.33, 880],
   win: [523.25, 659.25, 783.99, 1046.5],
   lose: [392, 329.63, 261.63],
+  critical: [880, 1174.66, 235, 128],
+  poison: [311.13, 277.18, 233.08],
+  sleep: [659.25, 523.25, 392],
+  reflect: [987.77, 1318.51, 987.77],
+  charge: [261.63, 329.63, 392, 523.25],
+  again: [523.25, 659.25, 523.25, 659.25],
 }
 
 export function playBatoenSound(sound: BatoenSound) {
@@ -27,4 +34,5 @@ export function playBatoenSound(sound: BatoenSound) {
       rolling ? .063 : .16, rolling ? .22 : .19, 'triangle')
   })
   if (sound === 'attack') playNoiseBurst(context, start, .12, .24, 'lowpass', 950)
+  if (sound === 'critical') playNoiseBurst(context, start + .16, .16, .26, 'lowpass', 1200)
 }
