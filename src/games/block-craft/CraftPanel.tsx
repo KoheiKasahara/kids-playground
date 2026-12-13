@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CRAFT_SLOTS, caneCost, shardCost, craftResult, INGREDIENTS, isCrafted, RECIPES, type CraftedMaterial } from './recipes'
+import { CRAFT_SLOTS, caneCost, shardCost, craftResult, craftSteps, INGREDIENTS, isCrafted, RECIPES, type CraftedMaterial } from './recipes'
 import type { WoolColor } from './textiles'
 import { isSherd, type Sherd } from './archaeology'
 import { materialDef, type Material } from './world'
@@ -10,7 +10,8 @@ type Props = {
   crafted: readonly Material[]
   sherds?: readonly Sherd[]
   wool: readonly WoolColor[]
-  onCraft: (result: CraftedMaterial) => void
+  /** steps は いっしょに つくる まだ つくっていない ざいりょう。 */
+  onCraft: (result: CraftedMaterial, steps: readonly CraftedMaterial[]) => void
   shards: number
   canes: number
   wheat: number
@@ -49,13 +50,17 @@ export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat
   const result = craftResult(slots)
   const enoughStock = (made: Material) => crafted.includes(made) || (canes >= caneCost(made) && shards >= shardCost(made))
   const madeCount = RECIPES.filter(r => crafted.includes(r.result)).length
-  const needs = (material: Material) => {
+  const collected = (material: Material) => {
     const fiber = materialDef(material).wool
     if (fiber && !wool.includes(fiber)) return 'ひつじの けを とると つかえる'
     if (isSherd(material) && !sherds?.includes(material)) return 'はっくつすると つかえる'
-    if (isCrafted(material) && !crafted.includes(material)) return 'クラフトだいで つくると つかえる'
     return null
   }
+  const stepsFor = (ingredients: readonly Material[]) => craftSteps(ingredients, crafted, material => !collected(material))
+  // まだ つくっていない ブロックも、その ばで つくれる ものは そのまま つかえる
+  const needs = (material: Material) => collected(material) ??
+    (isCrafted(material) && !crafted.includes(material) && !stepsFor([material]) ? 'クラフトだいで つくると つかえる' : null)
+  const resultSteps = result && stepsFor(slots)
   const update = (next: Material[]) => {
     const dialog = panel.current
     recoverFocus.current = Boolean(dialog?.contains(dialog.ownerDocument.activeElement))
@@ -75,7 +80,7 @@ export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat
               : <span key={i} className={styles.slot} aria-hidden="true" />
           })}
           <span className={styles.arrow} aria-hidden="true">➡</span>
-          <button ref={resultButton} className={styles.craftResult} disabled={!result || !enoughStock(result)} onClick={() => result && onCraft(result)}
+          <button ref={resultButton} className={styles.craftResult} disabled={!result || !resultSteps || !enoughStock(result)} onClick={() => result && resultSteps && onCraft(result, resultSteps)}
             aria-label={result ? `${materialDef(result).label}を つくる` : 'まだ できない'}>
             {result ? <><Swatch material={result} />{crafted.includes(result) ? 'つかう' : 'つくる！'}</> : <span className={styles.slotEmpty} aria-hidden="true">？</span>}
           </button>
@@ -107,7 +112,7 @@ export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat
           </button>}
           {RECIPES.map(({ result: made, ingredients }) => {
             const done = crafted.includes(made)
-            const ready = enoughStock(made) && ingredients.every(m => !needs(m))
+            const ready = enoughStock(made) && !!stepsFor(ingredients)
             return <button key={made} disabled={!ready} onClick={() => update([...ingredients])}
               aria-label={`${materialDef(made).label}の レシピ${done ? '（つくった）' : ''}`}>
               {/* せまい がめんでも 3つの ざいりょうと できる ものが ならぶよう、きごうは ちいさく */}

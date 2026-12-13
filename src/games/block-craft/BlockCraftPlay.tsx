@@ -426,9 +426,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       vibrate('tap')
     }
   }, [night, world, commit, farm, award])
-  const unlockCrafted = useCallback((made: CraftedMaterial) => {
-    if (crafted.includes(made)) return
-    const next = [...crafted, made]
+  const unlockCrafted = useCallback((...made: CraftedMaterial[]) => {
+    const fresh = made.filter((m, i) => !crafted.includes(m) && made.indexOf(m) === i)
+    if (!fresh.length) return
+    const next = [...crafted, ...fresh]
     setCrafted(next)
     writeCrafted(next)
   }, [crafted])
@@ -1168,18 +1169,19 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     closeCrafting()
   }
   /** クラフトだいで つくった ブロックを えらぶ（はじめて なら パレットに ふえる。さいごの 1つは おいわい）。 */
-  const craft = (made: CraftedMaterial) => {
+  const craft = (made: CraftedMaterial, steps: readonly CraftedMaterial[]) => {
     const fresh = !crafted.includes(made)
     const needed = fresh ? caneCost(made) : 0
     const shards = fresh ? shardCost(made) : 0
     if (needed > (farm.canes ?? 0) || shards > (farm.shards ?? 0)) return
     if (needed || shards) commit([], { ...farm, canes: (farm.canes ?? 0) - needed, shards: (farm.shards ?? 0) - shards }, 'craft')
-    const all = fresh && crafted.length + 1 === CRAFTED.length
-    unlockCrafted(made)
+    const all = fresh && crafted.length + steps.length + 1 === CRAFTED.length
+    unlockCrafted(...steps, made)
     selectMaterial(made)
     closeCrafting()
     const def = materialDef(made)
-    setToast(all ? `🏆 ${def.emoji} ${def.label}で ぜんぶ つくれた！` : fresh ? `${def.emoji} ${def.label}が できた！` : `${def.emoji} ${def.label}を えらんだよ`)
+    const along = steps.length ? `（${steps.map(m => materialDef(m).emoji).join('')} も できたよ）` : ''
+    setToast(all ? `🏆 ${def.emoji} ${def.label}で ぜんぶ つくれた！` : fresh ? `${def.emoji} ${def.label}が できた！${along}` : `${def.emoji} ${def.label}を えらんだよ${along}`)
     if ((!needed && !shards) || all) playCraftSound(all ? 'complete' : fresh ? 'craft' : 'select')
     vibrate(all ? 'celebrate' : fresh ? 'success' : 'tap')
   }

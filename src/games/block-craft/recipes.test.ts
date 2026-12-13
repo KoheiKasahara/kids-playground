@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { CRAFT_SLOTS, CRAFTED, craftResult, INGREDIENTS, isCrafted, RECIPES } from './recipes'
+import { CRAFT_SLOTS, CRAFTED, craftResult, craftSteps, INGREDIENTS, isCrafted, RECIPES } from './recipes'
 import { materialDef, PALETTE, type Material } from './world'
 
 it('makes each crafted block from one recipe of palette blocks, in any order', () => {
@@ -39,4 +39,16 @@ it('starts the palette with the crafting table and keeps every crafted block in 
   expect(PALETTE[0].id).toBe('workbench')
   expect(isCrafted('workbench')).toBe(false)
   for (const made of CRAFTED) expect(PALETTE.some(m => m.id === made)).toBe(true)
+})
+
+it('lists crafted ingredients to make first, and refuses ones that need canes, shards or unusable materials', () => {
+  // あんぜん レール ← レール（てつ・き）＋ かね（きん・き）
+  expect(craftSteps(['rail', 'bell'], [], () => true)).toEqual(['rail', 'bell'])
+  expect(craftSteps(['rail', 'bell'], ['rail'], () => true)).toEqual(['bell'])
+  // ドラゴンの たまご：たいまつは 1かいだけ つくる
+  expect(craftSteps(['lava', 'torch', 'lava'], [], () => true)).toEqual(['torch'])
+  // かみは サトウキビが いるので まとめては つくれない
+  expect(craftSteps(['paper', 'plank', 'plank'], [], () => true)).toBeNull()
+  expect(craftSteps(['paper', 'plank', 'plank'], ['paper'], () => true)).toEqual([])
+  expect(craftSteps(['wood', 'lamp'], [], m => m !== 'lamp')).toBeNull()
 })

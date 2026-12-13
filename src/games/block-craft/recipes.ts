@@ -131,3 +131,22 @@ export function craftResult(slots: readonly Material[]): CraftedMaterial | null 
 export const caneCost = (result: Material) => result === 'paper' ? 3 : result === 'sugar' ? 1 : 0
 
 export const shardCost = (result: Material) => result === 'spyglass' ? 1 : result === 'amethyst_block' ? 3 : 0
+
+const RECIPE_OF = new Map<Material, Recipe>(RECIPES.map(r => [r.result, r]))
+/**
+ * ざいりょうに まだ つくっていない ブロックが あっても、その ばで つくれる なら いっしょに つくる。
+ * さきに つくる じゅんに ならべて かえす。サトウキビや かけらが いる もの、
+ * つかえない ざいりょう（usable が false）が いる ものは まとめて つくれないので null。
+ */
+export function craftSteps(ingredients: readonly Material[], crafted: readonly Material[], usable: (material: Material) => boolean): CraftedMaterial[] | null {
+  const steps: CraftedMaterial[] = []
+  const visit = (material: Material, path: readonly Material[]): boolean => {
+    if (!isCrafted(material)) return usable(material)
+    if (crafted.includes(material) || steps.includes(material)) return true
+    if (caneCost(material) || shardCost(material) || path.includes(material)) return false
+    if (!RECIPE_OF.get(material)!.ingredients.every(m => visit(m, [...path, material]))) return false
+    steps.push(material)
+    return true
+  }
+  return ingredients.every(m => visit(m, [])) ? steps : null
+}

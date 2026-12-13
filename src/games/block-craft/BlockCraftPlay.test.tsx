@@ -8,7 +8,7 @@ import BlockCraftPlay, { BOUNCE_MS, CHEER_MS, FUSE_MS, SLEEP_MS } from './BlockC
 import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, type Herd } from './animals'
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
-import { CRAFTED, INGREDIENTS, isCrafted } from './recipes'
+import { CRAFTED, INGREDIENTS, isCrafted, craftSteps } from './recipes'
 import { CART_STEP_MS } from './rails'
 import { writeQuickSet } from './quickSets'
 import { NEW_WORLD } from './terrain'
@@ -946,9 +946,9 @@ it('crafts new blocks at the crafting table and keeps them unlocked in other wor
   expect(within(panel).getByRole('button', { name: 'まだ できない' })).toBeDisabled()
   await user.click(within(panel).getByRole('button', { name: 'きを ならべる' }))
   await user.click(within(panel).getByRole('button', { name: 'ひかりを ならべる' }))
-  // クラフトが必要な材料は、初めて作るまで使えない。
-  expect(within(panel).getByRole('button', { name: 'ランタンの レシピ' })).toBeDisabled()
-  expect(within(panel).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(INGREDIENTS.filter(isCrafted).length)
+  // まだ つくっていない ざいりょうも、その ばで つくれる なら つかえる。サトウキビや かけらが いる ものは つくるまで つかえない。
+  expect(within(panel).getByRole('button', { name: 'ランタンの レシピ' })).toBeEnabled()
+  expect(within(panel).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(INGREDIENTS.filter(m => isCrafted(m) && !craftSteps([m], [], ingredient => !materialDef(ingredient).wool)).length)
   expect(within(panel).getByLabelText(`つくった ブロック 0こ（ぜんぶで ${CRAFTED.length}こ）`)).toHaveTextContent(`✓ 0/${CRAFTED.length}`)
   await user.click(within(panel).getByRole('button', { name: 'たいまつを つくる' }))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -985,6 +985,18 @@ it('crafts new blocks at the crafting table and keeps them unlocked in other wor
   picker = await openPicker(user)
   expect(within(picker).getByRole('button', { name: 'たいまつ' })).toBeEnabled()
   expect(within(picker).getAllByRole('button', { name: LOCKED_CRAFT })).toHaveLength(CRAFTED.length - 1)
+})
+
+it('makes missing crafted ingredients along with the recipe', async () => {
+  const placed = createWorld()
+  editWorld(placed, { x: 8, y: 3, z: 8 }, 'workbench', 'place')
+  const user = await start(placed)
+  tap({ x: 8, y: 3, z: 8 })
+  const panel = screen.getByRole('dialog', { name: 'クラフトだい' })
+  await user.click(within(panel).getByRole('button', { name: 'ランタンの レシピ' }))
+  await user.click(within(panel).getByRole('button', { name: 'ランタンを つくる' }))
+  expect(screen.getByRole('status')).toHaveTextContent(`ランタンが できた！（${materialDef('torch').emoji} も できたよ）`)
+  expect(JSON.parse(localStorage.getItem(CRAFTED_KEY)!)).toEqual(['torch', 'jack'])
 })
 
 it('keeps keyboard focus in the crafting table when full slots do not match a recipe', async () => {
