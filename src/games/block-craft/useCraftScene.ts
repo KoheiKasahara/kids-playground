@@ -6,12 +6,12 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { chooseAnimalStep, flies, MAX_HERD, type Animal, type AnimalKind, type Cell, type Herd } from './animals'
-import { hitBlock } from './raycast'
+import { blockShape, hitBlock, plantCenterY } from './raycast'
 import { createBlockGeometries, createTerrainMeshes, viewDepth, WALK_DRAW_DISTANCE } from './terrainMeshes'
 import { blockPixels, FACED, TEXTURE_SIZE, type Face } from './textures'
 import { FLEECE } from './textiles'
 import type { Weather } from './weather'
-import { materialCode, MATERIAL_DEFS, settleWalker, sinkAt, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
+import { definitionAt, materialCode, MATERIAL_DEFS, settleWalker, sinkAt, topBlock, type Changes, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
 
 /** direction は みている むき（かいだんの むきを きめる）。 */
 type Pick = (position: Position, normal: Position, direction: Position) => void
@@ -35,10 +35,18 @@ export type SceneApi = {
   fireworks: (at: Position) => void
   /** その ブロックから きらきらが まいあがる（twinkle）か、まわりに ゆきが ふる（snow）。 */
   sparkle: (at: Position, kind: Sparkle) => void
+  /** おいた ブロックは ぽんっと でて、こわした ブロックは ちぢんで かけらが とぶ。 */
+  edited: (changes: Changes) => void
 }
 export type CraftSceneOptions = {
   world: World
   cursor: Position
+  /** さいごに タッチした ブロック。cursor と おなじ れつに ある あいだ、わくを その ブロックに だす。 */
+  aim?: Position | null
+  /** タッチすると うごく ブロック（わくの いろを かえる）。 */
+  touchable?: (position: Position) => boolean
+  /** あるく とき、まんなかで ねらっている ブロックが かわった。 */
+  onAim?: (position: Position | null) => void
   buildStart?: Position
   panelOpen?: boolean
   night?: boolean
@@ -88,6 +96,18 @@ export const FIREWORK_SPARKS = 40
 export const ROCKET_LIFE = 0.85
 /** ドラゴンが 1かいに はく ひの つぶの かず。 */
 export const FLAME_SPARKS = 14
+/** おいた・こわした ブロックの うごき：かずの じょうげん・うごく じかん [s]。 */
+export const MAX_POPS = 32
+const POP_LIFE = 0.18
+/** こわした ブロック 1つから とぶ かけらの かずと、かけらの かずの じょうげん。 */
+export const CHIPS_PER_BLOCK = 6
+export const MAX_CHIPS = 120
+const CHIP_LIFE = 0.55
+/** ふつうの わくと、タッチすると うごく ブロックの わく。 */
+const OUTLINE_COLOR = new THREE.Color('#ffef56')
+export const TOUCHABLE_OUTLINE_COLOR = new THREE.Color('#ff7ad9')
+/** grow は おいた ブロック（すこし おおきく でて おさまる）、そうでなければ こわした ブロック（ちぢんで きえる）。 */
+type Pop = { x: number; y: number; z: number; width: number; height: number; depth: number; life: number; color: THREE.Color; grow: boolean }
 export type Sparkle = 'twinkle' | 'snow' | 'splash' | 'smoke'
 /** あめつぶ・ゆきの つぶの かずと、ふらせる はんい（みている ばしょからの きょり）。 */
 export const MAX_WEATHER_DROPS = 400
@@ -354,10 +374,18 @@ export function useCraftScene(options: CraftSceneOptions) {
     const outlineBox = new THREE.BoxGeometry(1.04, 1.04, 1.04)
     const outlineGeometry = new THREE.EdgesGeometry(outlineBox)
     outlineBox.dispose()
-    const outlineMaterial = new THREE.LineBasicMaterial({ color: '#ffef56', depthTest: false })
+    const outlineMaterial = new THREE.LineBasicMaterial({ color: OUTLINE_COLOR, depthTest: false })
     const outline = new THREE.LineSegments(outlineGeometry, outlineMaterial)
     outline.renderOrder = 2
+    outline.name = 'outline'
     scene.add(outline)
+    /** タッチで うごく ブロックなら わくの いろを かえる。いろが かわったら true。 */
+    const paintOutline = (at: Position | null) => {
+      const color = at && latest.current.touchable?.(at) ? TOUCHABLE_OUTLINE_COLOR : OUTLINE_COLOR
+      if (outlineMaterial.color.equals(color)) return false
+      outlineMaterial.color.copy(color)
+      return true
+    }
     const anchor = new THREE.LineSegments(outlineGeometry, new THREE.LineBasicMaterial({ color: '#38faff', depthTest: false }))
     anchor.renderOrder = 3
     anchor.visible = false
@@ -459,8 +487,20 @@ export function useCraftScene(options: CraftSceneOptions) {
     sparkMesh.frustumCulled = false
     sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     sparkMesh.name = 'sparks'
+    const popMaterial = new THREE.MeshLambertMaterial()
+    const popMesh = new THREE.InstancedMesh(unit, popMaterial, MAX_POPS)
+    popMesh.count = 0
+    popMesh.frustumCulled = false
+    popMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    popMesh.name = 'pops'
+    const chipMaterial = new THREE.MeshLambertMaterial()
+    const chipMesh = new THREE.InstancedMesh(unit, chipMaterial, MAX_CHIPS)
+    chipMesh.count = 0
+    chipMesh.frustumCulled = false
+    chipMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    chipMesh.name = 'chips'
     const effects = new THREE.Group()
-    effects.add(flashMesh, debrisMesh, sparkMesh)
+    effects.add(flashMesh, debrisMesh, sparkMesh, popMesh, chipMesh)
     effects.add(bee.mesh)
     const weatherMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false })
     const weatherMesh = new THREE.InstancedMesh(unit, weatherMaterial, MAX_WEATHER_DROPS)
@@ -511,6 +551,8 @@ export function useCraftScene(options: CraftSceneOptions) {
     }
     scene.add(effects)
     const debris: Debris[] = []
+    const chips: Debris[] = []
+    const pops: Pop[] = []
     const sparks: Spark[] = []
     /** ふえた つぶは さいごに たす。いっぱいなら、まだ ひらいていない はなびの たまを のこして ふるい つぶから きえる。 */
     const addSparks = (added: readonly Spark[]) => {
@@ -577,17 +619,71 @@ export function useCraftScene(options: CraftSceneOptions) {
       flashMesh.instanceMatrix.needsUpdate = true
       return true
     }
-    const batchDebris = () => {
-      debrisMesh.count = 0
-      for (const piece of debris) {
-        const scale = piece.size * Math.min(1, piece.life / DEBRIS_LIFE * 1.6)
+    const batchPieces = (mesh: THREE.InstancedMesh, pieces: readonly Debris[], life: number) => {
+      mesh.count = 0
+      for (const piece of pieces) {
+        const scale = piece.size * Math.min(1, piece.life / life * 1.6)
         effectPose.makeScale(scale, scale, scale).setPosition(piece.x, piece.y, piece.z)
-        debrisMesh.setMatrixAt(debrisMesh.count, effectPose)
-        debrisMesh.setColorAt(debrisMesh.count++, piece.color)
+        mesh.setMatrixAt(mesh.count, effectPose)
+        mesh.setColorAt(mesh.count++, piece.color)
       }
-      if (debrisMesh.count) {
-        debrisMesh.instanceMatrix.needsUpdate = true
-        debrisMesh.instanceColor!.needsUpdate = true
+      if (mesh.count) {
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.instanceColor!.needsUpdate = true
+      }
+    }
+    const batchPops = () => {
+      popMesh.count = 0
+      for (const pop of pops) {
+        const t = 1 - pop.life / POP_LIFE
+        // おいた ブロックは すこし おおきく でて おさまり、こわした ブロックは ちいさく なって きえる
+        const scale = pop.grow ? 1.04 + 0.3 * (1 - t) * (1 - t) : 1 - t
+        effectPose.makeScale(pop.width * scale, pop.height * scale, pop.depth * scale).setPosition(pop.x, pop.y, pop.z)
+        popMesh.setMatrixAt(popMesh.count, effectPose)
+        popMesh.setColorAt(popMesh.count++, pop.color)
+      }
+      if (popMesh.count) {
+        popMesh.instanceMatrix.needsUpdate = true
+        popMesh.instanceColor!.needsUpdate = true
+      }
+    }
+    const fall = (pieces: Debris[], dt: number) => {
+      for (let i = pieces.length - 1; i >= 0; i--) {
+        const piece = pieces[i]
+        piece.life -= dt
+        if (piece.life <= 0) { pieces.splice(i, 1); continue }
+        piece.vy -= 16 * dt
+        piece.x += piece.vx * dt
+        piece.y += piece.vy * dt
+        piece.z += piece.vz * dt
+      }
+    }
+    const blockColors = MATERIAL_DEFS.map(def => new THREE.Color(def.color))
+    const WATERY = new Set([materialCode('water'), materialCode('lava')])
+    /** おいた・こわした ブロックの うごきと かけらを たす。おおすぎる ときは ふるい ものから けす。 */
+    const showEdits = (changes: Changes) => {
+      for (const { x, y, z, before, after } of changes.slice(-MAX_POPS)) {
+        const code = after || before
+        if (before === after || WATERY.has(code)) continue
+        const def = definitionAt(code)
+        const shape = blockShape(def)
+        const color = blockColors[code - 1]
+        if (pops.length >= MAX_POPS) pops.shift()
+        pops.push({
+          x: x + shape.offsetX, y: shape.height < 1 ? plantCenterY(y, shape.height) : y, z: z + shape.offsetZ,
+          width: shape.width, height: shape.height, depth: shape.depth, life: POP_LIFE, color, grow: !!after,
+        })
+        if (after) continue
+        for (let i = 0; i < CHIPS_PER_BLOCK; i++) {
+          if (chips.length >= MAX_CHIPS) chips.shift()
+          const angle = Math.random() * Math.PI * 2
+          const speed = 1.2 + Math.random() * 1.6
+          chips.push({
+            x: x + (Math.random() - 0.5) * 0.6, y: y + (Math.random() - 0.3) * 0.6, z: z + (Math.random() - 0.5) * 0.6,
+            vx: Math.cos(angle) * speed, vy: 2.5 + Math.random() * 2.5, vz: Math.sin(angle) * speed,
+            life: CHIP_LIFE * (0.7 + Math.random() * 0.3), size: 0.1 + Math.random() * 0.1, color,
+          })
+        }
       }
     }
 
@@ -745,6 +841,23 @@ export function useCraftScene(options: CraftSceneOptions) {
       walking = next
     }
 
+    // あるく ときは がめんの まんなかで ねらっている ブロックに わくを だす
+    let shownAim: Position | null = null
+    const look = new THREE.Vector3()
+    const aimAtCenter = () => {
+      const { world, viewing } = latest.current
+      camera.getWorldDirection(look)
+      const hit = viewing ? null : hitBlock(world, camera.position, look, REACH)
+      const at = hit?.position ?? null
+      outline.visible = !!at
+      if (at) {
+        outline.position.set(at.x, at.y, at.z)
+        paintOutline(at)
+      }
+      if (at?.x === shownAim?.x && at?.y === shownAim?.y && at?.z === shownAim?.z) return
+      shownAim = at
+      latest.current.onAim?.(at)
+    }
     let animatedTerrain = false
     let lastDraw = 0
     let time = 0
@@ -752,6 +865,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     const render = () => {
       if (handLight.visible) handLight.position.copy(camera.position)
       camera.updateMatrixWorld()
+      if (walking) aimAtCenter()
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(projection)
       const limitDistance = !!walking && !latest.current.viewing
@@ -760,7 +874,9 @@ export function useCraftScene(options: CraftSceneOptions) {
       animatedTerrain = terrain.setVisibility(camera, frustum, limitDistance, isNight)
       batchAnimals(time, limitDistance)
       bee.update(latest.current.bee, time)
-      batchDebris()
+      batchPieces(debrisMesh, debris, DEBRIS_LIFE)
+      batchPieces(chipMesh, chips, CHIP_LIFE)
+      batchPops()
       batchSparks()
       batchWeather()
       nightSky.visible = isNight
@@ -794,16 +910,25 @@ export function useCraftScene(options: CraftSceneOptions) {
       sun.intensity = theme.sun * dim
       sun.color.set(theme.sunColor)
       const terrainChanged = terrain.update(world)
-      const top = topBlock(world, cursor.x, cursor.z)
-      const cursorChanged = !walker && (outline.position.x !== top.x || outline.position.y !== top.y || outline.position.z !== top.z)
-      outline.position.set(top.x, top.y, top.z)
+      // タッチした ブロックに わくを だす（こわして なくなったり、カーソルが うごいたら その れつの いちばん うえ）
+      const aim = latest.current.aim
+      const top = aim && aim.x === cursor.x && aim.z === cursor.z && world.codeAt(aim.x, aim.y, aim.z) ? aim : topBlock(world, cursor.x, cursor.z)
+      let cursorChanged = false
+      if (walker) {
+        if (shownAim && latest.current.touchable) cursorChanged = paintOutline(shownAim)
+      } else {
+        cursorChanged = outline.position.x !== top.x || outline.position.y !== top.y || outline.position.z !== top.z
+        outline.position.set(top.x, top.y, top.z)
+        if (paintOutline(top)) cursorChanged = true
+        if (shownAim) { shownAim = null; latest.current.onAim?.(null) }
+      }
       const start = latest.current.buildStart
       const anchorChanged = anchor.visible !== !!start || (start && !anchor.position.equals(start))
       anchor.visible = !!start
       if (start) anchor.position.set(start.x, start.y, start.z)
       const walkChanged = walker !== walking
       setWalking(walker)
-      outline.visible = !walker && !latest.current.viewing
+      if (!walker) outline.visible = !latest.current.viewing
       const cartHeading = latest.current.cartHeading ?? null
       const headingChanged = cartHeading !== lastCartHeading
       if (cartHeading && headingChanged) {
@@ -849,17 +974,14 @@ export function useCraftScene(options: CraftSceneOptions) {
         if (animal.data.love) moving = true
       }
       if (flashMesh.count) moving = true
-      if (debris.length) {
+      if (debris.length || chips.length) {
         moving = true
-        for (let i = debris.length - 1; i >= 0; i--) {
-          const piece = debris[i]
-          piece.life -= dt
-          if (piece.life <= 0) { debris.splice(i, 1); continue }
-          piece.vy -= 16 * dt
-          piece.x += piece.vx * dt
-          piece.y += piece.vy * dt
-          piece.z += piece.vz * dt
-        }
+        fall(debris, dt)
+        fall(chips, dt)
+      }
+      if (pops.length) {
+        moving = true
+        for (let i = pops.length - 1; i >= 0; i--) if ((pops[i].life -= dt) <= 0) pops.splice(i, 1)
       }
       if (sparks.length) {
         moving = true
@@ -1173,6 +1295,10 @@ export function useCraftScene(options: CraftSceneOptions) {
         addSparks(added)
         if (!frame) render()
       },
+      edited: changes => {
+        showEdits(changes)
+        if (!frame) render()
+      },
     }
     sync.current = () => { syncAnimation(); update() }
     resize()
@@ -1213,6 +1339,10 @@ export function useCraftScene(options: CraftSceneOptions) {
       stars.dispose()
       starMaterial.dispose()
       moonMaterial.dispose()
+      popMesh.dispose()
+      popMaterial.dispose()
+      chipMesh.dispose()
+      chipMaterial.dispose()
       terrain.dispose()
       unwatchGround?.()
       outlineGeometry.dispose()

@@ -28,6 +28,13 @@
 .cheer { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; width: max-content; max-width: calc(100% - 16px); pointer-events: none; }
 .cheer span { display: block; padding: 8px 16px; border: 3px solid #8a6ad8; border-radius: 999px; background: #f4efff; color: #3d2a7a; font-weight: 800; text-align: center; overflow-wrap: anywhere; box-shadow: 0 4px 0 #0002; animation: pop .35s ease-out; }
 @media (prefers-reduced-motion: reduce) { .toast, .cheer span { animation: none; } }
+/* あるく ときに ねらっている ブロックが タッチで うごく ものなら、まんなかの したに あんないを だす */
+.aimHint { position: absolute; left: 50%; top: calc(50% + 24px); transform: translateX(-50%); padding: 3px 10px; border: 2px solid #ff7ad9; border-radius: 12px; background: #fffef7e6; color: #25463c; font-weight: 800; white-space: nowrap; pointer-events: none; }
+/* もっている もの（「とぶ」「あるく」の うえ）。タッチする たびに ふりおろす */
+.hand { position: absolute; right: 18px; bottom: 118px; font-size: 58px; line-height: 1; filter: drop-shadow(0 3px 3px #0005); transform: rotate(-18deg); transform-origin: 80% 90%; pointer-events: none; }
+.swing { animation: swing .22s ease-out; }
+@keyframes swing { 40% { transform: rotate(-58deg) translate(-10px, -4px); } 100% { transform: rotate(-18deg); } }
+@media (prefers-reduced-motion: reduce) { .swing { animation: none; } }
 .notice { position: absolute; left: 8px; right: 8px; top: 50%; transform: translateY(-50%); z-index: 2; margin: 0; padding: 10px 12px; border: 3px solid #d98a6a; border-radius: 14px; background: #fff3ec; font-weight: 700; text-align: center; }
 
 /* ちず */
