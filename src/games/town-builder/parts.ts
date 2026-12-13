@@ -16,6 +16,7 @@ export type BuildingId =
   | 'merry' | 'coaster' | 'rocket' | 'circus'
   | 'log-house' | 'chalet' | 'flower-shop' | 'flower-cart' | 'vegetable-stall' | 'apple-juice-stand' | 'lemonade-stand' | 'yoyo-fishing' | 'ekiben-stall' | 'candy-apple-stall' | 'shaved-ice' | 'beach-hut' | 'fruit-stand' | 'bread-cart' | 'sushi' | 'library' | 'post-office' | 'gas-station' | 'aquarium'
   | 'kindergarten' | 'donut' | 'ramen' | 'cinema' | 'onsen' | 'teacup'
+  | 'pizza' | 'toy-shop' | 'museum' | 'city-hall' | 'bowling'
 
 export type NetworkId = 'road' | 'rail'
 /** マスに のる もの。みちと せんろが かさなると ふみきり（crossing）になる。 */
@@ -108,6 +109,8 @@ export const PARTS: readonly PartDefinition[] = [
   { id: 'sushi', label: 'おすしやさん', category: 'shop', needsRoad: true },
   { id: 'ramen', label: 'ラーメンやさん', category: 'shop', needsRoad: true },
   { id: 'donut', label: 'ドーナツやさん', category: 'shop', needsRoad: true },
+  { id: 'pizza', label: 'ピザやさん', category: 'shop', needsRoad: true },
+  { id: 'toy-shop', label: 'おもちゃやさん', category: 'shop', needsRoad: true },
   { id: 'office', label: 'ビル', category: 'shop', needsRoad: true },
   { id: 'depart', label: 'デパート', category: 'shop', needsRoad: true },
   { id: 'factory', label: 'こうじょう', category: 'shop', needsRoad: true },
@@ -129,6 +132,8 @@ export const PARTS: readonly PartDefinition[] = [
   { id: 'bus-stop', label: 'バスてい', category: 'town', needsRoad: true },
   { id: 'station', label: 'えき', category: 'town', needsRoad: true },
   { id: 'library', label: 'としょかん', category: 'town', needsRoad: true },
+  { id: 'museum', label: 'はくぶつかん', category: 'town', needsRoad: true },
+  { id: 'city-hall', label: 'やくしょ', category: 'town', needsRoad: true },
   { id: 'post-office', label: 'ゆうびんきょく', category: 'town', needsRoad: true },
   { id: 'gas-station', label: 'ガソリンスタンド', category: 'town', needsRoad: true },
   { id: 'heliport', label: 'ヘリポート', category: 'town', needsRoad: true },
@@ -241,6 +246,7 @@ export const PARTS: readonly PartDefinition[] = [
   { id: 'teacup', label: 'コーヒーカップ', category: 'fun', needsRoad: true },
   { id: 'cinema', label: 'えいがかん', category: 'fun', needsRoad: true },
   { id: 'onsen', label: 'おんせん', category: 'fun', needsRoad: true },
+  { id: 'bowling', label: 'ボウリングじょう', category: 'fun', needsRoad: true },
   { id: 'castle', label: 'おしろ', category: 'fun' },
   { id: 'tv-tower', label: 'タワー', category: 'fun', needsRoad: true },
   { id: 'watermill', label: 'すいしゃごや', category: 'fun' },
