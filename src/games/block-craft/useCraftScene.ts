@@ -29,6 +29,8 @@ export type SceneApi = {
   focus: (x: number, z: number) => void
   /** そらから ながめる カメラを 1だん うえ・したへ うごかす（むきと きょりは そのまま）。うごけば true。 */
   lift: (dy: 1 | -1) => boolean
+  /** そらから ながめる カメラを、むいている ほうへ まえ・うしろに すべらせる（2ほんゆびで うごかすのと おなじ。たかさと むきは そのまま）。うごけば true。 */
+  slide: (direction: 1 | -1) => boolean
   /** ばくだんが はじけた ばしょに かけらを とばす。 */
   burst: (at: readonly Position[]) => void
   /** はなびを その ブロックから うちあげる。 */
@@ -158,6 +160,9 @@ export function clampTarget(target: THREE.Vector3, camera: THREE.Vector3, { size
   camera.add(shift)
   return true
 }
+
+/** まえ・うしろ ボタン 1かいで そらの カメラが すべる マス。 */
+export const SLIDE_STEP = 2
 
 /** あるく モードの しかく。たてがめん でも さゆうが せまく ならないよう たてのかくどを ひろげる。 */
 const WALK_BASE_FOV = 74
@@ -1243,6 +1248,21 @@ export function useCraftScene(options: CraftSceneOptions) {
         camera.position.add(eye)
         clampTarget(controls.target, camera.position, latest.current.world)
         if (controls.target.y === before) return false
+        controls.update()
+        render()
+        return true
+      },
+      slide: direction => {
+        if (walking) return false
+        camera.getWorldDirection(eye)
+        eye.y = 0
+        if (eye.lengthSq() < 1e-6) return false
+        eye.normalize().multiplyScalar(direction * SLIDE_STEP)
+        const beforeX = controls.target.x, beforeZ = controls.target.z
+        controls.target.add(eye)
+        camera.position.add(eye)
+        clampTarget(controls.target, camera.position, latest.current.world)
+        if (controls.target.x === beforeX && controls.target.z === beforeZ) return false
         controls.update()
         render()
         return true

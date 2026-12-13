@@ -55,7 +55,7 @@ async function startNew(name = 'くさはら') {
   await user.click(screen.getByRole('button', { name }))
   return { user, view }
 }
-const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn(), edited: vi.fn() })
+const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), slide: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn(), edited: vi.fn() })
 const tap = (position: Position, normal: Position = { x: 0, y: 1, z: 0 }, direction: Position = { x: 0, y: -1, z: 1 }) => act(() => scene.options.onPick(position, normal, direction))
 async function openPicker(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'ブロック' }))
@@ -129,8 +129,8 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく・みる たかさ（うえ・した）、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(6 + 4 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく・みる ばしょ（うえ・した・まえ・うしろ）、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(6 + 6 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
 })
 
 it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
@@ -711,8 +711,19 @@ it('raises and lowers the overhead view by buttons or PageUp/PageDown, and hides
   fireEvent.keyDown(screen.getByRole('application'), { key: 'PageDown' })
   expect(vi.mocked(scene.api.current.lift).mock.calls).toEqual([[1], [-1], [1], [-1]])
   expect(playCraftSound).toHaveBeenLastCalledWith('select')
+  // 2ほんゆびと おなじ まえ・うしろの いどうも ボタンで できる
+  vi.mocked(playCraftSound).mockClear()
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを まえへ' }))
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを うしろへ' }))
+  expect(vi.mocked(scene.api.current.slide).mock.calls).toEqual([[1], [-1]])
+  expect(playCraftSound).toHaveBeenLastCalledWith('select')
+  // はしに ついて うごかない ときは おとも ならさない
+  vi.mocked(scene.api.current.slide).mockReturnValueOnce(false)
+  vi.mocked(playCraftSound).mockClear()
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを まえへ' }))
+  expect(playCraftSound).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'あるく' }))
-  expect(screen.queryByRole('group', { name: 'みる たかさ' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'みる ばしょ' })).not.toBeInTheDocument()
 })
 
 it('keeps walking while a walk button is held, and takes one step for a tap', async () => {

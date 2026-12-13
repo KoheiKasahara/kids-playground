@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
-  CHIPS_PER_BLOCK, clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_POPS, TOUCHABLE_OUTLINE_COLOR, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
+  CHIPS_PER_BLOCK, clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_POPS, TOUCHABLE_OUTLINE_COLOR, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SLIDE_STEP, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
 } from './useCraftScene'
 import { ANIMAL_SPAWNS, herdFrom } from './animals'
 import { FACED } from './textures'
@@ -322,6 +322,40 @@ it('lifts the overhead view one block at a time, keeping its angle, within the w
   // あるいている ときは うごかさない
   view.rerender(options({ world, cursor: { x: 8, y: 0, z: 8 }, walker: startWalker(world, 8, 8) }))
   expect(api.lift(1)).toBe(false)
+  view.unmount()
+})
+
+it('slides the overhead view forward and back along the ground like a two-finger pan, within the world', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const container = document.createElement('div')
+  const view = renderHook(props => useCraftScene(props), { initialProps: options({ world, cursor: { x: 8, y: 0, z: 8 } }) })
+  act(() => view.result.current.setContainer(container))
+  const { target, camera } = resources.orbit!
+  const api = view.result.current.api.current!
+  const start = target.clone(), offset = camera.position.clone().sub(target)
+  const ahead = offset.clone().negate().setY(0).normalize()
+  resources.render.mockClear()
+  expect(api.slide(1)).toBe(true)
+  // むいている ほうへ すすみ、たかさと むきは かわらない
+  const moved = target.clone().sub(start)
+  expect(moved.y).toBe(0)
+  expect(moved.length()).toBeCloseTo(SLIDE_STEP)
+  expect(moved.normalize().dot(ahead)).toBeCloseTo(1)
+  expect(camera.position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9)
+  expect(resources.render).toHaveBeenCalled()
+  expect(api.slide(-1)).toBe(true)
+  expect(target.distanceTo(start)).toBeLessThan(1e-9)
+  // せかいの そとまでは いかない
+  for (let i = 0; i < world.size; i++) api.slide(1)
+  expect(api.slide(1)).toBe(false)
+  for (const value of [target.x, target.z]) expect(value).toBeGreaterThanOrEqual(-1)
+  for (const value of [target.x, target.z]) expect(value).toBeLessThanOrEqual(world.size)
+  expect(camera.position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9)
+  // あるいている ときは うごかさない
+  view.rerender(options({ world, cursor: { x: 8, y: 0, z: 8 }, walker: startWalker(world, 8, 8) }))
+  expect(api.slide(1)).toBe(false)
   view.unmount()
 })
 
