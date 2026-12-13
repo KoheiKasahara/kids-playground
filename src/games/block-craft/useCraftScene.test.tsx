@@ -4,11 +4,11 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import {
-  clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
+  CHIPS_PER_BLOCK, clampTarget, DEBRIS_PER_BLAST, FIREWORK_SPARKS, FLAME_SPARKS, headingCandidatesFromYaw, headingFromYaw, MAX_DEBRIS, MAX_POPS, TOUCHABLE_OUTLINE_COLOR, MAX_LIT, MAX_SPARKS, ROCKET_LIFE, SPARKLE_SPARKS, MAX_WEATHER_DROPS, STAR_COUNT, useCraftScene, walkFov, type CraftSceneOptions,
 } from './useCraftScene'
 import { ANIMAL_SPAWNS, herdFrom } from './animals'
 import { FACED } from './textures'
-import { createWorld, DEFAULT_WORLD, editWorld, MATERIALS, startWalker } from './world'
+import { createWorld, DEFAULT_WORLD, editWorld, materialCode, MATERIALS, startWalker, topBlock } from './world'
 
 const resources = vi.hoisted(() => ({
   render: vi.fn(), rendererDispose: vi.fn(), controlsDispose: vi.fn(), disconnect: vi.fn(),
@@ -139,8 +139,9 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
   expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
   // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ・あめと ゆき・ほしと つき
+  // ・おいた／こわした ブロックの うごき・こわした ブロックの かけら
   // 建築の始点はカーソルと同じ形を使い、色だけを別に持つ。
-  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 9) * 2)
+  expect(materialDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2 + 11) * 2)
   expect(textureDispose).toHaveBeenCalledTimes((MATERIALS.length + FACED.length * 2) * 2)
   expect(meshesCreated).toBeGreaterThan(2)
   expect(meshDispose).toHaveBeenCalledTimes(meshesCreated)
@@ -465,6 +466,98 @@ it('flashes lit bombs and throws pieces from a blast until they fall away', () =
   act(() => view.result.current.api.current!.burst(Array.from({ length: 20 }, (_, x) => ({ ...bomb, x }))))
   act(() => { frames.run(2016) })
   expect(debris.count).toBe(MAX_DEBRIS)
+  view.unmount()
+})
+
+it('outlines the tapped block, falls back to the top of the column, and marks touchable blocks', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const top = topBlock(world, 5, 5)
+  const wall = { x: 5, y: top.y + 1, z: 5 }
+  editWorld(world, [wall, { ...wall, y: wall.y + 1 }], 'stone', 'place')
+  const props = options({ world, aim: wall })
+  const view = renderHook(next => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const outline = scene.getObjectByName('outline') as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
+  // かべの よこを タッチしても、わくは てっぺんへ とばない
+  expect(outline.position.toArray()).toEqual([wall.x, wall.y, wall.z])
+  expect(outline.material.color.equals(TOUCHABLE_OUTLINE_COLOR)).toBe(false)
+  view.rerender({ ...props, touchable: at => at.y === wall.y })
+  expect(outline.material.color.equals(TOUCHABLE_OUTLINE_COLOR)).toBe(true)
+  // こわして なくなったら、その れつの いちばん うえ
+  editWorld(world, wall, 'stone', 'remove')
+  view.rerender({ ...props })
+  expect(outline.position.toArray()).toEqual([wall.x, wall.y + 1, wall.z])
+  // カーソルが ほかの れつへ うごいたら、ふるい タッチは つかわない
+  view.rerender({ ...props, cursor: { x: 6, y: 0, z: 5 } })
+  expect(outline.position.y).toBe(topBlock(world, 6, 5).y)
+  view.unmount()
+})
+
+it('outlines the block in the middle of the view while walking and reports it', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const world = createWorld()
+  const walker = startWalker(world, 8, 8)
+  // どちらを むいていても めの たかさに あたる よう、2マス さきを ぐるりと かこむ
+  const ring = []
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) === 2) ring.push({ x: walker.x + dx, y: walker.y + 1, z: walker.z + dz })
+  }
+  editWorld(world, ring, 'stone', 'place')
+  const onAim = vi.fn()
+  const props = options({ world, onAim })
+  const view = renderHook(next => useCraftScene(next), { initialProps: props })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  view.rerender({ ...props, walker })
+  // むきを かえて カメラが おちつくまで うごかす
+  act(() => view.result.current.api.current!.turn('left'))
+  act(() => { for (let time = 16; time <= 1000; time += 16) frames.run(time) })
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const outline = scene.getObjectByName('outline')!
+  const aimed = onAim.mock.lastCall![0]
+  expect(ring).toContainEqual(aimed)
+  expect(outline.visible).toBe(true)
+  expect(outline.position.toArray()).toEqual([aimed.x, aimed.y, aimed.z])
+  // そらに もどると ねらいは なくなる
+  view.rerender({ ...props, walker: null })
+  expect(onAim).toHaveBeenLastCalledWith(null)
+  view.unmount()
+})
+
+it('pops placed blocks and shrinks broken ones with pieces of their colour', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const frames = stubFrames()
+  const view = renderHook(next => useCraftScene(next), { initialProps: options() })
+  act(() => view.result.current.setContainer(document.createElement('div')))
+  const [scene] = resources.render.mock.lastCall as [THREE.Scene]
+  const pops = scene.getObjectByName('pops') as THREE.InstancedMesh
+  const chips = scene.getObjectByName('chips') as THREE.InstancedMesh
+  const stone = materialCode('stone'), brick = materialCode('brick')
+  act(() => view.result.current.api.current!.edited([{ x: 4, y: 3, z: 4, before: 0, after: stone }]))
+  act(() => { frames.run(16) })
+  expect(pops.count).toBe(1)
+  expect(chips.count).toBe(0)
+  act(() => view.result.current.api.current!.edited([{ x: 4, y: 3, z: 4, before: brick, after: 0 }]))
+  act(() => { frames.run(32) })
+  expect(pops.count).toBe(2)
+  expect(chips.count).toBe(CHIPS_PER_BLOCK)
+  const color = new THREE.Color()
+  chips.getColorAt(0, color)
+  expect(color.getHexString()).toBe(MATERIALS.find(m => m.id === 'brick')!.color.slice(1))
+  // ドアの あけしめの ような おきかえや みずは うごかさない
+  act(() => view.result.current.api.current!.edited([{ x: 4, y: 3, z: 4, before: stone, after: stone }, { x: 4, y: 4, z: 4, before: 0, after: materialCode('water') }]))
+  act(() => { frames.run(48) })
+  expect(pops.count).toBe(2)
+  act(() => { for (let time = 64; time <= 1000; time += 16) frames.run(time) })
+  expect(pops.count).toBe(0)
+  expect(chips.count).toBe(0)
+  const many = Array.from({ length: MAX_POPS + 10 }, (_, x) => ({ x, y: 3, z: 4, before: 0, after: stone }))
+  act(() => view.result.current.api.current!.edited(many))
+  act(() => { frames.run(1016) })
+  expect(pops.count).toBe(MAX_POPS)
   view.unmount()
 })
 

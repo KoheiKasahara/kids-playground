@@ -18,6 +18,7 @@ import { MUSIC_BEAT_MS, readMusicRows } from './useMusicBox'
 import { WEATHER_CHANGES_PER_TICK, WEATHER_INFO, WEATHER_TICK_MS } from './weather'
 import { ACHIEVEMENTS, ACHIEVEMENTS_KEY } from './achievements'
 import { playCraftSound, playNote } from './sounds'
+import styles from './BlockCraftPlay.module.css'
 import { decodeGame, SAVE_KEY, type Game } from './save'
 import { BOUNCE_HEIGHT, blockAt, createWorld, DEFAULT_QUICK_MATERIALS, DEFAULT_WORLD, editWorld, GIFT_SURPRISES, materialCode, materialDef, startWalker, TREASURES, type Position, type World } from './world'
 
@@ -54,7 +55,7 @@ async function startNew(name = 'くさはら') {
   await user.click(screen.getByRole('button', { name }))
   return { user, view }
 }
-const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn() })
+const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn(), edited: vi.fn() })
 const tap = (position: Position, normal: Position = { x: 0, y: 1, z: 0 }, direction: Position = { x: 0, y: -1, z: 1 }) => act(() => scene.options.onPick(position, normal, direction))
 async function openPicker(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'ブロック' }))
@@ -2398,4 +2399,41 @@ it('bounces up when walking onto a jelly block and comes back down', async () =>
   expect(playCraftSound).toHaveBeenLastCalledWith('boing')
   await act(() => new Promise(resolve => setTimeout(resolve, BOUNCE_MS + 50)))
   expect(scene.options.walker).toEqual({ x: 9, y: 4, z: 8 })
+})
+
+it('teaches how to switch a lamp instead of building on it, but lets lamps join each other', async () => {
+  const user = await startCrafted()
+  const lamp = { x: 8, y: 3, z: 8 }
+  const above = { ...lamp, y: 4 }
+  await choose(user, 'ひかり')
+  tap({ ...lamp, y: 2 })
+  await choose(user, 'いし')
+  expect(scene.options.touchable?.(lamp)).toBe(true)
+  tap(lamp)
+  expect(world().materialAt(above)).toBeUndefined()
+  expect(screen.getByRole('status')).toHaveTextContent('たいまつを もって タッチ')
+  await choose(user, 'ひかり')
+  // おなじ ひかりを もっている ときは ふつうに つみあげる
+  expect(scene.options.touchable?.(lamp)).toBe(false)
+  tap(lamp)
+  expect(world().materialAt(above)).toBe('lamp')
+})
+
+it('outlines the tapped block, pops edits, and names what a walker is aiming at', async () => {
+  const user = await startCrafted()
+  scene.api.current = api()
+  const table = { x: 8, y: 3, z: 8 }
+  await choose(user, 'クラフト')
+  tap({ ...table, y: 2 })
+  expect(scene.options.aim).toEqual({ ...table, y: 2 })
+  expect(scene.api.current.edited).toHaveBeenLastCalledWith([expect.objectContaining({ ...table, before: 0 })])
+  await user.click(screen.getByRole('button', { name: /あるく/ }))
+  act(() => scene.options.onAim?.(table))
+  expect(screen.getByText('👆 🛠️ クラフト')).toBeInTheDocument()
+  act(() => scene.options.onAim?.({ ...table, y: 2 }))
+  expect(screen.queryByText(/👆/)).toBeNull()
+  // あるいている ときは タッチの たびに てを ふる
+  expect(document.querySelector(`.${styles.swing}`)).toBeNull()
+  tap({ ...table, y: 2 })
+  expect(document.querySelector(`.${styles.swing}`)).not.toBeNull()
 })

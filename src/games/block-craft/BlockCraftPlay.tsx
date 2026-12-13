@@ -49,6 +49,7 @@ import { isPainting, nextPainting, pickBerries, ripenBerries } from './decor'
 import { nextWeather, RAIN_FULL, rainLevel, sprinkle, WEATHER_INFO, WEATHER_TICK_MS, weatherTick, type Weather } from './weather'
 import { useGameInterval } from '../../utils/useGameInterval'
 import { achievement, ACHIEVEMENTS, metAchievements, readAchievements, writeAchievements, type AchievementId } from './achievements'
+import { touchHint } from './touchables'
 import styles from './BlockCraftPlay.module.css'
 
 /** おしらせを だす じかん [ms]。 */
@@ -66,6 +67,8 @@ const CHIMES: Record<'snowman' | 'bell' | 'musicbox', { message: string; sparkle
   bell: { message: '🔔 カラーン！', sparkle: 'twinkle' },
   musicbox: { message: '🎶 ♪〜 ♪〜', sparkle: 'twinkle' },
 }
+/** おいた・こわした ブロックが ぽんっと うごく そうさ（たてもの づくりや ドアの あけしめは うごかさない）。 */
+const SHOWN_EDITS: ReadonlySet<CraftSound> = new Set(['place', 'remove', 'paint', 'harvest', 'boom', 'cool'])
 type HistoryEntry = { farm: Farm } & ({ changes: Changes; trip?: symbol } | { world: World })
 const OBSIDIAN = materialCode('obsidian')
 const WATER = materialCode('water')
@@ -153,6 +156,11 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const [wide, setWide] = useState(false)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [cursor, setCursor] = useState<Position>({ x: Math.floor(world.size / 2), y: 0, z: Math.floor(world.size / 2) })
+  /** さいごに タッチした ブロック（わくを だす）と、あるく ときに まんなかで ねらっている ブロック。 */
+  const [aim, setAim] = useState<Position | null>(null)
+  const [aimed, setAimed] = useState<Position | null>(null)
+  /** あるく ときに タッチした かず（てを ふる）。 */
+  const [swing, setSwing] = useState(0)
   const [night, setNight] = useState(false)
   const [weather, setWeather] = useState<Weather>('clear')
   /** あめや ゆきで かわった かず（かわった ときに がめんを かきなおす）。 */
@@ -275,6 +283,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setDirty(true)
     setHistory(previous => [...previous.slice(-29), { changes, farm }])
     if (changes.length) {
+      if (SHOWN_EDITS.has(effect)) sceneApi.current()?.edited(changes)
       settle(world)
       if (ride && (!world.hasCart(world.index(ride.at)) || !isRailCode(world.codeAt(ride.at.x, ride.at.y - 1, ride.at.z)))) {
         setWalker(settleWalker(world, ride.at))
@@ -519,6 +528,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     }
     if (ride) return
     setCursor({ ...position, y: 0 })
+    setAim(position)
     if (plan) {
       if (!plan.start) {
         setPlan({ ...plan, start: position })
@@ -873,7 +883,13 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     if (mode === 'place') switch (touched) {
       case 'lamp':
       case 'lamp_off':
-        if (material !== 'torch') break
+        // おなじ ひかりなら くっつけて おける。ほかの ブロックでは おかずに つけかたを おしえる。
+        if (material === 'lamp' || material === 'lamp_off') break
+        if (material !== 'torch') {
+          setToast('💡 たいまつを もって タッチすると つく・きえるよ')
+          playCraftSound('select')
+          return
+        }
         commit(toggleLamps(world, position), farm, 'select', touched === 'lamp' ? '💡 あかりを けしたよ' : '💡 あかりを つけたよ')
         return
       case 'lever':
@@ -1263,7 +1279,12 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     panelOpen: !!(pickerOpen || tuning || naming || nameAnimal || storeAt || mapOpen || crafting || shelf || furnace || loom || fishing || dyeTarget !== null || resetting || helpOpen || leaving),
     onInspectAnimal: (animal, cell) => setToast(`🔭 ${animalLabel(animal)} X ${cell.x} Z ${cell.z}`),
     onCompassHeading: material === 'compass' && walker ? setCompassHeading : undefined,
-    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: WEATHER_INFO[weather].sky ?? land.sky, lit, weather, onPick: pick,
+    world, cursor, night, bee, viewing, holdingTorch: material === 'torch', walker: ride?.at ?? walker, cartHeading: ride && TRACK_DIRECTIONS[ride.direction], herd: farm.herd, sky: WEATHER_INFO[weather].sky ?? land.sky, lit, weather,
+    onPick: (position, normal, direction) => {
+      if (walker && !viewing) setSwing(count => count + 1)
+      pick(position, normal, direction)
+    },
+    aim, onAim: setAimed, touchable: at => mode === 'place' && !plan && !viewing && !!touchHint(world.materialAt(at), material),
     buildStart: plan?.start, onHold: plan ? undefined : hold, onAnimal: plan ? () => setToast('ブロックを えらんでね') : touchAnimal,
   })
   const sceneElement = useRef<HTMLDivElement | null>(null)
@@ -1293,6 +1314,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const move = (dx: number, dz: number) => {
     const next = { x: Math.max(0, Math.min(world.size - 1, cursor.x + dx)), y: 0, z: Math.max(0, Math.min(world.size - 1, cursor.z + dz)) }
     setCursor(next)
+    setAim(null)
     // ひろい せかいでも カーソルを みうしなわない
     api.current?.focus(next.x, next.z)
   }
@@ -1545,6 +1567,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   }
   const homeBed = mapOpen ? world.homeBed() : null
   const here = ride?.at ?? walker ?? cursor
+  const aimHint = walker && !ride && aimed && mode === 'place' && !plan && !viewing ? touchHint(world.materialAt(aimed), material) : undefined
   const waypoint = farm.compassAt === undefined ? null : world.position(farm.compassAt)
   const center = Math.floor(world.size / 2)
   const needle = material === 'compass' ? bearing(here, waypoint ?? { x: center, z: center }, walker ? compassHeading : ride ? TRACK_DIRECTIONS[ride.direction] : undefined) : null
@@ -1582,6 +1605,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           sceneElement.current?.focus({ preventScroll: true })
         }}>{viewing ? '🔭 のぞくのを やめる' : '🔭 のぞく'}</button>}
         {walker && <span className={styles.crosshair} aria-hidden="true">＋</span>}
+        {aimHint && <span className={styles.aimHint} role="status">👆 {aimHint}</span>}
+        {walker && material !== 'spyglass' && <span key={swing} className={`${styles.hand} ${swing ? styles.swing : ''}`} aria-hidden="true">
+          {mode === 'remove' ? '⛏️' : mode === 'paint' ? '🖌️' : materialDef(material).emoji}
+        </span>}
         <button ref={mapToggle} className={styles.mapButton} onClick={() => { setPlan(null); pauseCart(); openMap(false); playCraftSound('select') }} aria-label="ちず" aria-expanded={mapOpen}>
           <CraftMap world={world} at={here} found={found} heading={walker ? compassHeading : null} />
         </button>
