@@ -550,14 +550,17 @@ it('outlines the block in the middle of the view while walking and reports it', 
   act(() => view.result.current.api.current!.turn('left'))
   act(() => { for (let time = 16; time <= 1000; time += 16) frames.run(time) })
   const [scene] = resources.render.mock.lastCall as [THREE.Scene]
-  const outline = scene.getObjectByName('outline')!
+  const outline = scene.getObjectByName('outline') as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
   const aimed = onAim.mock.lastCall![0]
   expect(ring).toContainEqual(aimed)
   expect(outline.visible).toBe(true)
   expect(outline.position.toArray()).toEqual([aimed.x, aimed.y, aimed.z])
-  // そらに もどると ねらいは なくなる
+  // かくれた へんは すけさせず、みえている へんだけ えがく
+  expect(outline.material.depthTest).toBe(true)
+  // そらに もどると ねらいは なくなり、わくは たてものの むこうでも みえる
   view.rerender({ ...props, walker: null })
   expect(onAim).toHaveBeenLastCalledWith(null)
+  expect(outline.material.depthTest).toBe(false)
   view.unmount()
 })
 

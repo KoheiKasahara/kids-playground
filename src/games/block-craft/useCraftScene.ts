@@ -842,6 +842,8 @@ export function useCraftScene(options: CraftSceneOptions) {
         }
         camera.updateProjectionMatrix()
         outline.visible = !next
+        // あるく ときに ねらう ブロックは いつも いちばん てまえ。じめんの したに かくれた へんまで すけると、ずれて うかんで みえる
+        outlineMaterial.depthTest = !!next
       }
       walking = next
     }
