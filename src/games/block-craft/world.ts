@@ -1419,6 +1419,31 @@ export function settleWalker(world: World, walker: Position): Position {
   return fall(world, { ...walker, y })
 }
 
+/** とんでいる ときは おちない。ブロックに うまったら うえへ でるだけ。 */
+export function hoverWalker(world: World, walker: Position): Position {
+  let y = walker.y
+  while (y < world.height - 1 && !bodyFree(world, { ...walker, y })) y++
+  return y === walker.y ? walker : { ...walker, y }
+}
+
+/** とんで まえへ すすむ。おちずに おなじ たかさを すすみ、かべは 2だんまで こえる。すすめなければ from。 */
+export function fly(world: World, from: Position, dir: { x: number; z: number }): Position {
+  const next = { x: from.x + dir.x, y: from.y, z: from.z + dir.z }
+  if (!inside(world, next)) return from
+  for (const rise of [0, 1, 2]) {
+    const up = { ...next, y: from.y + rise }
+    if (up.y >= world.height || (rise > 0 && solidAt(world, from.x, from.y + rise + 1, from.z))) break
+    if (bodyFree(world, up)) return up
+  }
+  return from
+}
+
+/** とんで まっすぐ うえ・したへ 1だん うごく。ブロックや せかいの はしで とまる（null）。 */
+export function flyStep(world: World, from: Position, dy: 1 | -1): Position | null {
+  const next = { ...from, y: from.y + dy }
+  return next.y >= 1 && next.y < world.height && bodyFree(world, next) ? next : null
+}
+
 /** その れつの いちばん うえの じめんに たつ（そらの しまや やねの うえでも、みえている ばしょから はじまる）。 */
 export function startWalker(world: World, x: number, z: number): Position {
   return settleWalker(world, { x, y: Math.max(1, world.topY(x, z, true) + 1), z })

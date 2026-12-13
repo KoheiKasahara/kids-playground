@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key, landingNear, markHomeBed, materialCode, nearestConduit, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, weatherOutdoorCopper, wheatAt, settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, smeltBlock, topBlock, TREASURES, walk, World, type Block, type Material, type Position, BLOCK_CATEGORIES, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, QUICK_PALETTE_SIZE, ladderStep, ladderForFace, LADDER_WALLS,
+  arriveAt, bedArrival, blockAt, brushCells, brushCopper, climb, createWorld, DEFAULT_WORLD, eatFood, editWorld as mutateWorld, explode, GIFT_SURPRISES, FLOW_LIMIT, FLOW_REACH, foundTreasures, growTree as mutateTree, inside, isStable, key, landingNear, markHomeBed, materialCode, nearestConduit, MAX_BLAST_CHAIN, netMaterialChange, nextPortal, openGift, PALETTE, pickAs, portalGates, SPONGE_LIMIT, tendCrops as mutateCrops, toggleDoor, undoChanges, weatherOutdoorCopper, wheatAt, settleWalker, sinkAt, stackSlabs, stairsToward, startWalker, surfaceOf, fly, flyStep, hoverWalker, smeltBlock, topBlock, TREASURES, walk, World, type Block, type Material, type Position, BLOCK_CATEGORIES, DEFAULT_QUICK_MATERIALS, pushQuickMaterial, QUICK_PALETTE_SIZE, ladderStep, ladderForFace, LADDER_WALLS,
 } from './world'
 
 import { CRAFTED } from './recipes'
@@ -269,6 +269,27 @@ describe('saplings, treasure and walking', () => {
     expect(settleWalker(world, walker)).toEqual({ x: 8, y: 2, z: 8 })
     for (let y = 1; y < HEIGHT; y++) world = editWorld(world, { x: 3, y, z: 3 }, 'stone', 'place')
     expect(settleWalker(world, { x: 3, y: 1, z: 3 }).y).toBe(HEIGHT - 1)
+  })
+  it('flies straight without falling, over walls up to two blocks, and up or down until a block or the world edge', () => {
+    const world = createWorld()
+    const start = startWalker(world, 8, 8)
+    const high = { ...start, y: start.y + 3 }
+    // とんでいる ときは そらの うえを おちずに すすむ
+    expect(fly(world, high, { x: 1, z: 0 })).toEqual({ ...high, x: 9 })
+    expect(flyStep(world, high, 1)).toEqual({ ...high, y: high.y + 1 })
+    expect(flyStep(world, start, -1)).toBeNull()
+    expect(flyStep(world, { ...start, y: HEIGHT - 1 }, 1)).toBeNull()
+    // かべは 2だんまで こえるが、3だんは こえない
+    for (const y of [3, 4]) mutateWorld(world, { x: 9, y, z: 8 }, 'stone', 'place')
+    expect(fly(world, start, { x: 1, z: 0 })).toEqual({ x: 9, y: 5, z: 8 })
+    mutateWorld(world, { x: 9, y: 5, z: 8 }, 'stone', 'place')
+    expect(fly(world, start, { x: 1, z: 0 })).toBe(start)
+    const edge = { x: 0, y: 6, z: 8 }
+    expect(fly(world, edge, { x: -1, z: 0 })).toBe(edge)
+    // あしもとに ブロックが きても おちずに うえへ でる
+    expect(hoverWalker(world, high)).toBe(high)
+    world.change(write => write(high, materialCode('stone')))
+    expect(hoverWalker(world, high)).toEqual({ ...high, y: high.y + 1 })
   })
   it('finds the ground for animals, ignoring flowers', () => {
     const surface = surfaceOf(createWorld())

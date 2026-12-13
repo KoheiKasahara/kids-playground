@@ -295,6 +295,35 @@ it('starts close to the cursor in a wide world, follows focus, and views the pla
   view.unmount()
 })
 
+it('lifts the overhead view one block at a time, keeping its angle, within the world height', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  stubFrames()
+  const world = createWorld()
+  const container = document.createElement('div')
+  const view = renderHook(props => useCraftScene(props), { initialProps: options({ world, cursor: { x: 8, y: 0, z: 8 } }) })
+  act(() => view.result.current.setContainer(container))
+  const { target, camera } = resources.orbit!
+  const api = view.result.current.api.current!
+  const start = target.y, offset = camera.position.clone().sub(target)
+  resources.render.mockClear()
+  expect(api.lift(1)).toBe(true)
+  expect(target.y).toBe(start + 1)
+  expect(camera.position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9)
+  expect(resources.render).toHaveBeenCalled()
+  // せかいの たかさより うえには いかない
+  for (let i = 0; i < world.height; i++) api.lift(1)
+  expect(target.y).toBe(world.height - 2)
+  expect(api.lift(1)).toBe(false)
+  for (let i = 0; i < world.height; i++) api.lift(-1)
+  expect(target.y).toBe(0)
+  expect(api.lift(-1)).toBe(false)
+  expect(camera.position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9)
+  // あるいている ときは うごかさない
+  view.rerender(options({ world, cursor: { x: 8, y: 0, z: 8 }, walker: startWalker(world, 8, 8) }))
+  expect(api.lift(1)).toBe(false)
+  view.unmount()
+})
+
 it('batches animals and preserves wool, shearing, babies and hearts', () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const frames = stubFrames()

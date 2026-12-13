@@ -27,6 +27,8 @@ export type SceneApi = {
   actAtCenter: (kind: 'pick' | 'hold') => void
   /** そらから ながめる カメラを、その ばしょの うえへ はこぶ（むきと きょりは そのまま）。 */
   focus: (x: number, z: number) => void
+  /** そらから ながめる カメラを 1だん うえ・したへ うごかす（むきと きょりは そのまま）。うごけば true。 */
+  lift: (dy: 1 | -1) => boolean
   /** ばくだんが はじけた ばしょに かけらを とばす。 */
   burst: (at: readonly Position[]) => void
   /** はなびを その ブロックから うちあげる。 */
@@ -1110,6 +1112,18 @@ export function useCraftScene(options: CraftSceneOptions) {
         clampTarget(controls.target, camera.position, world)
         controls.update()
         render()
+      },
+      lift: dy => {
+        if (walking) return false
+        const before = controls.target.y
+        eye.set(0, dy, 0)
+        controls.target.add(eye)
+        camera.position.add(eye)
+        clampTarget(controls.target, camera.position, latest.current.world)
+        if (controls.target.y === before) return false
+        controls.update()
+        render()
+        return true
       },
       burst: at => {
         for (const p of at) for (let i = 0; i < DEBRIS_PER_BLAST; i++) {
