@@ -3,10 +3,21 @@ import { restore, serialize, starterTank } from './save'
 import { addCreature, addDecor, checkCreature, checkDecor, createWorld, floorY } from './sim'
 
 describe('save', () => {
+  test('同じ種類でも名前を個別に保存し、名前のない個体も復元する', () => {
+    const world = createWorld()
+    addCreature(world, 'sardine', 100, 60, { nickname: 'ぎんちゃん' })
+    addCreature(world, 'sardine', 150, 60)
+    world.showNames = true
+    const restored = restore(JSON.parse(JSON.stringify(serialize(world))))
+    expect(restored.showNames).toBe(true)
+    expect(restore({ c: [] }).showNames).toBe(false)
+    expect(restored.creatures.map(c => c.nickname)).toEqual(['ぎんちゃん', undefined])
+  })
+
   test('新しい生き物も既存の保存形式で復元できる', () => {
     const world = createWorld()
-    for (const id of ['dolphin', 'penguin', 'starfish'] as const) addCreature(world, id, 150, 90)
-    expect(restore(serialize(world)).creatures.map(c => c.species)).toEqual(['dolphin', 'penguin', 'starfish'])
+    for (const id of ['dolphin', 'penguin', 'starfish', 'nudibranch', 'sardine', 'hermit', 'splendidEel', 'clione', 'fireflySquid', 'bandedShrimp', 'fireGoby', 'horseshoeCrab', 'moorishIdol', 'anthias', 'pipefish', 'nautilus', 'sandDollar', 'yellowtailFusilier', 'yellowtailDamsel'] as const) addCreature(world, id, 150, 90)
+    expect(restore(serialize(world)).creatures.map(c => c.species)).toEqual(['dolphin', 'penguin', 'starfish', 'nudibranch', 'sardine', 'hermit', 'splendidEel', 'clione', 'fireflySquid', 'bandedShrimp', 'fireGoby', 'horseshoeCrab', 'moorishIdol', 'anthias', 'pipefish', 'nautilus', 'sandDollar', 'yellowtailFusilier', 'yellowtailDamsel'])
   })
 
   test('ほぞんして もどすと おなじ ならび（はばが かわっても わりあいで もどる）', () => {

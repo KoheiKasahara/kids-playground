@@ -142,6 +142,89 @@
   animation: bubble 2.4s ease both;
 }
 
+.actionBubble {
+  width: max-content;
+  flex-wrap: wrap;
+  justify-content: center;
+  animation: none;
+}
+
+.actionBubble > span { white-space: normal; }
+
+.stampAlbum { pointer-events: auto; }
+.stampAlbum summary { cursor: pointer; padding: 10px; }
+.stampAlbum ul { margin: 0; padding-inline-start: 1.5em; }
+
+.ticketStampStatus { display: block; font-weight: normal; }
+
+.trainTicket {
+  padding: 0.45em 0.8em;
+  border-inline: 2px dashed #ad8154;
+  background: #fff0ce;
+  color: #533c27;
+}
+
+.storyPage {
+  display: grid;
+  gap: 0.25em;
+  padding: 0.6em 1em;
+  background: #fff7dd;
+  color: #483522;
+  border-inline-start: 4px solid #ac7760;
+  text-align: center;
+}
+.storyPage > span { font-size: 1.65em; }
+
+.emaPlaque {
+  background: #efc68c;
+  color: #513821;
+  clip-path: polygon(0 25%, 50% 0, 100% 25%, 100% 100%, 0 100%);
+  padding: 1.1em 0.8em 0.45em;
+}
+
+.actionBubble button {
+  min-width: 44px;
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 2px solid #c79226;
+  border-radius: 999px;
+  background: #fff2bb;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.demoScore {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6em;
+  margin: 0;
+  padding: 6px 12px;
+  list-style: none;
+  border-radius: 6px;
+  background: #fff5da;
+  color: #35484a;
+  text-align: center;
+}
+
+.demoScore kbd { display: block; font: 0.85em monospace; }
+
+.pianoKeys { display: flex; max-width: 100%; flex-wrap: wrap; justify-content: center; gap: 2px; }
+
+.pianoKeys button {
+  border-radius: 4px;
+  border-color: #526e70;
+  background: #fff9e5;
+  color: #35484a;
+}
+
+.pianoKeys kbd { display: block; font: 0.75em monospace; }
+
+.pianoKeys button:active { background: #b4d9cf; }
+.pianoKeys button:disabled { opacity: 0.55; }
+
 .bubble svg {
   flex: none;
   width: 44px;
@@ -218,7 +301,9 @@
   transform: translateY(-3px);
 }
 
-.barButton:disabled {
+.rideLabel { font-size: 13px; line-height: 1.2; }
+
+.barButton:disabled:not([aria-pressed='true']) {
   opacity: 0.4;
   cursor: default;
 }

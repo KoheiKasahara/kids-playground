@@ -899,6 +899,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     },
   },
   {
+    id: 'bidama-shooter',
+    slug: 'bidama-shooter',
+    title: 'ビーだまシューター',
+    emoji: '🔵',
+    category: 'learning',
+    seo: {
+      headline: 'ビーだまシューター｜ボタン連打でビー玉を連射する子ども向けゲーム',
+      description:
+        'ビー玉を飛ばすロボット「ころまる」で、ビンやかん、アヒルをたおす子ども向けの物理ゲーム。ボタンを連打するほどビー玉が強くなり、ゲージがいっぱいになるとフィーバー。かんのかべを いっきに くずそう。',
+    },
+    intro: {
+      howToPlay: [
+        'がめんを なぞって ねらう ほうこうを きめよう',
+        'ポン！ボタンを どんどん おすと れんしゃ できるよ',
+        'はやく おすほど つよく なって、フィーバーに なるよ',
+      ],
+    },
+  },
+  {
     id: 'dot-adventure',
     slug: 'dot-adventure',
     title: 'ドットの ぼうけん',
@@ -1539,6 +1558,60 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
         'キャラを 1体 えらび、きみの ばんに えんぴつを ふろう',
         '「○のあいてに2」なら、○の あいて みんなに 2ダメージ',
         'さいごまで のこると かち！',
+      ],
+    },
+  },
+  {
+    id: 'fukuwarai',
+    slug: 'fukuwarai',
+    title: 'ぺたぺた ふくわらい',
+    emoji: '😆',
+    category: 'learning',
+    seo: {
+      headline: 'ぺたぺた ふくわらい｜めかくしで 顔を つくる お正月あそび',
+      description:
+        'くま・うさぎ・ねこ・おたふくの顔に、目やはな、口をぺたっとおいて顔をつくる、お正月のふくわらいあそびです。めかくしの顔はおいた目やはなが見えず、めかくしをとるとおもしろい顔のできあがり。',
+    },
+    intro: {
+      howToPlay: [
+        'ぶひんを かおの うえで はなすと ぺたっと つくよ',
+        'めかくしの ときは おいた ぶひんが みえないよ',
+        'ぴったりの ばしょに おけると ★が ふえるよ',
+      ],
+    },
+  },
+  {
+    id: 'koro-mon-battle',
+    slug: 'koro-mon-battle',
+    title: 'コロコロ・モンバトル',
+    emoji: '🎲',
+    category: 'learning',
+    seo: {
+      headline: 'コロコロ・モンバトル｜モンスターのダイスをころがしてワザでたたかおう',
+      description: 'オリジナルのドット絵モンスターのダイスとエネルギーダイスをころがして、CPUとたたかうサイコロバトルです。ワザに必要なマークがそろうと成功し、モンスターの向きでおまけがつきます。しんかにもチャレンジできます。',
+    },
+    intro: {
+      howToPlay: [
+        'モンスターを えらんで、CPUと たたかおう',
+        'ワザを えらんで「ころがす！」、タップで ダイスを とめよう',
+        'マークが そろうと ワザが きまるよ。しんかにも チャレンジ！',
+      ],
+    },
+  },
+  {
+    id: 'eclipse-drift',
+    slug: 'eclipse-drift',
+    title: 'ECLIPSE DRIFT',
+    emoji: '🌘',
+    category: 'threeD',
+    seo: {
+      headline: 'ECLIPSE DRIFT｜日食のトンネルを駆け抜ける高速アクション',
+      description: '日食を目指して加速する軌道レース。迫るゲートの隙間を抜け、金の結晶を連続で集めてハイスコアを狙おう。',
+    },
+    intro: {
+      howToPlay: [
+        '左右のボタンか矢印キーで機体を旋回。赤い壁を避けよう。',
+        '金の結晶を連続で取ると倍率アップ。衝突は3回で終了。',
       ],
     },
   },

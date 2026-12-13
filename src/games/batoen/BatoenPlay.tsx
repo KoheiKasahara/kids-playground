@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { primeAudio } from '../../audio/sound'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import GameBackButton from '../../components/GameBackButton'
@@ -6,14 +6,19 @@ import GamePlaySurface from '../../components/GamePlaySurface'
 import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { CHARACTER_ART } from './art'
-import { chooseTarget, createBattle, nextTurn, resolveRoll, startRoll, targetsFor, type Battle, type Fighter, type Seat } from './battle'
+import { chooseTarget, createBattle, nextTurn, resolveRoll, startRoll, targetsFor, type Battle, type BattleEffect, type Fighter, type Seat } from './battle'
 import { CHARACTERS, faceLabel, PICKABLE_CHARACTERS, type CharacterId, type PickableCharacter } from './characters'
+import { lacquer } from './pencilColors'
 import PencilRollDialog from './PencilRollDialog'
-import { playBatoenSound } from './sounds'
+import { playBatoenSound, type BatoenSound } from './sounds'
+import { strikesOf, type Strike } from './strikes'
 import styles from './BatoenPlay.module.css'
 
 const MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const CPU_TURN_NOTICE_MS = 1400
+const EFFECT_MS = 690
+/** こうげきは ふみこみ → 線と たま → あたる の順に 見せるので 長めに とる。 */
+const ATTACK_EFFECT_MS = 1200
 type Speed = 'slow' | 'fast'
 type CpuMode = 'auto' | 'tap'
 
@@ -58,29 +63,203 @@ function FighterStatus({ fighter }: { fighter: Fighter }) {
       <span className={styles.mark} data-mark={fighter.mark}>{fighter.mark}</span>
       <span>{fighter.hp}/{fighter.maxHp}</span>
       {fighter.guard > 0 && <span className={styles.guard} aria-label={`ガード ${fighter.guard}`}>◇{fighter.guard}</span>}
+      {fighter.hp > 0 && <FighterConditions fighter={fighter} />}
       <span className={styles.meter} style={{ width: `${fighter.hp / fighter.maxHp * 100}%` }} aria-hidden="true" />
     </span>
   )
 }
 
-function actionNotice(phase: Battle['phase']): string | undefined {
-  if (phase.kind === 'targeting') return `${faceLabel(phase.roll.move)} ・ あいてを えらぶ`
+function FighterConditions({ fighter }: { fighter: Fighter }) {
+  const items = [
+    fighter.poison > 0 && { key: 'poison', text: `どく${fighter.poison}`, label: `どく のこり${fighter.poison}かい` },
+    fighter.asleep && { key: 'sleep', text: 'Zz', label: 'ねむり' },
+    fighter.charged && { key: 'charge', text: '×2', label: 'ちからため' },
+    fighter.reflect && { key: 'reflect', text: '↩', label: 'はねかえし' },
+  ].filter(item => item !== false)
+  return items.map(item => (
+    <span key={item.key} className={styles.condition} data-condition={item.key} aria-label={item.label}>{item.text}</span>
+  ))
+}
+
+function actionNotice(battle: Battle): string | undefined {
+  const { phase } = battle
+  if (phase.kind === 'targeting') {
+    const what = phase.roll.move.kind === 'mimic' ? 'まねる あいてを えらぶ' : 'あいてを えらぶ'
+    return `${phase.roll.critical ? 'かいしん！ ' : ''}${phase.roll.move.name} ・ ${what}`
+  }
   if (phase.kind === 'effect') {
-    const { move, impacts } = phase.effect
+    const { move, impacts, critical, status } = phase.effect
+    if (status) return move.name
     if (move.kind === 'attack' && impacts.length === 0) return 'あいてが いない'
     if (move.kind === 'heal' && impacts[0]?.delta === 0) return 'HPは まんたん'
-    return faceLabel(move)
+    if (move.kind === 'again') return `${move.name} ・ もういちど ふれる！`
+    if (move.kind === 'mimic') return `${move.name} ・ ${CHARACTERS[battle.fighters[battle.turn].character].name}に なった`
+    const reflected = impacts.some(impact => impact.reflected)
+    const actor = `${seatLabel(battle.turn)}の ${move.name}`
+    const hitSeats = impacts.filter(impact => impact.seat !== battle.turn).map(impact => impact.seat)
+    const targets = move.kind === 'attack' && move.target === 'all' && hitSeats.length > 1 ? 'みんな' : hitSeats.map(seatLabel).join('・')
+    const line = move.kind === 'attack' && targets ? `${actor} ➜ ${targets}` : actor
+    return `${critical ? 'かいしんの いちげき！ ' : ''}${line}${reflected ? ' ・ はねかえされた！' : ''}`
   }
   return undefined
+}
+
+const conditionPopup = { poison: 'どく', sleep: 'Zz' } as const
+
+type Point = { x: number; y: number }
+type Geometry = { strikes: readonly Strike[]; width: number; height: number; points: Partial<Record<Seat, Point>> }
+
+/** こうげきの 時間に しめる 割合。こうげきの 線が とどく ときに あいてが のけぞる。 */
+const IMPACT_AT = .4
+const RETURN_IMPACT_AT = .66
+const LUNGE_SHARE = .3
+const LUNGE_LIMIT = 80
+const KNOCK = 14
+const ARC_SHARE = .22
+const ARC_LIMIT = 90
+
+const px = (value: number) => `${Math.round(value)}px`
+function towards(from: Point, to: Point, length: number): Point {
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const distance = Math.hypot(dx, dy)
+  return distance < 1 ? { x: 0, y: 0 } : { x: dx / distance * length, y: dy / distance * length }
+}
+const average = (points: readonly Point[]): Point => ({
+  x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
+  y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
+})
+
+/** こうげきした側が ふみこむ むきと、うけた側が のけぞる むき。 */
+function fighterMotionStyle(seat: Seat, battle: Battle, geometry: Geometry | null): CSSProperties | undefined {
+  if (!geometry) return undefined
+  const { strikes, points } = geometry
+  const self = points[seat]
+  if (!self) return undefined
+  const style: Record<string, string | number> = {}
+  const aimed = strikes.filter(strike => strike.from === seat && strike.kind !== 'return')
+    .map(strike => points[strike.to]).filter(point => point !== undefined)
+  if (aimed.length > 0) {
+    const goal = average(aimed)
+    const lunge = towards(self, goal, Math.min(LUNGE_LIMIT, Math.hypot(goal.x - self.x, goal.y - self.y) * LUNGE_SHARE))
+    style['--lunge-x'] = px(lunge.x)
+    style['--lunge-y'] = px(lunge.y)
+  }
+  const incoming = strikes.find(strike => strike.to === seat && (strike.kind === 'hit' || strike.kind === 'return'))
+  const source = incoming && points[incoming.from]
+  if (source) {
+    const knock = towards(source, self, KNOCK)
+    style['--knock-x'] = px(knock.x)
+    style['--knock-y'] = px(knock.y)
+  }
+  if (strikes.some(strike => strike.to === seat && strike.kind !== 'return')) style['--impact-at'] = IMPACT_AT
+  else if (seat === battle.turn && strikes.length > 0) {
+    // The attacker is hurt by a returned attack or heals from a drain after the hit lands.
+    style['--impact-at'] = strikes.some(strike => strike.kind === 'return') ? RETURN_IMPACT_AT : IMPACT_AT
+  }
+  return style as CSSProperties
+}
+
+function StrikeLayer({ geometry }: { geometry: Geometry }) {
+  const { strikes, width, height, points } = geometry
+  const lines = strikes.flatMap((strike, index) => {
+    const from = points[strike.from]
+    const to = points[strike.to]
+    if (!from || !to) return []
+    const distance = Math.hypot(to.x - from.x, to.y - from.y)
+    if (distance < 1) return []
+    // Arc upward so the beam does not run across fighters standing between the two.
+    const normal = { x: (to.y - from.y) / distance, y: -(to.x - from.x) / distance }
+    const up = normal.y > 0 || (normal.y === 0 && normal.x > 0) ? -1 : 1
+    const lift = Math.min(distance * ARC_SHARE, ARC_LIMIT) * up
+    const control = { x: (from.x + to.x) / 2 + normal.x * lift, y: (from.y + to.y) / 2 + normal.y * lift }
+    // Keep both fighters visible by stopping the beam short of their bodies.
+    const trim = Math.min(distance * .18, 48)
+    const start = towards(from, control, trim)
+    const end = towards(to, control, trim)
+    const a = { x: from.x + start.x, y: from.y + start.y }
+    const b = { x: to.x + end.x, y: to.y + end.y }
+    const mid = { x: (a.x + b.x) / 4 + control.x / 2, y: (a.y + b.y) / 4 + control.y / 2 }
+    const angle = (p: Point, q: Point) => `${Math.atan2(q.y - p.y, q.x - p.x)}rad`
+    return [{
+      key: `${strike.kind}-${strike.from}-${strike.to}-${index}`,
+      strike,
+      d: `M${a.x} ${a.y}Q${control.x} ${control.y} ${b.x} ${b.y}`,
+      flight: {
+        '--from-x': px(a.x), '--from-y': px(a.y), '--mid-x': px(mid.x), '--mid-y': px(mid.y), '--to-x': px(b.x), '--to-y': px(b.y),
+        '--angle-from': angle(a, control), '--angle-mid': angle(a, b), '--angle-to': angle(control, b),
+      } as CSSProperties,
+      to,
+    }]
+  })
+  const tone = (strike: Strike) => strike.kind === 'return' ? 'return' : strike.from === 0 ? 'player' : 'cpu'
+  return (
+    <>
+      <svg className={styles.strikes} viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true">
+        <defs>
+          {(['player', 'cpu', 'return'] as const).map(name => (
+            <marker key={name} id={`batoen-arrow-${name}`} viewBox="0 0 10 10" refX="7" refY="5"
+              markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+              <path d="M0 0 10 5 0 10z" className={styles.arrowHead} data-tone={name} />
+            </marker>
+          ))}
+        </defs>
+        {lines.map(({ key, strike, d }) => (
+          <g key={key}>
+            <path className={styles.beam} data-tone={tone(strike)} data-kind={strike.kind} d={d} pathLength={1} />
+            {/* The arrowhead sits on its own path so it appears only once the beam arrives. */}
+            <path className={styles.beamTip} data-kind={strike.kind} d={d} markerEnd={`url(#batoen-arrow-${tone(strike)})`} />
+          </g>
+        ))}
+      </svg>
+      {lines.map(({ key, strike, flight, to }) => (
+        <span key={key} aria-hidden="true">
+          <span className={styles.projectile} data-tone={tone(strike)} data-kind={strike.kind} style={flight} />
+          {strike.kind !== 'return' && (
+            <span className={styles.reticle} data-tone={tone(strike)} style={{ left: px(to.x), top: px(to.y) }} />
+          )}
+        </span>
+      ))}
+    </>
+  )
+}
+
+function useStrikeGeometry(arena: RefObject<HTMLDivElement | null>, strikes: readonly Strike[]) {
+  const [geometry, setGeometry] = useState<Geometry | null>(null)
+  useLayoutEffect(() => {
+    if (strikes.length === 0) return
+    const measure = () => {
+      const element = arena.current
+      const box = element?.getBoundingClientRect()
+      if (!element || !box || box.width < 1 || box.height < 1) return
+      const points: Partial<Record<Seat, Point>> = {}
+      for (const fighter of element.querySelectorAll<HTMLElement>('button[data-seat]')) {
+        const art = fighter.querySelector('img')?.getBoundingClientRect()
+        if (!art || art.width < 1) continue
+        points[Number(fighter.dataset.seat) as Seat] = {
+          x: art.left + art.width / 2 - box.left,
+          y: art.top + art.height * .48 - box.top,
+        }
+      }
+      setGeometry({ strikes, width: box.width, height: box.height, points })
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [arena, strikes])
+  return geometry?.strikes === strikes ? geometry : null
 }
 
 function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) => void }) {
   const { phase } = battle
   const targets = phase.kind === 'targeting' ? targetsFor(battle, phase.roll.move) : []
   const effect = phase.kind === 'effect' ? phase.effect : null
-  const detail = actionNotice(phase)
+  const detail = actionNotice(battle)
+  const arena = useRef<HTMLDivElement>(null)
+  const strikes = useMemo(() => strikesOf(battle), [battle])
+  const geometry = useStrikeGeometry(arena, strikes)
   return (
-    <div className={styles.arena} aria-label="たいせんの ば">
+    <div ref={arena} className={styles.arena} aria-label="たいせんの ば">
       {phase.kind !== 'finished' && (
         <div id="batoen-turn" className={styles.turnBanner} data-player={battle.turn === 0} role="status">
           <strong>{turnLabel(battle.turn)}</strong>
@@ -91,12 +270,18 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
         const target = targets.includes(fighter.seat)
         const current = fighter.seat === battle.turn && phase.kind !== 'finished'
         const impact = effect?.impacts.find(item => item.seat === fighter.seat)
+        const selfMove = current && !effect?.status ? effect?.move.kind : undefined
         const motion = impact && impact.delta < 0 ? 'hit'
           : impact && impact.delta > 0 ? 'heal'
-            : impact && impact.blocked > 0 ? 'guard'
-              : current && effect?.move.kind === 'attack' && effect.impacts.length > 0 ? 'strike'
-                : current && (effect?.move.kind === 'transform' || effect?.move.kind === 'guard') ? effect.move.kind
-                  : undefined
+            : impact && (impact.blocked > 0 || impact.reflected) ? 'guard'
+              : current && effect?.status === 'sleep' ? 'sleep'
+                : selfMove === 'attack' && effect && effect.impacts.length > 0 ? 'strike'
+                  : selfMove === 'transform' || selfMove === 'mimic' ? 'transform'
+                    : selfMove === 'guard' || selfMove === 'reflect' || selfMove === 'charge' || selfMove === 'again' ? 'guard'
+                      : undefined
+        const role = strikes.some(strike => strike.from === fighter.seat && strike.kind !== 'return') ? 'attacker'
+          : strikes.some(strike => strike.to === fighter.seat && strike.kind !== 'return') ? 'target'
+            : undefined
         const label = `${seatLabel(fighter.seat)} ${CHARACTERS[fighter.character].name} ${fighter.mark} HP ${fighter.hp}/${fighter.maxHp}`
         return (
           <button
@@ -107,6 +292,8 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
             data-active={current}
             data-defeated={fighter.hp === 0}
             data-motion={motion}
+            data-role={role}
+            style={fighterMotionStyle(fighter.seat, battle, geometry)}
             disabled={!target}
             aria-label={label}
             onClick={() => onTarget(fighter.seat)}
@@ -116,18 +303,40 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
             {current && <span className={styles.turnTag}>いまの ばん</span>}
             {effect?.move.kind === 'attack' && impact && <span className={styles.attackFlash} data-blocked={impact.delta === 0} aria-hidden="true" />}
             <FighterStatus fighter={fighter} />
-            {impact && (impact.delta !== 0 || impact.blocked > 0) && (
-              <span className={styles.damage} data-heal={impact.delta > 0} aria-hidden="true">
-                {impact.delta > 0 ? `+${impact.delta}` : impact.delta < 0 ? `−${-impact.delta}` : '◇'}
+            {impact && (impact.delta !== 0 || impact.blocked > 0 || impact.reflected) && (
+              <span className={styles.damage} data-heal={impact.delta > 0} data-critical={effect?.critical && impact.delta < 0} aria-hidden="true">
+                {impact.delta > 0 ? `+${impact.delta}` : impact.delta < 0 ? `−${-impact.delta}` : impact.reflected ? '↩' : '◇'}
+              </span>
+            )}
+            {impact?.condition && (
+              <span className={styles.conditionPopup} data-condition={impact.condition} aria-hidden="true">
+                {conditionPopup[impact.condition]}
               </span>
             )}
           </button>
         )
       })}
+      {geometry && <StrikeLayer geometry={geometry} />}
       {phase.kind === 'finished' && <h2 className={styles.result} role="status">{phase.won ? 'かち！' : 'まけ'}</h2>}
       {detail && <p className={styles.notice} role="status">{detail}</p>}
     </div>
   )
+}
+
+function effectSounds({ move, impacts, critical, status }: BattleEffect): BatoenSound[] {
+  if (status) return [status]
+  if (impacts.some(impact => impact.reflected)) return ['reflect']
+  if (move.kind === 'attack') {
+    if (impacts.length === 0) return []
+    const hit: BatoenSound = critical ? 'critical' : 'attack'
+    return move.effect === 'poison' || move.effect === 'sleep' ? [hit, move.effect] : [hit]
+  }
+  switch (move.kind) {
+    case 'heal': case 'guard': case 'transform': case 'charge': case 'again': return [move.kind]
+    case 'mimic': return ['transform']
+    case 'reflect': return ['guard']
+    case 'miss': return []
+  }
 }
 
 function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) {
@@ -154,7 +363,9 @@ function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) 
       </header>
       <div className={styles.facesBody}>
         <img src={CHARACTER_ART[form]} width="140" height="140" alt="" />
-        <ol>{character.faces.map((face, index) => <li key={index}>{faceLabel(face)}</li>)}</ol>
+        <ol>{character.faces.map((face, index) => (
+          <li key={index}><strong>{face.name}</strong><br />{faceLabel(face)}</li>
+        ))}</ol>
       </div>
       <footer className={styles.facesFooter}>
         {transformation && (
@@ -190,23 +401,27 @@ export default function BatoenPlay() {
     if (!battle || !active || inspecting) return
     if (!autoRoll && battle.phase.kind !== 'effect') return
 
-    const delay = (autoRoll ? CPU_TURN_NOTICE_MS : 690) * timeScale
+    const delay = (autoRoll ? CPU_TURN_NOTICE_MS : strikesOf(battle).length > 0 ? ATTACK_EFFECT_MS : EFFECT_MS) * timeScale
     const timer = window.setTimeout(() => {
-      const next = autoRoll ? startRoll(battle, Math.random()) : nextTurn(battle)
+      const next = autoRoll ? startRoll(battle, Math.random(), Math.random()) : nextTurn(battle)
       setBattle(latest => latest === battle ? next : latest)
     }, delay)
     return () => window.clearTimeout(timer)
   }, [active, autoRoll, battle, inspecting, timeScale])
 
+  const soundTimeScale = useRef(timeScale)
+  useEffect(() => { soundTimeScale.current = timeScale }, [timeScale])
   useEffect(() => {
-    if (phase?.kind === 'rolling' && !reducedMotion) playBatoenSound('roll')
     if (phase?.kind === 'finished') playBatoenSound(phase.won ? 'win' : 'lose')
-    if (phase?.kind === 'effect') {
-      const { move, impacts } = phase.effect
-      if (move.kind === 'attack' && impacts.length > 0) playBatoenSound('attack')
-      if (move.kind === 'heal' || move.kind === 'guard' || move.kind === 'transform') playBatoenSound(move.kind)
-    }
-  }, [phase, reducedMotion])
+    if (phase?.kind !== 'effect') return
+    const sounds = effectSounds(phase.effect)
+    const play = () => sounds.forEach(sound => playBatoenSound(sound))
+    const { move, impacts, status } = phase.effect
+    if (move.kind !== 'attack' || status || impacts.length === 0) return play()
+    // Attack sounds wait for the beam to reach the target.
+    const timer = window.setTimeout(play, IMPACT_AT * 1000 * soundTimeScale.current)
+    return () => window.clearTimeout(timer)
+  }, [phase])
 
   const finishRoll = useCallback(() => {
     const sample = Math.random()
@@ -223,7 +438,8 @@ export default function BatoenPlay() {
   function roll() {
     primeAudio()
     const sample = Math.random()
-    setBattle(current => current && (current.turn === 0 || cpuMode === 'tap') ? startRoll(current, sample) : current)
+    const criticalSample = Math.random()
+    setBattle(current => current && (current.turn === 0 || cpuMode === 'tap') ? startRoll(current, sample, criticalSample) : current)
   }
 
   function selectTarget(seat: Seat) {
@@ -295,7 +511,13 @@ export default function BatoenPlay() {
                   key={id} type="button" className={styles.card} aria-pressed={id === picked}
                   onClick={() => { setPicked(id); playBatoenSound('pick') }}
                 >
-                  <img src={CHARACTER_ART[id]} width="140" height="140" alt="" />
+                  <span className={styles.pencilSample} aria-hidden="true" style={{
+                    '--barrel': lacquer[id][0], '--cap': lacquer[id][1],
+                  } as CSSProperties}>
+                    <i>{character.mark}</i>
+                    <img src={CHARACTER_ART[id]} alt="" />
+                    <b>{character.name}</b><small>HP {character.maxHp}</small>
+                  </span>
                   <strong>{character.name}</strong>
                   <span><b className={styles.mark} data-mark={character.mark}>{character.mark}</b> HP {character.maxHp}</span>
                 </button>
@@ -313,7 +535,7 @@ export default function BatoenPlay() {
       {inspecting && <FacesDialog id={inspecting} onClose={() => setInspecting(null)} />}
       {battle && phase?.kind === 'rolling' && (
         <PencilRollDialog
-          character={CHARACTERS[battle.fighters[battle.turn].character]} faceIndex={phase.roll.faceIndex}
+          characterId={battle.fighters[battle.turn].character} faceIndex={phase.roll.faceIndex} critical={phase.roll.critical}
           turnLabel={turnLabel(battle.turn)} human={playerTurn}
           active={active} timeScale={timeScale} reducedMotion={reducedMotion} onFinish={finishRoll}
         />
