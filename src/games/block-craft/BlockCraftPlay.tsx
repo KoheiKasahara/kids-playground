@@ -1413,6 +1413,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const liftView = (dy: 1 | -1) => {
     if (api.current?.lift(dy)) playCraftSound('select')
   }
+  /** そらから ながめる ばしょを まえ・うしろへ すべらせる（2ほんゆびで うごかすのと おなじ）。 */
+  const slideView = (direction: 1 | -1) => {
+    if (api.current?.slide(direction)) playCraftSound('select')
+  }
   const travelTo = (x: number, z: number, arrival?: Position) => {
     setCursor({ x, y: 0, z })
     if (ride) setRide(null)
@@ -1449,6 +1453,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
   const turnRight = useHoldRepeat(() => turn('right'))
   const viewUp = useHoldRepeat(() => liftView(1))
   const viewDown = useHoldRepeat(() => liftView(-1))
+  const viewForward = useHoldRepeat(() => slideView(1))
+  const viewBackward = useHoldRepeat(() => slideView(-1))
   const undo = () => {
     setBee(null)
     const previous = history.at(-1)
@@ -1635,9 +1641,11 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         </button>}
         {!ride && <button className={styles.walkToggle} onClick={toggleWalk} aria-pressed={!!walker} aria-label="あるく">🚶 あるく</button>}
         {walker && <button className={styles.flyToggle} onClick={toggleFly} aria-pressed={flying} aria-label="とぶ">🕊️ とぶ</button>}
-        {!walker && !ride && <div className={styles.viewPad} role="group" aria-label="みる たかさ">
+        {!walker && !ride && <div className={styles.viewPad} role="group" aria-label="みる ばしょ">
           <button {...viewUp} aria-label="みる ばしょを うえへ">🎥⬆</button>
+          <button {...viewForward} aria-label="みる ばしょを まえへ">⬆</button>
           <button {...viewDown} aria-label="みる ばしょを したへ">🎥⬇</button>
+          <button {...viewBackward} aria-label="みる ばしょを うしろへ">⬇</button>
         </div>}
         {walker && <div className={styles.walkPad} role="group" aria-label="あるく そうさ">
           <button className={styles.turnLeft} {...turnLeft} aria-label="ひだりを むく">↶</button>
@@ -1917,6 +1925,7 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
       '👆 タッチで ブロックを おく',
       '👉 ドラッグで まわりを みる・✌️ 2ほんゆびで いどう・ちかづく',
       '🎥⬆ 🎥⬇ で みる たかさを かえると、たかい たてものも つくりやすいよ',
+      '⬆ ⬇ で みる ばしょを まえ・うしろへ うごかせるよ',
       '✋ ながおしで その ブロックを えらぶ（スポイト）',
       '📦「ブロック」で なかまべつに さがしたり、セットほぞん・2てんけんちくが できるよ',
       '🖌️「ぬる」で ブロックを かえたり、どうを みずや はちみつで みがけるよ',
