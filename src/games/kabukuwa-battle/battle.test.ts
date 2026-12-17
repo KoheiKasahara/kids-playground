@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { CLOSE_LOW, COMEBACK_BEHIND, COMEBACK_LOW, contactDistance, createBattle, cutInKind, drainEvents, DT, isComeback, planCutIn, READY_SECONDS, runToEnd, stepBattle, strikeChance, TIME_LIMIT, type Battle, type BattleEvent } from './battle'
-import { SPECIES, speciesById, type Species } from './species'
+import { SPECIES, speciesById, speciesOfGroup, type Species } from './species'
 import { STAGES, type StageId } from './stages'
 import { moveRepertoire, RUSH_HIT_INTERVAL, strikeDuration, windupDuration, type Technique } from './techniques'
 
@@ -160,6 +160,33 @@ describe('つよさ（ずかんの ステータス）', () => {
       expect(rate, stage.id).toBeGreaterThan(.2)
       expect(rate, stage.id).toBeLessThan(.8)
     }
+  })
+
+  // クワガタの 大あごボーナスが つよすぎて、カブトムシが ヒラタ・オオクワに おおきく まけて いた ことが あった。
+  test('ほんものと おなじく、カブト たい クワガタは カブトが すこし つよい（6わり くらい）', () => {
+    let kabuto = 0, games = 0
+    for (const a of speciesOfGroup('kabuto')) {
+      for (const b of speciesOfGroup('kuwagata')) {
+        for (const stage of STAGES) {
+          // がわを いれかえて 2かいずつ。
+          for (const [x, y] of [[a, b], [b, a]]) {
+            const battle = runToEnd(createBattle(x, y, stage.id, 1 + games * 7919, stage.startU))
+            if (battle.f[battle.winner!].sp.group === 'kabuto') kabuto++
+            games++
+          }
+        }
+      }
+    }
+    expect(kabuto / games).toBeGreaterThan(.55)
+    expect(kabuto / games).toBeLessThan(.68)
+  })
+
+  test('カブトムシは ノコギリに たいてい かち、オオクワとは ほぼ ごかく', () => {
+    const rate = (a: string, b: string) => STAGES.reduce((sum, stage) => sum + winRate(sp(a), sp(b), stage.id, 30), 0) / STAGES.length
+    expect(rate('kabutomushi', 'nokogiri')).toBeGreaterThan(.6)
+    const ookuwa = rate('kabutomushi', 'ookuwa')
+    expect(ookuwa).toBeGreaterThan(.4)
+    expect(ookuwa).toBeLessThan(.65)
   })
 
   test('ライバルの ヘラクレスと コーカサスは いい しょうぶ', () => {
