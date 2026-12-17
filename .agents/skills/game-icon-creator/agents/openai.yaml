@@ -1,0 +1,4 @@
+interface:
+  display_name: "ミニゲームのSVGアイコン制作"
+  short_description: "ホームに並ぶ立体ステッカー風のゲームアイコンを描き、実寸で確認する"
+  default_prompt: "$game-icon-creator で、新しいミニゲームの遊びが一目で伝わる立体ステッカー風のSVGを作ってください。"
