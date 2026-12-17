@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { facesFor, type RolledItem } from './battle'
+import { facesFor, STAND_MOVE, type RolledItem } from './battle'
 import { CHARACTERS, faceLabel, type CharacterId } from './characters'
 import { CHARACTER_ART } from './art'
 import { drawPencil } from './pencilRenderer'
@@ -11,6 +11,8 @@ type Props = {
   tool: RolledItem
   faceIndex: number
   critical: boolean
+  /** えんぴつが たった。面の アップの かわりに えんぴつを たてて 見せる。 */
+  standing?: boolean
   turnLabel: string
   human: boolean
   timeScale: number
@@ -19,7 +21,7 @@ type Props = {
   onFinish: () => void
 }
 
-export default function PencilRollDialog({ characterId, tool, faceIndex, critical, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
+export default function PencilRollDialog({ characterId, tool, faceIndex, critical, standing = false, turnLabel, human, active, timeScale, reducedMotion, onFinish }: Props) {
   const character = CHARACTERS[characterId]
   const portrait = useRef<HTMLImageElement | null>(null)
   useEffect(() => {
@@ -35,7 +37,7 @@ export default function PencilRollDialog({ characterId, tool, faceIndex, critica
   const shown = useRef(false)
   const [revealed, setRevealed] = useState(false)
   const labels = useMemo(() => facesFor(characterId, tool).map(move => ({ name: move.name, effect: faceLabel(move) })), [characterId, tool])
-  const result = labels[faceIndex]
+  const result = standing ? { name: STAND_MOVE.name, effect: faceLabel(STAND_MOVE) } : labels[faceIndex]
   const windupTime = human ? 320 : 240
   const rollTime = human ? 1120 : 700
   const zoomTime = human ? 410 : 290
@@ -72,13 +74,15 @@ export default function PencilRollDialog({ characterId, tool, faceIndex, critica
       }
       const progress = Math.min(1, rollElapsed / rollTime)
       const zoom = Math.max(0, Math.min(1, (rollElapsed - rollTime) / zoomTime))
-      drawPencil(element, characterId, portrait.current, labels, faceIndex, 1 - (1 - progress) ** 2.35, zoom * zoom * (3 - 2 * zoom), tool)
+      // A standing pencil keeps the wide view; the table stands it up once it stops.
+      const closeUp = standing ? 0 : zoom * zoom * (3 - 2 * zoom)
+      drawPencil(element, characterId, portrait.current, labels, faceIndex, 1 - (1 - progress) ** 2.35, closeUp, tool)
       if (zoom === 1) reveal()
       if (elapsed.current >= endTime) onFinish()
       else request = requestAnimationFrame(frame)
     }
     return () => cancelAnimationFrame(request)
-  }, [active, characterId, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, timeScale, tool, windupTime, zoomTime])
+  }, [active, characterId, endTime, faceIndex, labels, motionTime, onFinish, reducedMotion, reveal, rollTime, standing, timeScale, tool, windupTime, zoomTime])
 
   function advance() {
     if (shown.current) {
@@ -86,7 +90,7 @@ export default function PencilRollDialog({ characterId, tool, faceIndex, critica
       return
     }
     elapsed.current = motionTime
-    if (canvas.current) drawPencil(canvas.current, characterId, portrait.current, labels, faceIndex, 1, 1, tool)
+    if (canvas.current) drawPencil(canvas.current, characterId, portrait.current, labels, faceIndex, 1, standing ? 0 : 1, tool)
     reveal()
   }
 
@@ -105,9 +109,10 @@ export default function PencilRollDialog({ characterId, tool, faceIndex, critica
           <span>{character.name}</span>
         </span>
       </header>
-      <div className={styles.rollTable} data-revealed={revealed}>
+      <div className={styles.rollTable} data-revealed={revealed} data-standing={standing && revealed}>
         <canvas ref={canvas} aria-hidden="true" />
         {revealed && critical && <strong className={styles.criticalBadge} aria-hidden="true">かいしん！</strong>}
+        {revealed && standing && <strong className={styles.criticalBadge} data-standing="true" aria-hidden="true">えんぴつが たった！</strong>}
         <output aria-live="polite" className={styles.srOnly}>
           {revealed ? `${critical ? 'かいしん！ ' : ''}${result.name}、${result.effect}` : ''}
         </output>

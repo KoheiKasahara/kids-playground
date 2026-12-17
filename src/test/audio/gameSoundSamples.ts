@@ -116,7 +116,7 @@ function pianoNotes(count: number): SoundSample['play'] {
 
 export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSample[]>> = {
   batoen: (['pick', 'start', 'roll', 'face', 'attack', 'heal', 'guard', 'transform', 'win', 'lose',
-    'critical', 'poison', 'sleep', 'reflect', 'charge', 'again', 'eraser'] satisfies BatoenSound[])
+    'critical', 'poison', 'sleep', 'reflect', 'charge', 'again', 'eraser', 'reverse', 'awaken', 'stand'] satisfies BatoenSound[])
     .map(sound => sample(sound, () => playBatoenSound(sound))),
   'frog-chorus': [
     ...scale.map(({ id, note }) => sample(note + 'の かえる', () => playFrog(id))),

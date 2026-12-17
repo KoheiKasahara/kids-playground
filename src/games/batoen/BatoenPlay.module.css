@@ -223,6 +223,12 @@
 
 .turnBanner strong { font-size: clamp(19px, 4.5cqw, 32px); }
 .turnBanner span { font-size: clamp(12px, 2.8cqw, 17px); }
+.turnBanner .direction {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #5a2f6e;
+  color: #f6dcff;
+}
 
 .notice {
   bottom: 3%;
@@ -446,6 +452,8 @@
 .condition[data-condition='sleep'] { background: #2c4a7e; color: #c9e2ff; }
 .condition[data-condition='charge'] { background: #7d3a22; color: #ffd6a8; }
 .condition[data-condition='reflect'] { background: #1f5b63; color: #b8fbff; }
+.condition[data-condition='awake'] { background: #7a5a10; color: #ffe9a3; }
+.fighter[data-awake='true'] img { filter: drop-shadow(0 0 6px #ffd34d) drop-shadow(0 0 2px #fff1b8); }
 
 .meter {
   position: absolute;
@@ -485,6 +493,7 @@
   animation: pop calc(var(--effect-time) * .55) calc(var(--impact-delay) + var(--effect-time) * .08) both;
 }
 .conditionPopup[data-condition='sleep'] { background: #2c4a7e; color: #dbeaff; }
+.conditionPopup[data-condition='awake'] { top: 52%; white-space: nowrap; background: #a8740f; color: #fff4c9; }
 .fighter[data-motion='sleep'] img { animation: sleep calc(var(--effect-time) * .6) ease-in-out both; }
 .criticalBadge {
   position: absolute;
@@ -643,6 +652,19 @@
   background: radial-gradient(ellipse at 53% 41%, #4e5871, #182133 65%, #111928);
 }
 .rollTable canvas { display: block; width: 100%; height: 100%; }
+.rollTable[data-standing='true'] canvas {
+  transform: translateX(22%) rotate(84deg) scale(.5);
+  animation: standUp .45s cubic-bezier(.3, 1.5, .5, 1) both;
+}
+.criticalBadge[data-standing='true'] {
+  top: 50%;
+  left: 6%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  background: #7d4ad1;
+  animation-delay: .3s;
+}
+@keyframes standUp { from { transform: none; } }
 .srOnly {
   position: absolute;
   width: 1px;
@@ -710,6 +732,7 @@
   .conditionPopup,
   .criticalBadge,
   .fighter[data-role],
+  .rollTable[data-standing='true'] canvas,
   .fighter .health { animation: none; }
   .meter { transition: none; }
 }
