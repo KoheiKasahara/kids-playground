@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import DotRunPlay from './DotRunPlay'
-import { playGoal, playJump, startBgm } from './sounds'
+import { playBalloon, playGoal, playJump, startBgm } from './sounds'
 import { READY_FRAMES, type World } from './world'
 
 vi.mock('./sounds', async importOriginal => {
@@ -46,11 +46,12 @@ describe('dot-run play', () => {
   test('タイトルから ステージを えらんで あそび、もどれる', () => {
     render(<MemoryRouter><DotRunPlay /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'ドットの ぴょんぴょんラン' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /^ステージ\d/ })).toHaveLength(7)
+    expect(screen.getAllByRole('button', { name: /^ステージ\d/ })).toHaveLength(8)
     expect(screen.getByRole('button', { name: /ステージ4 ごつごつ いわやま/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ5 きらきら ほしぞら/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ6 ぶくぶく うみのなか/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ7 ふわふわ おつきさま/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /ステージ8 あまい おかしの くに/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /ステージ1 はなの はらっぱ/ }))
     expect(screen.getByLabelText(/はなの はらっぱ。タップで ジャンプ/)).toBeInTheDocument()
     expect(startBgm).toHaveBeenCalledWith('meadow')
@@ -85,6 +86,20 @@ describe('dot-run play', () => {
     expect(startBgm).toHaveBeenCalledWith('moon')
     advance(READY_FRAMES + 4)
     expect(world().stage.env).toBe('moon')
+  })
+
+  test('おかしの くにでは ふうせんに つかまると ふわっと おとが なる', () => {
+    openStage(8)
+    expect(startBgm).toHaveBeenCalledWith('candy')
+    const balloon = world().balloons[0]
+    expect(balloon.state).toBe('idle')
+    // ふうせんの まえまで はしってから ジャンプする。
+    for (let i = 0; i < 60 * 12 && balloon.x - (world().hero.x + 10) > 12; i++) advance(1)
+    fireEvent.keyDown(window, { key: ' ' })
+    advance(30)
+    fireEvent.keyUp(window, { key: ' ' })
+    expect(world().hero.balloon).not.toBeNull()
+    expect(playBalloon).toHaveBeenCalled()
   })
 
   test('スペースキーでも ジャンプできる', () => {

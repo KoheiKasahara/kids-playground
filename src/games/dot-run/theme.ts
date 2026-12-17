@@ -16,16 +16,16 @@ export type Theme = {
   outline: string
   /** つちに まざる こいし（あかるい・くらい）。 */
   pebble: [string, string]
-  topKind: 'grass' | 'sand' | 'snow' | 'rock' | 'cloud' | 'seabed' | 'moon'
-  platform: { top: string; light: string; main: string; dark: string; outline: string; kind: 'wood' | 'drift' | 'ice' | 'stone' | 'star' | 'coral' | 'metal' }
+  topKind: 'grass' | 'sand' | 'snow' | 'rock' | 'cloud' | 'seabed' | 'moon' | 'frosting'
+  platform: { top: string; light: string; main: string; dark: string; outline: string; kind: 'wood' | 'drift' | 'ice' | 'stone' | 'star' | 'coral' | 'metal' | 'biscuit' }
   rock: { o: string; L: string; l: string; m: string; d: string; cap: 'moss' | 'star' | 'snow' | 'weed' | 'crater' | 'none' }
-  far: { kind: 'mountains' | 'sea' | 'peaks' | 'mesas' | 'cloudsea' | 'reef' | 'lunar'; colors: string[]; snow: string[] }
-  mid: { kind: 'hills' | 'palms' | 'pines' | 'spires' | 'puffs' | 'kelp' | 'craters'; colors: string[]; accent: string[] }
+  far: { kind: 'mountains' | 'sea' | 'peaks' | 'mesas' | 'cloudsea' | 'reef' | 'lunar' | 'cakes'; colors: string[]; snow: string[] }
+  mid: { kind: 'hills' | 'palms' | 'pines' | 'spires' | 'puffs' | 'kelp' | 'craters' | 'lollipops'; colors: string[]; accent: string[] }
   near: { colors: string[] }
   cloud: [string, string, string] | null
-  weather: 'petals' | 'sparkle' | 'snow' | 'dust' | 'twinkle' | 'bubbles' | 'stardust'
-  deco: 'flowers' | 'shells' | 'snow' | 'pebbles' | 'stars' | 'reef' | 'moonrocks'
-  prop: 'tree' | 'palm' | 'pine' | 'cactus' | 'seaweed' | 'space' | 'none'
+  weather: 'petals' | 'sparkle' | 'snow' | 'dust' | 'twinkle' | 'bubbles' | 'stardust' | 'sprinkles'
+  deco: 'flowers' | 'shells' | 'snow' | 'pebbles' | 'stars' | 'reef' | 'moonrocks' | 'candies'
+  prop: 'tree' | 'palm' | 'pine' | 'cactus' | 'seaweed' | 'space' | 'candycane' | 'none'
   /** HUD や タイトルの カードの 色あい。 */
   card: string
 }
@@ -178,5 +178,27 @@ export const THEMES: Record<StageId, Theme> = {
     deco: 'moonrocks',
     prop: 'space',
     card: '#4a4a78',
+  },
+  candy: {
+    // ピンクの そらに わたあめの くも。じめんは クリームを かけた ケーキ。
+    sky: ['#ff9ac8', '#ffaad0', '#ffbad8', '#ffcae0', '#ffd8e8', '#ffe6f0', '#fff2f6'],
+    skyTop: -140,
+    horizon: 112,
+    celestial: 'sun',
+    top: ['#ffffff', '#fff4f8', '#ffd8e8', '#f0a8c8'],
+    dirt: ['#f4c888', '#e0a868', '#c08048', '#8a5430', '#5a3420'],
+    outline: '#3a1a10',
+    pebble: ['#ff5a8a', '#5ac8f0'],
+    topKind: 'frosting',
+    platform: { top: '#ff8ac0', light: '#f4c88a', main: '#dca060', dark: '#a8703a', outline: '#4a2410', kind: 'biscuit' },
+    rock: { o: '#2a140a', L: '#c8885a', l: '#a0663e', m: '#7a4a2c', d: '#58321e', cap: 'snow' },
+    far: { kind: 'cakes', colors: ['#ffd0e4', '#f4b0d0', '#e094bc', '#c87aa8'], snow: ['#ffffff', '#ffeef6', '#ff5a7a'] },
+    mid: { kind: 'lollipops', colors: ['#c8f0a8', '#a8e08a', '#88cc78', '#6ab468', '#549a5a'], accent: ['#ff5a8a', '#ffe070', '#7ad0ff', '#b890ff', '#ffffff'] },
+    near: { colors: ['#fff0f6', '#ffd4e6', '#f4b0cc', '#d890b4'] },
+    cloud: ['#ffffff', '#ffe0f0', '#f4b4d8'],
+    weather: 'sprinkles',
+    deco: 'candies',
+    prop: 'candycane',
+    card: '#e05a9a',
   },
 }
