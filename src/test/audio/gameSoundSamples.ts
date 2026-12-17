@@ -1,3 +1,4 @@
+import { borgSound } from '../../games/borg-battle/sounds'
 import { playBatoenSound, type BatoenSound } from '../../games/batoen/sounds'
 import { playBeeSound } from '../../games/bee-garden/sounds'
 /**
@@ -280,6 +281,12 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   'working-vehicle-quiz': QUIZ_ANSWER,
   'math-quiz': QUIZ_ANSWER,
   'color-mix-quiz': [sample('まぜる', quiz.playColorMixSound), ...QUIZ_ANSWER],
+  'borg-battle': [
+    sample('チャージ', () => borgSound('charge')),
+    sample('とっしん', () => borgSound('dash')),
+    sample('しょうとつ', () => borgSound('hit')),
+    sample('かち', () => borgSound('win')),
+  ],
   'eclipse-drift': [...QUIZ_ANSWER, sample('旋回', quiz.playPanelOpenSound)],
   'prefecture-quiz': [sample('せいかい', quiz.playCorrectSound), sample('ピースを おく', quiz.playPanelOpenSound)],
   'world-travel-quiz': [sample('せいかい', quiz.playCorrectSound)],
