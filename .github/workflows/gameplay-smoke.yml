@@ -13,7 +13,12 @@ concurrency:
 
 jobs:
   gameplay:
+    name: gameplay-${{ matrix.shard }}/2
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       E2E_DIAGNOSTICS_MAX_BYTES: 8388608
     steps:
@@ -25,15 +30,28 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run test:slow
+      - name: Test slow suite
+        if: matrix.shard == 1
+        run: npm run test:slow
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      # E2E/設定変更PRではNightlyと同じ全件を先行検証する。通常のソース変更PRは既存smokeを維持。
-      - name: Test all Nightly E2E scenarios
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Ensure Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      # E2E/設定変更PRではNightlyと同じ全件を2並列shardで先行検証する。通常のソース変更PRは既存smokeを維持。
+      - name: Test all Nightly E2E scenarios (shard ${{ matrix.shard }}/2)
         id: e2e
-        run: npm run test:e2e:nightly -- --reporter=list
+        run: npm run test:e2e:nightly -- --shard=${{ matrix.shard }}/2 --reporter=list
       - name: Repeat affected reliability scenarios without retries
-        if: always() && !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure')
+        if: always() && !cancelled() && matrix.shard == 1 && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure')
         run: npx playwright test e2e/representative-3d.nightly.spec.ts e2e/all-games-landscape.nightly.spec.ts --grep 'crane-game|pixel-kart' --workers=1 --retries=0 --repeat-each=3 --reporter=list --output=test-results-repeat
       - name: Prepare bounded failure diagnostics
         if: always() && !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure')
@@ -42,7 +60,7 @@ jobs:
         if: always() && !cancelled() && (steps.e2e.outcome == 'success' || steps.e2e.outcome == 'failure')
         continue-on-error: true
         with:
-          name: full-e2e-failures-${{ github.run_attempt }}
+          name: full-e2e-failures-shard${{ matrix.shard }}-${{ github.run_attempt }}
           path: e2e-diagnostics/
           retention-days: 3
           if-no-files-found: ignore
@@ -73,7 +91,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright Chromium
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Ensure Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       # 全件の終了を待たず、今回復旧した実操作をリトライなしで反復して確認する。
       - name: Repeat newly enabled regressions without retries
         id: e2e
@@ -98,8 +127,19 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      - name: Cache Playwright WebKit
+        if: ${{ !cancelled() && matrix.name == 'oekaki' && steps.e2e.outcome != 'skipped' }}
+        id: webkit-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright/webkit-*
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright WebKit
+        if: ${{ !cancelled() && matrix.name == 'oekaki' && steps.e2e.outcome != 'skipped' && steps.webkit-cache.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps webkit
+      - name: Ensure Playwright WebKit system dependencies
+        if: ${{ !cancelled() && matrix.name == 'oekaki' && steps.e2e.outcome != 'skipped' && steps.webkit-cache.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps webkit
       - name: Check representative WebKit scenarios
         if: ${{ !cancelled() && matrix.name == 'oekaki' && steps.e2e.outcome != 'skipped' }}
-        run: |
-          npx playwright install --with-deps webkit
-          npm run test:e2e:webkit
+        run: npm run test:e2e:webkit

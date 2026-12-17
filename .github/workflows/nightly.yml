@@ -168,14 +168,27 @@ jobs:
           CI_CACHE: setup-node npm cache
         run: node scripts/ci-summary.mjs
 
-      - name: Install Playwright WebKit
+      - name: Cache Playwright WebKit
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        id: webkit-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright/webkit-*
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Playwright WebKit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.webkit-cache.outputs.cache-hit != 'true' }}
         id: install-webkit
         run: npx playwright install --with-deps webkit
 
+      - name: Ensure Playwright WebKit system dependencies
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.webkit-cache.outputs.cache-hit == 'true' }}
+        id: install-webkit-deps
+        run: npx playwright install-deps webkit
+
       - name: Test WebKit touch, keyboard and offline scenarios
         id: webkit
-        if: ${{ !cancelled() && steps.install-webkit.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && (steps.install-webkit.outcome == 'success' || steps.install-webkit-deps.outcome == 'success') }}
         run: npm run test:e2e:webkit
 
       # ここから Project Health Dashboard 履歴保存（Issue #525）。

@@ -10,34 +10,37 @@ const LANDSCAPE_VIEWPORTS = [
   { width: 915, height: 412 },
 ] as const
 
-for (const viewport of LANDSCAPE_VIEWPORTS) {
-  test.describe(`${viewport.width}x${viewport.height} の横画面`, () => {
-    test.use({ viewport })
+test.use({ viewport: LANDSCAPE_VIEWPORTS[0] })
 
-    for (const game of GAME_CATALOG) {
-      test(`${game.title}の初期画面を操作できる [${game.slug}]`, async ({ page }) => {
-        test.setTimeout(60_000)
-        const pageErrors = capturePageErrors(page)
+for (const game of GAME_CATALOG) {
+  test(`${game.title}の横画面初期画面を操作できる [${game.slug}]`, async ({ page }) => {
+    const pageErrors = capturePageErrors(page)
 
-        await page.goto('/', { waitUntil: 'domcontentloaded' })
-        const app = await expectLiveApp(page)
-        const gameLink = app.getByRole('link', { name: game.title, exact: true })
-        await expect(gameLink).toBeVisible()
-        await gameLink.click()
+    await page.goto('/', { waitUntil: 'domcontentloaded' })
+    const app = await expectLiveApp(page)
+    const gameLink = app.getByRole('link', { name: game.title, exact: true })
+    await expect(gameLink).toBeVisible()
+    await gameLink.click()
 
-        await expect(page).toHaveURL(new RegExp(`/games/${game.slug}/?$`))
-        await expectLiveApp(page)
-        // 3D地球儀などの大きな遅延chunkも、経過時間ではなく実際の初期表示を待つ。
-        const heading = app.getByRole('heading', { name: game.title, exact: true })
-        const orientationGuide = page.getByRole('region', { name: '横向きであそぶ案内', exact: true })
+    await expect(page).toHaveURL(new RegExp(`/games/${game.slug}/?$`))
+    await expectLiveApp(page)
+    // 3D地球儀などの大きな遅延chunkも、経過時間ではなく実際の初期表示を待つ。
+    const heading = app.getByRole('heading', { name: game.title, exact: true })
+    const orientationGuide = page.getByRole('region', { name: '横向きであそぶ案内', exact: true })
+    if (game.slug === 'pixel-kart') await expect(orientationGuide).toHaveCount(0)
+    await expect(heading).toBeVisible({ timeout: 15_000 })
+
+    // ドットカートの縦画面案内にも戻るボタンがある。横画面で使うヘッダーを明示し、
+    // 回転中に2つのボタンが存在しても別の導線を選ばない。
+    const backButton = page.locator(game.slug === 'pixel-kart'
+      ? 'header [data-game-back-button]'
+      : '[data-game-back-button]')
+
+    for (const viewport of LANDSCAPE_VIEWPORTS) {
+      await test.step(`${viewport.width}x${viewport.height}`, async () => {
+        await page.setViewportSize(viewport)
         if (game.slug === 'pixel-kart') await expect(orientationGuide).toHaveCount(0)
-        await expect(heading).toBeVisible({ timeout: 15_000 })
-
-        // ドットカートの縦画面案内にも戻るボタンがある。横画面で使うヘッダーを明示し、
-        // 回転中に2つのボタンが存在しても別の導線を選ばない。
-        const backButton = page.locator(game.slug === 'pixel-kart'
-          ? 'header [data-game-back-button]'
-          : '[data-game-back-button]')
+        await expect(heading).toBeVisible()
         await expect(backButton).toBeVisible()
         await expect(backButton).toBeInViewport()
         const backButtonBox = await backButton.boundingBox()
@@ -50,7 +53,7 @@ for (const viewport of LANDSCAPE_VIEWPORTS) {
           const headingBox = await visibleTextBox(heading)
           expect(
             !boxesOverlap(backButtonBox, headingBox),
-            `${game.title} (${game.slug}) のタイトルに戻るボタンが重なっています`,
+            `${game.title} (${game.slug}, ${viewport.width}x${viewport.height}) のタイトルに戻るボタンが重なっています`,
           ).toBe(true)
         }
 
@@ -59,21 +62,23 @@ for (const viewport of LANDSCAPE_VIEWPORTS) {
           scrollWidth: document.documentElement.scrollWidth,
         }))
         expect(documentWidth.scrollWidth).toBeLessThanOrEqual(documentWidth.clientWidth + 1)
-        expect(pageErrors, `${game.title} (${game.slug}) の横画面初期表示でruntime errorが発生`).toEqual([])
-
-        // 回転後に古い寸法が残らないことを確認してから、必須操作を実際に使う。
-        await page.setViewportSize({ width: viewport.height, height: viewport.width })
-        await expect.poll(() => page.evaluate(() => window.matchMedia('(orientation: portrait)').matches)).toBe(true)
-        if (game.slug === 'pixel-kart') await expect(orientationGuide).toBeVisible()
-        await page.setViewportSize(viewport)
-        await expect.poll(() => page.evaluate(() => window.matchMedia('(orientation: landscape)').matches)).toBe(true)
-        if (game.slug === 'pixel-kart') await expect(orientationGuide).toHaveCount(0)
-        await expect(backButton).toBeVisible()
-        await expect(backButton).toBeInViewport()
-        await backButton.click()
-        await expect(app.getByRole('heading', { name: 'こどもミニゲーム', exact: true })).toBeVisible()
-        expect(pageErrors, `${game.title} (${game.slug}) の回転・退出でruntime errorが発生`).toEqual([])
       })
     }
+
+    expect(pageErrors, `${game.title} (${game.slug}) の横画面初期表示でruntime errorが発生`).toEqual([])
+
+    // 回転後に古い寸法が残らないことを確認してから、必須操作を実際に使う。
+    const finalViewport = LANDSCAPE_VIEWPORTS[0]
+    await page.setViewportSize({ width: finalViewport.height, height: finalViewport.width })
+    await expect.poll(() => page.evaluate(() => window.matchMedia('(orientation: portrait)').matches)).toBe(true)
+    if (game.slug === 'pixel-kart') await expect(orientationGuide).toBeVisible()
+    await page.setViewportSize(finalViewport)
+    await expect.poll(() => page.evaluate(() => window.matchMedia('(orientation: landscape)').matches)).toBe(true)
+    if (game.slug === 'pixel-kart') await expect(orientationGuide).toHaveCount(0)
+    await expect(backButton).toBeVisible()
+    await expect(backButton).toBeInViewport()
+    await backButton.click()
+    await expect(app.getByRole('heading', { name: 'こどもミニゲーム', exact: true })).toBeVisible()
+    expect(pageErrors, `${game.title} (${game.slug}) の回転・退出でruntime errorが発生`).toEqual([])
   })
 }
