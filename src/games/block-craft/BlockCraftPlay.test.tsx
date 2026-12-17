@@ -9,7 +9,7 @@ import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, t
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
 import { CRAFTED, INGREDIENTS, isCrafted, craftSteps } from './recipes'
-import { CART_STEP_MS } from './rails'
+import { CART_STEP_MS, TRAIN_STEP_MS } from './rails'
 import { writeQuickSet } from './quickSets'
 import { NEW_WORLD } from './terrain'
 import type { CraftSceneOptions, SceneApi } from './useCraftScene'
@@ -171,6 +171,29 @@ it('rides through a bend to a station, saves, dismounts and undoes the whole tri
   expect(world().materialAt(end)).toBeUndefined()
   expect(world().materialAt(note)).toBe('note')
   expect(playNote).toHaveBeenCalledTimes(1)
+})
+
+it('sounds the horn when a train departs and rings a crossing that it closes on the way', async () => {
+  const grid = createWorld()
+  const from = { x: 4, y: 3, z: 8 }, gate = { x: 9, y: 2, z: 9 }
+  for (let x = from.x; x <= 10; x++) editWorld(grid, { ...from, x, y: 2 }, 'rail', 'paint')
+  editWorld(grid, gate, 'crossing_gate', 'paint')
+  editWorld(grid, from, 'train', 'place')
+  await start(grid)
+  tap(from)
+  expect(screen.getByRole('status')).toHaveTextContent('でんしゃに のったよ')
+  expect(screen.getByRole('group', { name: 'でんしゃの そうさ' })).toBeInTheDocument()
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: /はしる/ }))
+    expect(playCraftSound).toHaveBeenLastCalledWith('horn')
+    act(() => { vi.advanceTimersByTime(TRAIN_STEP_MS) })
+    expect(scene.options.walker).toEqual({ ...from, x: 5 })
+    expect(world().materialAt(gate)).toBe('crossing_gate')
+    act(() => { vi.advanceTimersByTime(TRAIN_STEP_MS) })
+    expect(world().materialAt(gate)).toBe('crossing_gate_down')
+    expect(playCraftSound).toHaveBeenLastCalledWith('crossing')
+  } finally { vi.useRealTimers() }
 })
 
 it('upgrades adjacent tracks with redstone dust and copies gold rails in build mode', async () => {

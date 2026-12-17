@@ -5,11 +5,13 @@ const railCodes = [false, ...MATERIAL_DEFS.map(m => !!m.rail)]
 export const isRailCode = (code: number) => railCodes[code] === true
 export const TRACK_DIRECTIONS = [{ x: 0, z: -1 }, { x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }] as const
 export const CART_STEP_MS = 400
+/** でんしゃは トロッコより すこし はやい。 */
+export const TRAIN_STEP_MS = 280
 export function cartStepTime(world: World, at: Position) {
   const rail = world.materialAt({ ...at, y: at.y - 1 })
   if (rail === 'powered_rail_on') return 180
   if (rail === 'powered_rail') return 640
-  return CART_STEP_MS
+  return world.materialAt(at) === 'train' ? TRAIN_STEP_MS : CART_STEP_MS
 }
 
 export function upgradedRail(material: Material): Material | undefined {

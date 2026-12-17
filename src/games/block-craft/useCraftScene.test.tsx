@@ -134,10 +134,11 @@ it('disposes GPU resources, observer, timers and input handlers on exit and can 
   // はこ・ばってん・かいだん・どうぶつ・わく。わくの もとの はこと、ばってんの いた 2まい・かいだんの だん 2つは つくる ときに すてる。
   // ばくだんの ひかり・かけら・ひかる つぶは どうぶつの はこを つかう
   // トロッコ本体の合成メッシュ1個と、底・側板・車輪の元のはこ9個も解放する。
+  // でんしゃも合成メッシュ1個と、車体・屋根・車輪の元のはこ6個を解放する。
   // 生魚と焼き魚の輪郭にも個別の立体がある。
   // 各コンポスターにつき木の板5枚と合成した箱1個、空の箱以外に土の面を1個。
   const compostGeometries = COMPOST.length * 6 + COMPOST.length - 1
-  expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + FISH_MATERIALS.length) * 2)
+  expect(geometryDispose).toHaveBeenCalledTimes((6 + compostGeometries + 5 + 1 + 4 + 1 + 9 + 1 + 6 + 1 + FISH_MATERIALS.length) * 2)
   // ブロック（うえと したの もようが ちがう ブロックは 2つ ふえる）・どうぶつ・わく・ばくだんの ひかり・かけら・ひかる つぶ・あめと ゆき・ほしと つき
   // ・おいた／こわした ブロックの うごき・こわした ブロックの かけら
   // 建築の始点はカーソルと同じ形を使い、色だけを別に持つ。
