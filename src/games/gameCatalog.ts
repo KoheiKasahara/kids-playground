@@ -1615,6 +1615,24 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
       ],
     },
   },
+  {
+    id: 'borg-battle',
+    slug: 'borg-battle',
+    title: 'ボーグバトル',
+    emoji: '🪲',
+    category: 'threeD',
+    seo: {
+      headline: 'ボーグバトル｜タイヤをこすって昆虫メカで対戦',
+      description: '3種類の昆虫メカから1機を選び、タイヤをこすってチャージする3D対戦ゲーム。コンピューターの機体をリングから押し出すか、転ばせたら勝ちです。',
+    },
+    intro: {
+      howToPlay: [
+        'すきな ボーグを えらぼう',
+        'タイヤを よこに こすって、はなすと はっしん！',
+        'なんども ためて おしかえそう。パソコンは ← → でも あそべるよ',
+      ],
+    },
+  },
 ]
 
 export function findGameBySlug(slug: string): GameCatalogEntry | undefined {
