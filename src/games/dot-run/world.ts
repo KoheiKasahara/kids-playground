@@ -49,6 +49,14 @@ export const BALLOON_W = 12
 export const BALLOON_H = 14
 export const BALLOON_STRING = 14
 
+/** うごく あしば（いかだ・リフト）の はばと あつさ。 */
+export const PLATFORM_W = 3 * TILE
+export const PLATFORM_H = 8
+/** うごく あしばの いちばん はやい ところの はやさ（ドット / フレーム）。はしでは ゆっくりに なる。 */
+const PLATFORM_MAX_V = 1.25
+/** のりものの はしや きしで まつ ときに、まえへ はみだせる つまさきの ぶん。 */
+const TOE = 3
+
 /** よーい どん！ までの フレーム。 */
 export const READY_FRAMES = 96
 /** ゴールしてから おわるまでの フレーム。 */
@@ -61,7 +69,7 @@ const LOOSE_LIFE = 360
 /** いわの まえで とまって いたら ヒントを だす フレーム。 */
 const HINT_AFTER = 80
 
-export type Cell = '.' | '#' | '=' | '?' | 'u' | 'r'
+export type Cell = '.' | '#' | '=' | '?' | 'u' | 'r' | '~'
 
 export type Hero = {
   x: number; y: number; vy: number
@@ -83,6 +91,10 @@ export type Hero = {
   flip: number
   /** つかまって いる ふうせん（t は つかんでからの フレーム）。 */
   balloon: { id: number; t: number } | null
+  /** のって いる うごく あしば。 */
+  ride: number | null
+  /** きしや のりものの はしで、いかだ・あしばが くるのを まって いる。 */
+  waiting: boolean
 }
 
 export type Pickup = { id: number; x: number; y: number; got: boolean }
@@ -99,6 +111,19 @@ export type Enemy = {
 export type Spring = { id: number; x: number; y: number; t: number }
 export type Bump = { col: number; row: number; t: number }
 /** ふうせん。idle は その ばで ゆらゆら、held は つかまれて いる、away は てを はなされて そらへ とんでいく。 */
+/**
+ * うごく あしば。raft（いかだ）は よこ、lift（リフト）は たてに、from と to の あいだを いったりきたり する。
+ * dx・dy は この フレームで うごいた ぶん（のって いる うさぎも いっしょに はこぶ）。
+ */
+export type Platform = {
+  id: number
+  kind: 'raft' | 'lift'
+  x: number; y: number; w: number
+  from: number; to: number
+  period: number
+  t: number
+  dx: number; dy: number
+}
 export type Balloon = { id: number; x: number; y: number; baseY: number; vx: number; vy: number; state: 'idle' | 'held' | 'away'; t: number; color: number }
 
 export type WorldEvent =
@@ -115,6 +140,7 @@ export type WorldEvent =
   | { type: 'balloon'; x: number; y: number }
   | { type: 'letgo'; x: number; y: number }
   | { type: 'pop'; x: number; y: number }
+  | { type: 'ride'; x: number; y: number }
   | { type: 'fall'; x: number; y: number }
   | { type: 'rescue'; x: number; y: number }
   | { type: 'hint' }
@@ -133,6 +159,7 @@ export type World = {
   enemies: Enemy[]
   springs: Spring[]
   balloons: Balloon[]
+  platforms: Platform[]
   bumps: Bump[]
   goalX: number
   state: 'ready' | 'play' | 'goal' | 'done'
@@ -164,6 +191,7 @@ export function createWorld(stage: StageDef): World {
   const cols = rows[0].length
   const cells: Cell[][] = []
   const carrots: Pickup[] = [], medals: Pickup[] = [], enemies: Enemy[] = [], springs: Spring[] = [], balloons: Balloon[] = []
+  const platforms: Platform[] = []
   let goalX = (cols - 12) * TILE
   let id = 1
   let blocks = 0
@@ -172,7 +200,8 @@ export function createWorld(stage: StageDef): World {
     for (let c = 0; c < cols; c++) {
       const ch = rows[r][c]
       const cx = c * TILE + TILE / 2, cy = r * TILE + TILE / 2
-      if (ch === '#' || ch === '=' || ch === '?' || ch === 'r') line.push(ch)
+      if (ch === '#' || ch === '=' || ch === '?' || ch === 'r' || ch === '~') line.push(ch)
+      else if ((ch === 'H' || ch === '-') && rows[r + 1]?.[c] === '~') line.push('~')
       else line.push('.')
       if (ch === '?') blocks++
       else if (ch === 'c') carrots.push({ id: id++, x: cx, y: cy, got: false })
@@ -180,6 +209,16 @@ export function createWorld(stage: StageDef): World {
       else if (ch === 'S') springs.push({ id: id++, x: c * TILE, y: r * TILE, t: 0 })
       else if (ch === 'O') {
         balloons.push({ id: id++, x: c * TILE + (TILE - BALLOON_W) / 2, y: r * TILE, baseY: r * TILE, vx: 0, vy: 0, state: 'idle', t: 0, color: balloons.length % 3 })
+      } else if (ch === 'H' && rows[r][c - 1] !== 'H') {
+        let w = 0, range = 0
+        while (rows[r][c + w] === 'H') w++
+        while (rows[r][c + w + range] === '-') range++
+        platforms.push(makePlatform(id++, 'raft', c * TILE, r * TILE, w * TILE, c * TILE, (c + range) * TILE))
+      } else if (ch === 'V' && rows[r][c - 1] !== 'V') {
+        let w = 0, range = 0
+        while (rows[r][c + w] === 'V') w++
+        while (rows[r + range + 1]?.[c] === '|') range++
+        platforms.push(makePlatform(id++, 'lift', c * TILE, r * TILE, w * TILE, r * TILE, (r + range) * TILE))
       } else if (ch === 'G') goalX = cx
       else if (ch === 'e') {
         enemies.push({ id: id++, kind: 'walker', x: c * TILE + 2, y: (r + 1) * TILE - 12, baseY: (r + 1) * TILE - 12, w: 12, h: 12, vx: -.35, vy: 0, state: 'sleep', t: 0 })
@@ -197,8 +236,9 @@ export function createWorld(stage: StageDef): World {
     hero: {
       x: 3 * TILE + 3, y: GROUND_Y - HERO_H, vy: 0, onGround: true, coyote: 0, airJumps: 0, boost: false,
       stun: 0, invincible: 0, blocked: 0, hinted: false, bubble: null, run: 0, air: 0, flip: 0, balloon: null,
+      ride: null, waiting: false,
     },
-    carrots, medals, loose: [], enemies, springs, balloons, bumps: [],
+    carrots, medals, loose: [], enemies, springs, balloons, platforms, bumps: [],
     goalX,
     state: 'ready',
     frame: 0,
@@ -210,6 +250,12 @@ export function createWorld(stage: StageDef): World {
     events: [],
     nextId: id,
   }
+}
+
+function makePlatform(id: number, kind: Platform['kind'], x: number, y: number, w: number, from: number, to: number): Platform {
+  // はやさが どこでも PLATFORM_MAX_V を こえない ように、きょりに あわせて ゆっくり まわす。
+  const period = Math.max(120, Math.round(Math.PI * Math.abs(to - from) / PLATFORM_MAX_V))
+  return { id, kind, x, y, w, from, to, period, t: 0, dx: 0, dy: 0 }
 }
 
 export function cellAt(world: World, col: number, row: number): Cell {
@@ -258,6 +304,53 @@ function rescueSpot(world: World, fromX: number) {
   return { x: fromX, y: GROUND_Y - HERO_H - 34 }
 }
 
+function stepPlatforms(world: World) {
+  for (const p of world.platforms) {
+    p.t++
+    const pos = p.from + (p.to - p.from) * (1 - Math.cos(p.t / p.period * Math.PI * 2)) / 2
+    if (p.kind === 'raft') {
+      p.dx = pos - p.x
+      p.x = pos
+    } else {
+      p.dy = pos - p.y
+      p.y = pos
+    }
+  }
+}
+
+function ridingPlatform(world: World) {
+  const { hero } = world
+  return hero.ride === null ? undefined : world.platforms.find(p => p.id === hero.ride)
+}
+
+/** x の ところに、うえの たかさが top に そろった あしばが あるか（じめん・あしば・うごく あしば）。 */
+function supportAt(world: World, x: number, top: number, except?: Platform) {
+  const row = Math.round(top / TILE)
+  if (Math.abs(row * TILE - top) <= 1.5) {
+    const cell = cellAt(world, Math.floor(x / TILE), row)
+    if (isSolid(cell) || cell === '=') return true
+  }
+  return world.platforms.some(p => p !== except && Math.abs(p.y - top) <= 1.5 && p.x <= x && p.x + p.w >= x + 4)
+}
+
+/**
+ * うさぎが まつ ばしょ（この x より まえへ でない）。のって いる あしばの はしと、かわの きし。
+ * まえに あしばが そろって いれば またない。
+ */
+function waitEdge(world: World, ride: Platform | undefined) {
+  const { hero } = world
+  if (ride) {
+    const edge = ride.x + ride.w
+    return supportAt(world, edge + TOE + 1, ride.y, ride) ? null : edge
+  }
+  const feet = hero.y + HERO_H
+  const row = Math.round(feet / TILE)
+  const col = Math.floor((hero.x + HERO_W - TOE) / TILE)
+  if (cellAt(world, col, row) !== '~' || cellAt(world, col - 1, row) === '~') return null
+  const edge = col * TILE
+  return supportAt(world, edge + TOE + 1, feet) ? null : edge
+}
+
 function heroSpeed(world: World) {
   const { hero } = world
   if (world.state === 'ready' || world.state === 'done') return 0
@@ -288,6 +381,13 @@ function stepHero(world: World) {
     return
   }
 
+  // のって いる あしばと いっしょに うごく。
+  const ride = hero.onGround ? ridingPlatform(world) : undefined
+  if (ride) {
+    hero.x += ride.dx
+    hero.y += ride.dy
+  }
+
   // ---- ジャンプ ----
   const phys = physics(world)
   const canAct = world.state === 'play' && hero.stun === 0
@@ -305,7 +405,8 @@ function stepHero(world: World) {
     }
   } else if (world.pressBuffer > 0) {
     if (canAct && (hero.onGround || hero.coyote > 0)) {
-      hero.vy = -JUMP_V * phys.jump
+      // のぼって いる リフトからは いきおいが すこし のる。
+      hero.vy = -JUMP_V * phys.jump + Math.min(0, ride?.dy ?? 0)
       hero.onGround = false
       hero.coyote = 0
       hero.airJumps = 1
@@ -329,8 +430,18 @@ function stepHero(world: World) {
 
   // ---- よこ ----
   const vx = heroSpeed(world)
+  hero.waiting = false
   if (vx !== 0) {
+    const before = hero.x + HERO_W
     hero.x += vx
+    if (vx > 0 && hero.onGround) {
+      // かわの きしでは いかだを、のりものの はしでは むこうの あしばを まつ。
+      const edge = waitEdge(world, ride)
+      if (edge !== null && before <= edge + TOE + .01 && hero.x + HERO_W > edge + TOE) {
+        hero.x = edge + TOE - HERO_W
+        hero.waiting = true
+      }
+    }
     const front = vx > 0 ? hero.x + HERO_W : hero.x
     let hit = false
     for (const y of [hero.y + 1, hero.y + HERO_H / 2, hero.y + HERO_H - 1]) {
@@ -340,7 +451,8 @@ function stepHero(world: World) {
       const col = Math.floor(front / TILE)
       hero.x = vx > 0 ? col * TILE - HERO_W - .001 : (col + 1) * TILE + .001
       if (vx > 0 && world.state === 'play') hero.blocked++
-    } else {
+    } else if (hero.waiting) hero.blocked = 0
+    else {
       hero.blocked = 0
       hero.hinted = false
       if (hero.onGround) hero.run += Math.abs(vx)
@@ -365,22 +477,36 @@ function stepHero(world: World) {
   const prevBottom = hero.y + HERO_H
   hero.y += hero.vy
   const wasGround = hero.onGround
+  const prevRide = hero.ride
   hero.onGround = false
+  hero.ride = null
   const left = hero.x + .5, right = hero.x + HERO_W - .5
   if (hero.vy > 0) {
     const bottom = hero.y + HERO_H
     const row = Math.floor(bottom / TILE)
     const top = row * TILE
     const cells = [cellAt(world, Math.floor(left / TILE), row), cellAt(world, Math.floor(right / TILE), row)]
-    const land = cells.some(isSolid) || (cells.includes('=') && prevBottom <= top + .01)
-    if (land && prevBottom <= top + Math.max(2, hero.vy + .5)) {
-      hero.y = top - HERO_H
+    // のりものから となりの あしばへ うつる ときは、すこしの だんさなら のれる。
+    const land = cells.some(isSolid) || (cells.includes('=') && prevBottom <= top + (ride ? 2 : .01))
+    let landTop: number | null = land && prevBottom <= top + Math.max(2, hero.vy + .5) ? top : null
+    let on: Platform | undefined
+    if (landTop === null) {
+      // うごく あしばは うえからだけ のれる（したからは すりぬける）。
+      on = world.platforms.find(p => right > p.x && left < p.x + p.w && bottom >= p.y && prevBottom <= Math.max(p.y - p.dy, p.y) + 2)
+      if (on) landTop = on.y
+    }
+    if (landTop !== null) {
+      hero.y = landTop - HERO_H
       const hard = hero.vy > 3
       hero.vy = 0
       hero.onGround = true
       hero.airJumps = 0
       hero.boost = false
       if (!wasGround) emit(world, { type: 'land', x: hero.x + HERO_W / 2, y: hero.y + HERO_H, hard })
+      if (on) {
+        hero.ride = on.id
+        if (prevRide !== on.id) emit(world, { type: 'ride', x: hero.x + HERO_W / 2, y: on.y })
+      }
     }
   } else if (hero.vy < 0) {
     const top = hero.y
@@ -603,6 +729,7 @@ export function stepWorld(world: World) {
     world.stateT = 0
     emit(world, { type: 'go' })
   }
+  stepPlatforms(world)
   stepHero(world)
   stepPickups(world)
   stepBalloons(world)
@@ -657,9 +784,14 @@ export function autoPilot(world: World) {
   const front = hero.x + HERO_W
   const col = (x: number) => Math.floor(x / TILE)
   let jump = false
-  if (hero.balloon) {
-    // ふうせんの ときは そのまま ふわふわ。
+  if (hero.balloon || hero.waiting || hero.ride !== null) {
+    // ふうせん・いかだ・リフトの ときは そのまま のって いく。
   } else if (hero.onGround) {
+    // まえの リフトが とどく たかさに いる（おりて くる）なら とびのる。
+    for (const p of world.platforms) {
+      const dx = p.x - front
+      if (p.kind === 'lift' && dx > -20 && dx < 40 && (p.y > GROUND_Y - 60 || (p.dy > 0 && p.y > GROUND_Y - 85))) jump = true
+    }
     for (const b of world.balloons) {
       const dx = b.x - front
       if (b.state === 'idle' && dx > 0 && dx < 22) jump = true

@@ -5,10 +5,14 @@
 //   ? はてなブロック（したから たたくと にんじん）   r いわ（とびこえる）
 //   c にんじん      M ほしメダル    e あるく いきもの   b とぶ いきもの
 //   S ばね          G ゴール         O ふうせん（さわると つかまって ふわーっと うえへ）
+//   ~ かわ（みず。おちると あなと おなじ）
+//   H よこに うごく いかだ（ひだりはし。3マス）  - いかだの うごく はんい（おなじ ぎょうの みぎへ）
+//   V たてに うごく リフト（たかい ところ。3マス） | リフトの うごく はんい（ひだりはしの れつの したへ）
+//   H と - の したが ~ なら、その マスも かわ。
 
-export type StageId = 'meadow' | 'beach' | 'snow' | 'rocky' | 'starry' | 'sea' | 'moon' | 'candy'
-export type WalkerKind = 'snail' | 'crab' | 'penguin' | 'beetle' | 'moonSnail' | 'octopus' | 'alien' | 'jelly'
-export type FlyerKind = 'bee' | 'gull' | 'owl' | 'hawk' | 'bat' | 'fish' | 'ufo' | 'butterfly'
+export type StageId = 'meadow' | 'beach' | 'snow' | 'rocky' | 'starry' | 'sea' | 'moon' | 'candy' | 'jungle'
+export type WalkerKind = 'snail' | 'crab' | 'penguin' | 'beetle' | 'moonSnail' | 'octopus' | 'alien' | 'jelly' | 'frog'
+export type FlyerKind = 'bee' | 'gull' | 'owl' | 'hawk' | 'bat' | 'fish' | 'ufo' | 'butterfly' | 'parrot'
 /** うごきかたの ちがう ばしょ（うみの なか・つきの うえは ふわっと ゆっくり）。 */
 export type StageEnv = 'land' | 'water' | 'moon'
 
@@ -354,6 +358,55 @@ const CHUNK_DEFS = {
     '####################',
     '####################',
   ],
+  // ---- うごく あしば：かわは きしで いかだを まって わたる。リフトは のぼって たかい あしばへ ----
+  raftRiver: [
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '..c....ccccccc......',
+    '#####HHH------######',
+    '#####~~~~~~~~~######',
+  ],
+  medalRaft: [
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '....................',
+    '..c....cccc.M.......',
+    '#####HHH------######',
+    '#####~~~~~~~~~######',
+  ],
+  lift: [
+    '....................',
+    '....................',
+    '.......cccccc.......',
+    '....VVV======.......',
+    '....|...............',
+    '....|...............',
+    '....|...............',
+    '..c..............c..',
+    '####################',
+    '####################',
+  ],
+  medalLift: [
+    '....................',
+    '....................',
+    '.......cccc.M.......',
+    '....VVV======.......',
+    '....|...............',
+    '....|...............',
+    '....|...............',
+    '..c..............c..',
+    '####################',
+    '####################',
+  ],
   goal: [
     '............................',
     '............................',
@@ -445,5 +498,14 @@ export const STAGES: readonly StageDef[] = [
     walker: 'jelly',
     flyer: 'butterfly',
     chunks: ['start', 'run', 'balloon', 'rock', 'walker', 'medalBalloon', 'hole', 'platformWalker', 'balloonHole', 'medalBlocks', 'flyer', 'steps', 'medalHole', 'walkers', 'goal'],
+  },
+  {
+    id: 'jungle',
+    name: 'ジャングルの かわ',
+    lead: 'いかだと リフトに のって すすもう',
+    speed: 1.4,
+    walker: 'frog',
+    flyer: 'parrot',
+    chunks: ['start', 'run', 'raftRiver', 'rock', 'lift', 'walker', 'medalRaft', 'hole', 'flyer', 'medalLift', 'steps', 'raftRiver', 'walkers', 'medalHole', 'goal'],
   },
 ]
