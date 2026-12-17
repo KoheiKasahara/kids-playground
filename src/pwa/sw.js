@@ -1,3 +1,4 @@
+import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 import { cacheNames } from 'workbox-core'
 import { cleanupOutdatedCaches, PrecacheController, PrecacheRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
@@ -47,6 +48,16 @@ async function activate() {
 
 self.addEventListener('activate', event => event.waitUntil(activate()))
 cleanupOutdatedCaches()
+// 動物モデルは圧縮版だけを保存。旧版のタブも同じ GLB URL で読み込める。
+registerRoute(
+  ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/models/zoo-3d/') && url.pathname.endsWith('.glb'),
+  async ({ request, url }) => {
+    const packed = await precache.matchPrecache(`${url.pathname}.bin`)
+    if (!packed) return fetch(request)
+    const model = gunzipSync(new Uint8Array(await packed.arrayBuffer()))
+    return new Response(model, { headers: { 'Content-Type': 'model/gltf-binary' } })
+  },
+)
 registerRoute(new PrecacheRoute(precache))
 registerRoute(
   ({ url }) => url.href.startsWith(assetDirectory),
