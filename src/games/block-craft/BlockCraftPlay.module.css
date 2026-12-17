@@ -77,7 +77,7 @@
 .game .walkToggle { position: absolute; right: 8px; bottom: 8px; background: #fffef7e6; box-shadow: 0 2px 6px #0003; }
 .game .flyToggle { position: absolute; right: 8px; bottom: 64px; background: #fffef7e6; box-shadow: 0 2px 6px #0003; }
 .game.walking .scopeToggle { bottom: 113px; }
-.viewPad { position: absolute; left: 8px; bottom: 8px; display: grid; grid-template-rows: 48px 48px; grid-template-columns: 58px; gap: 5px; }
+.viewPad { position: absolute; left: 8px; bottom: 8px; display: grid; grid-template-rows: 48px 48px; grid-template-columns: 58px 58px; gap: 5px; }
 .game .viewPad button { min-height: 0; padding: 0; font-size: 18px; background: #fffef7d9; box-shadow: 0 2px 6px #0003; touch-action: none; -webkit-user-select: none; user-select: none; }
 .cartPad { position: absolute; inset: auto 8px 8px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
 .game .cartPad button { pointer-events: auto; padding-inline: 4px; font-size: clamp(12px, 4cqw, 14px); white-space: nowrap; }

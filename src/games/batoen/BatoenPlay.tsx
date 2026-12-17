@@ -6,8 +6,8 @@ import GamePlaySurface from '../../components/GamePlaySurface'
 import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { CHARACTER_ART } from './art'
-import { chooseTarget, createBattle, nextTurn, resolveRoll, startRoll, targetsFor, type Battle, type BattleEffect, type Fighter, type Seat } from './battle'
-import { CHARACTERS, faceLabel, PICKABLE_CHARACTERS, type CharacterId, type PickableCharacter } from './characters'
+import { chooseTarget, cpuTool, createBattle, nextTurn, resolveRoll, startRoll, targetsFor, type Battle, type BattleEffect, type Fighter, type Seat, type Tool } from './battle'
+import { CHARACTERS, ERASER_KINDS, ERASERS, faceLabel, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, type CharacterId, type EraserKind, type PickableCharacter } from './characters'
 import { lacquer } from './pencilColors'
 import PencilRollDialog from './PencilRollDialog'
 import { playBatoenSound, type BatoenSound } from './sounds'
@@ -56,6 +56,27 @@ function SpeedPicker({ speed, onChange }: { speed: Speed; onChange: (speed: Spee
   )
 }
 
+function EraserPicker({ kind, recommended, onChange }: {
+  kind: EraserKind
+  recommended: EraserKind
+  onChange: (kind: EraserKind) => void
+}) {
+  return (
+    <div className={styles.eraserPicker} role="group" aria-labelledby="batoen-eraser-kind">
+      <span id="batoen-eraser-kind">けしごむ <small>1かいだけ つかえる</small></span>
+      <div>
+        {ERASER_KINDS.map(option => (
+          <button key={option} type="button" aria-pressed={option === kind} onClick={() => onChange(option)}>
+            <span className={styles.eraserChip} data-kind={option} aria-hidden="true" />
+            {ERASERS[option].short}
+            {option === recommended && <>{' '}<small>おすすめ</small></>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function FighterStatus({ fighter }: { fighter: Fighter }) {
   return (
     <span className={styles.health}>
@@ -64,6 +85,7 @@ function FighterStatus({ fighter }: { fighter: Fighter }) {
       <span>{fighter.hp}/{fighter.maxHp}</span>
       {fighter.guard > 0 && <span className={styles.guard} aria-label={`ガード ${fighter.guard}`}>◇{fighter.guard}</span>}
       {fighter.hp > 0 && <FighterConditions fighter={fighter} />}
+      {fighter.eraser && fighter.hp > 0 && <span className={styles.eraserChip} data-kind={fighter.eraserKind} aria-hidden="true" />}
       <span className={styles.meter} style={{ width: `${fighter.hp / fighter.maxHp * 100}%` }} aria-hidden="true" />
     </span>
   )
@@ -282,7 +304,7 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
         const role = strikes.some(strike => strike.from === fighter.seat && strike.kind !== 'return') ? 'attacker'
           : strikes.some(strike => strike.to === fighter.seat && strike.kind !== 'return') ? 'target'
             : undefined
-        const label = `${seatLabel(fighter.seat)} ${CHARACTERS[fighter.character].name} ${fighter.mark} HP ${fighter.hp}/${fighter.maxHp}`
+        const label = `${seatLabel(fighter.seat)} ${CHARACTERS[fighter.character].name} ${fighter.mark} HP ${fighter.hp}/${fighter.maxHp}${fighter.eraser ? ` ${ERASERS[fighter.eraserKind].name} あり` : ''}`
         return (
           <button
             key={fighter.seat}
@@ -339,12 +361,16 @@ function effectSounds({ move, impacts, critical, status }: BattleEffect): Batoen
   }
 }
 
-function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) {
+type Inspection = { id: CharacterId; eraser: EraserKind }
+
+function FacesDialog({ id, eraser: eraserKind, onClose }: Inspection & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [form, setForm] = useState(id)
+  const [eraser, setEraser] = useState(false)
   const base = CHARACTERS[id]
   const character = CHARACTERS[form]
   const transformation = base.faces.find(move => move.kind === 'transform')
+  const faces = eraser ? ERASERS[eraserKind].faces : character.faces
 
   useLayoutEffect(() => {
     const element = dialog.current
@@ -358,17 +384,21 @@ function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) 
       onCancel={event => { event.preventDefault(); onClose() }}
     >
       <header className={styles.dialogHeader}>
-        <h2 id="batoen-faces-title">{character.name}の 6つのわざ</h2>
-        <span>{character.mark} HP {character.maxHp}</span>
+        <h2 id="batoen-faces-title">{eraser ? `${ERASERS[eraserKind].name}の 6つのわざ` : `${character.name}の 6つのわざ`}</h2>
+        <span>{eraser ? '1かいだけ つかえる' : `${character.mark} HP ${character.maxHp}`}</span>
       </header>
       <div className={styles.facesBody}>
-        <img src={CHARACTER_ART[form]} width="140" height="140" alt="" />
-        <ol>{character.faces.map((face, index) => (
+        {eraser ? <span className={styles.eraserPicture} data-kind={eraserKind} aria-hidden="true" />
+          : <img src={CHARACTER_ART[form]} width="140" height="140" alt="" />}
+        <ol>{faces.map((face, index) => (
           <li key={index}><strong>{face.name}</strong><br />{faceLabel(face)}</li>
         ))}</ol>
       </div>
       <footer className={styles.facesFooter}>
-        {transformation && (
+        <button type="button" className={styles.secondary} aria-pressed={eraser} onClick={() => setEraser(!eraser)}>
+          けしごむ
+        </button>
+        {transformation && !eraser && (
           <button type="button" className={styles.secondary} onClick={() => setForm(form === id ? transformation.form : id)}>
             {form === id ? 'へんしんの あと' : 'へんしんの まえ'}
           </button>
@@ -381,11 +411,12 @@ function FacesDialog({ id, onClose }: { id: CharacterId; onClose: () => void }) 
 
 export default function BatoenPlay() {
   const [picked, setPicked] = useState<PickableCharacter>('whelp')
+  const [eraser, setEraser] = useState<EraserKind>(RECOMMENDED_ERASER.whelp)
   const [speed, setSpeed] = useState<Speed>('slow')
   const timeScale = speed === 'slow' ? 2 : 1
   const [cpuMode, setCpuMode] = useState<CpuMode>('auto')
   const [battle, setBattle] = useState<Battle | null>(null)
-  const [inspecting, setInspecting] = useState<CharacterId | null>(null)
+  const [inspecting, setInspecting] = useState<Inspection | null>(null)
   const [active, setActive] = useState(true)
   const [sound, toggleSound] = useSoundToggle()
   const reducedMotion = useSyncExternalStore(subscribeMotion, readMotion, () => false)
@@ -403,7 +434,7 @@ export default function BatoenPlay() {
 
     const delay = (autoRoll ? CPU_TURN_NOTICE_MS : strikesOf(battle).length > 0 ? ATTACK_EFFECT_MS : EFFECT_MS) * timeScale
     const timer = window.setTimeout(() => {
-      const next = autoRoll ? startRoll(battle, Math.random(), Math.random()) : nextTurn(battle)
+      const next = autoRoll ? startRoll(battle, Math.random(), Math.random(), cpuTool(battle)) : nextTurn(battle)
       setBattle(latest => latest === battle ? next : latest)
     }, delay)
     return () => window.clearTimeout(timer)
@@ -431,15 +462,20 @@ export default function BatoenPlay() {
   function begin() {
     primeAudio()
     playBatoenSound('start')
-    setBattle(createBattle(picked))
+    setBattle(createBattle(picked, Math.random, eraser))
     game.current?.scrollIntoView?.({ block: 'start' })
   }
 
-  function roll() {
+  function roll(tool: Tool = 'pencil') {
     primeAudio()
+    if (tool === 'eraser') playBatoenSound('eraser')
     const sample = Math.random()
     const criticalSample = Math.random()
-    setBattle(current => current && (current.turn === 0 || cpuMode === 'tap') ? startRoll(current, sample, criticalSample) : current)
+    setBattle(current => {
+      if (!current) return current
+      if (current.turn === 0) return startRoll(current, sample, criticalSample, tool)
+      return cpuMode === 'tap' ? startRoll(current, sample, criticalSample, cpuTool(current)) : current
+    })
   }
 
   function selectTarget(seat: Seat) {
@@ -479,10 +515,20 @@ export default function BatoenPlay() {
             <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
             <SpeedPicker speed={speed} onChange={setSpeed} />
             <button type="button" ref={rollButton} className={styles.primary}
-              onClick={roll} disabled={!canRoll} aria-describedby="batoen-turn">
+              onClick={() => roll()} disabled={!canRoll} aria-describedby="batoen-turn">
               {playerTurn ? 'えんぴつを ふる' : cpuMode === 'tap' ? 'つぎへ' : 'オートで すすむ'}
             </button>
-            <button type="button" className={styles.secondary} onClick={() => setInspecting(battle.fighters[battle.turn].character)}>
+            {battle.fighters[0].eraser && (
+              <button type="button" className={styles.eraserButton} aria-label={`${ERASERS[battle.fighters[0].eraserKind].name}を ふる 1かいだけ`}
+                onClick={() => roll('eraser')} disabled={!canRoll || !playerTurn}>
+                <span className={styles.eraserChip} data-kind={battle.fighters[0].eraserKind} aria-hidden="true" />
+                けしごむを ふる<small>{ERASERS[battle.fighters[0].eraserKind].short} ・ 1かいだけ</small>
+              </button>
+            )}
+            <button type="button" className={styles.secondary} onClick={() => {
+              const fighter = battle.fighters[battle.turn]
+              setInspecting({ id: fighter.character, eraser: fighter.eraserKind })
+            }}>
               6つのわざ
             </button>
           </>
@@ -509,7 +555,7 @@ export default function BatoenPlay() {
               return (
                 <button
                   key={id} type="button" className={styles.card} aria-pressed={id === picked}
-                  onClick={() => { setPicked(id); playBatoenSound('pick') }}
+                  onClick={() => { setPicked(id); setEraser(RECOMMENDED_ERASER[id]); playBatoenSound('pick') }}
                 >
                   <span className={styles.pencilSample} aria-hidden="true" style={{
                     '--barrel': lacquer[id][0], '--cap': lacquer[id][1],
@@ -524,18 +570,19 @@ export default function BatoenPlay() {
               )
             })}
           </div>
+          <EraserPicker kind={eraser} recommended={RECOMMENDED_ERASER[picked]} onChange={kind => { setEraser(kind); playBatoenSound('pick') }} />
           <div className={styles.selectionActions}>
             <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
             <SpeedPicker speed={speed} onChange={setSpeed} />
-            <button type="button" className={styles.secondary} onClick={() => setInspecting(picked)}>6つのわざ</button>
+            <button type="button" className={styles.secondary} onClick={() => setInspecting({ id: picked, eraser })}>6つのわざ</button>
             <button type="button" className={styles.primary} onClick={begin}>4人たいせん</button>
           </div>
         </section>
       )}
-      {inspecting && <FacesDialog id={inspecting} onClose={() => setInspecting(null)} />}
+      {inspecting && <FacesDialog {...inspecting} onClose={() => setInspecting(null)} />}
       {battle && phase?.kind === 'rolling' && (
         <PencilRollDialog
-          characterId={battle.fighters[battle.turn].character} faceIndex={phase.roll.faceIndex} critical={phase.roll.critical}
+          characterId={battle.fighters[battle.turn].character} tool={phase.roll.tool} faceIndex={phase.roll.faceIndex} critical={phase.roll.critical}
           turnLabel={turnLabel(battle.turn)} human={playerTurn}
           active={active} timeScale={timeScale} reducedMotion={reducedMotion} onFinish={finishRoll}
         />

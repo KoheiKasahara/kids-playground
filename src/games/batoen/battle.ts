@@ -1,4 +1,4 @@
-import { CHARACTERS, PICKABLE_CHARACTERS, type CharacterId, type Mark, type Move, type PickableCharacter } from './characters'
+import { CHARACTERS, ERASERS, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, type CharacterId, type EraserKind, type Mark, type Move, type PickableCharacter } from './characters'
 
 export const SEATS = [0, 1, 2, 3] as const
 export type Seat = typeof SEATS[number]
@@ -23,9 +23,15 @@ export type Fighter = {
   charged: boolean
   /** つぎに うける こうげきを はねかえす。自分の手番が くると きえる。 */
   reflect: boolean
+  eraserKind: EraserKind
+  /** 1回だけ ふれる けしごむが まだ 手もとに ある。 */
+  eraser: boolean
 }
 
-type Roll = { faceIndex: number; move: Move; critical: boolean }
+export type Tool = 'pencil' | 'eraser'
+/** じっさいに ふった もの。えんぴつか、けしごむの しゅるい。 */
+export type RolledItem = 'pencil' | EraserKind
+type Roll = { tool: RolledItem; faceIndex: number; move: Move; critical: boolean }
 type Condition = 'poison' | 'sleep'
 export type Impact = {
   seat: Seat
@@ -70,35 +76,56 @@ function shuffle<T>(values: readonly T[], random: () => number): T[] {
   return result
 }
 
-export function createFighter(seat: Seat, id: CharacterId): Fighter {
+export function createFighter(seat: Seat, id: PickableCharacter, eraserKind = RECOMMENDED_ERASER[id]): Fighter {
   const { maxHp, mark } = CHARACTERS[id]
-  return { seat, character: id, hp: maxHp, maxHp, mark, guard: 0, poison: 0, asleep: false, charged: false, reflect: false }
+  return {
+    seat, character: id, hp: maxHp, maxHp, mark, guard: 0, poison: 0, asleep: false, charged: false, reflect: false,
+    eraserKind, eraser: true,
+  }
 }
 
-export function createBattle(player: PickableCharacter, random = Math.random): Battle {
+export function createBattle(player: PickableCharacter, random = Math.random, eraser = RECOMMENDED_ERASER[player]): Battle {
   const choices = [player, ...shuffle(PICKABLE_CHARACTERS.filter(id => id !== player), random).slice(0, 3)]
   // Seats run clockwise in both portrait and landscape layouts.
   const first = shuffle(SEATS, random)[0]
   const order = [...SEATS.slice(first), ...SEATS.slice(0, first)]
   return {
-    fighters: SEATS.map(seat => createFighter(seat, choices[seat])),
+    fighters: SEATS.map(seat => seat === 0 ? createFighter(seat, player, eraser) : createFighter(seat, choices[seat])),
     order,
     turn: order[0],
     phase: { kind: 'ready' },
   }
 }
 
+export function facesFor(character: CharacterId, item: RolledItem): readonly Move[] {
+  return item === 'pencil' ? CHARACTERS[character].faces : ERASERS[item].faces
+}
+
 /**
- * えんぴつを ふる。`sample` で面を、`criticalSample` で かいしんかどうかを きめる。
+ * えんぴつか けしごむを ふる。`sample` で面を、`criticalSample` で かいしんかどうかを きめる。
+ * けしごむは 1回 ふると なくなる。
  */
-export function startRoll(battle: Battle, sample: number, criticalSample = 1): Battle {
+export function startRoll(battle: Battle, sample: number, criticalSample = 1, tool: Tool = 'pencil'): Battle {
   if (battle.phase.kind !== 'ready') return battle
-  const faces = CHARACTERS[battle.fighters[battle.turn].character].faces
+  const fighter = battle.fighters[battle.turn]
+  if (tool === 'eraser' && !fighter.eraser) return battle
+  const item: RolledItem = tool === 'eraser' ? fighter.eraserKind : 'pencil'
+  const faces = facesFor(fighter.character, item)
   const faceIndex = Math.floor(sample * faces.length)
   const move = faces[faceIndex]
   const critical = move.kind === 'attack' && move.power > 0 &&
     (move.effect === 'critical' || criticalSample < CRITICAL_CHANCE)
-  return { ...battle, phase: { kind: 'rolling', roll: { faceIndex, move, critical } } }
+  return {
+    ...battle,
+    fighters: tool === 'eraser' ? updateFighter(battle, fighter.seat, { eraser: false }) : battle.fighters,
+    phase: { kind: 'rolling', roll: { tool: item, faceIndex, move, critical } },
+  }
+}
+
+/** CPUは HPが はんぶん いかに なるまで けしごむを とっておく。 */
+export function cpuTool(battle: Battle): Tool {
+  const fighter = battle.fighters[battle.turn]
+  return fighter.eraser && fighter.hp * 2 <= fighter.maxHp ? 'eraser' : 'pencil'
 }
 
 export function targetsFor(battle: Battle, move: Move): readonly Seat[] {

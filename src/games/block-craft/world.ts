@@ -361,6 +361,9 @@ export const MATERIALS = [
   // あめや よるの あいだに みが なる しげみ（タッチで たべる）
   { id: 'berry_bush', label: 'ベリーの しげみ', color: '#3f7f3a', emoji: '🌿', plant: true, cross: true, width: 0.9, height: 0.8 },
   { id: 'berry_bush_ripe', label: 'みの なった しげみ', color: '#3f7f3a', emoji: '🍒', plant: true, cross: true, width: 0.9, height: 0.8, hidden: true, pickAs: 'berry_bush' },
+  { id: 'train', cart: true, label: 'でんしゃ', color: '#ece6d2', emoji: '🚃', width: 0.92, height: 0.86, passable: true },
+  { id: 'crossing_gate', label: 'ふみきり', color: '#f3f0ea', emoji: '🚧', height: 1, passable: true },
+  { id: 'crossing_gate_down', label: 'しまった ふみきり', color: '#e0463a', emoji: '🚧', height: 1, tall: true, glow: true, hidden: true, pickAs: 'crossing_gate' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -427,7 +430,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
-    'waymark_south', 'waymark_west', 'rain_barrel', 'raft', 'campfire', 'jelly_block'] },
+    'waymark_south', 'waymark_west', 'rain_barrel', 'raft', 'campfire', 'jelly_block', 'train', 'crossing_gate'] },
 ]
 /** したの バーに ならべる ブロックの かず。 */
 export const QUICK_PALETTE_SIZE = 10
@@ -581,6 +584,11 @@ const STOCK = Uint8Array.from([0, ...MATERIAL_DEFS.map(m => m.stock?.count ?? 0)
 const NECTAR = Int8Array.from([-1, ...MATERIAL_DEFS.map(def => def.nectar ?? -1)])
 const DETECTOR_CODES = new Set(['detector_rail', 'detector_rail_on', 'detector_station_rail', 'detector_station_rail_on'].map(materialCode))
 const CIRCUIT = Uint8Array.from([0, ...MATERIALS.map(m => Number(isRedstonePart(m.id)))])
+const crossingGate = materialCode('crossing_gate'), crossingGateDown = materialCode('crossing_gate_down')
+export const isCrossingGateCode = (code: number) => code === crossingGate || code === crossingGateDown
+/** 踏切は、ここまで近くに車両がいるあいだ下りる（横と前後のブロック数）。 */
+export const CROSSING_REACH = 3
+const CROSSING_RISE = 2
 const water = materialCode('water')
 const lava = materialCode('lava')
 const snow = materialCode('snow')
@@ -656,6 +664,13 @@ export class World implements Dimensions {
   }
 
   codeAtIndex(index: number) { return this.#cells[index] ?? 0 }
+  #visitNear(index: number, visit: (near: number) => void) {
+    const { x, y, z } = this.position(index)
+    for (let dy = -CROSSING_RISE; dy <= CROSSING_RISE; dy++) for (let dz = -CROSSING_REACH; dz <= CROSSING_REACH; dz++) for (let dx = -CROSSING_REACH; dx <= CROSSING_REACH; dx++) {
+      const near = this.index({ x: x + dx, y: y + dy, z: z + dz })
+      if (near >= 0) visit(near)
+    }
+  }
   cartIndices() { return this.#carts.values() }
   hasCart(index: number) { return CART[this.codeAtIndex(index)] === 1 }
   stockAt(index: number) { return STOCK[this.codeAtIndex(index)] }
@@ -788,6 +803,18 @@ export class World implements Dimensions {
       }
     }
     if (circuits.length) updateRedstone(this, circuits, (p, material) => write(p, materialCode(material)))
+    // 車両が動いた近くの踏切と、新しく置いた踏切だけを、同じ変更の中で開け閉めする。
+    const crossings = new Set<number>()
+    for (const [index, original] of before) {
+      const current = this.#cells[index]
+      if (CART[original] !== CART[current]) this.#visitNear(index, near => { if (isCrossingGateCode(this.#cells[near])) crossings.add(near) })
+      if (isCrossingGateCode(current) && !isCrossingGateCode(original)) crossings.add(index)
+    }
+    for (const index of crossings) {
+      let train = false
+      this.#visitNear(index, near => { train ||= CART[this.#cells[near]] === 1 })
+      write(this.position(index), train ? crossingGateDown : crossingGate)
+    }
     for (const column of columns) this.updateHeight(column)
     const changes: CellChange[] = []
     for (const [index, previous] of before) {

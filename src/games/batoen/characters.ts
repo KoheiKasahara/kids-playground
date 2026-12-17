@@ -41,6 +41,7 @@ const charge = (name: string): Move => ({ name, kind: 'charge' })
 const reflect = (name: string): Move => ({ name, kind: 'reflect' })
 const again = (name: string): Move => ({ name, kind: 'again' })
 const mimic = (name: string): Move => ({ name, kind: 'mimic' })
+// Only heavy hitters and transformed forms carry a blank face, as the price of their strong moves.
 const miss: Move = { name: 'ミス', kind: 'miss' }
 
 export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
@@ -52,7 +53,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       attack('ひかりのつき', '○', 2),
       guard('たてのかまえ', 2),
       charge('ちからため'),
-      miss,
+      all('ひのこ', 1),
     ],
   },
   falconer: {
@@ -63,7 +64,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       attack('するどいつめ', '■', 2),
       all('はねちらし', 1),
       transform('あらしのめざめ', 'storm'),
-      miss,
+      guard('きりがくれ', 2),
     ],
   },
   automaton: {
@@ -74,7 +75,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       guard('てっぺき', 2),
       reflect('じりょくはんしゃ'),
       heal('ねじまき', 1),
-      miss,
+      all('じきあらし', 1),
     ],
   },
   priestess: {
@@ -85,7 +86,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       all('なみしぶき', 1),
       heal('しおのいのり', 2),
       single('あわのゆりかご', 1, 'sleep'),
-      miss,
+      guard('みずのかべ', 1),
     ],
   },
   elk: {
@@ -107,7 +108,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       attack('からめいと', '△', 2),
       attack('はがねのきば', '■', 2),
       all('くものす', 1),
-      miss,
+      single('かみつき', 2),
     ],
   },
   whelp: {
@@ -118,7 +119,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       attack('つきかげ', '○', 2),
       all('ちびブレス', 1),
       transform('りゅうのめざめ', 'dragon'),
-      miss,
+      guard('まるまる', 1),
     ],
   },
   archer: {
@@ -140,7 +141,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       attack('いしつぶて', '○', 2),
       guard('いわのたて', 2),
       heal('こけのめぐみ', 2),
-      miss,
+      single('ころがるいわ', 3),
     ],
   },
   bard: {
@@ -151,7 +152,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       all('おとのなみ', 1),
       heal('いやしのうた', 2),
       all('ねむりのうた', 0, 'sleep'),
-      miss,
+      again('アンコール'),
     ],
   },
   shadow: {
@@ -162,7 +163,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       single('かげすい', 2, 'drain'),
       all('やみのとばり', 1),
       guard('かげがくれ', 2),
-      miss,
+      single('かげのつめ', 2),
     ],
   },
   dragon: {
@@ -187,6 +188,64 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
       miss,
     ],
   },
+}
+
+export const ERASER_KINDS = ['heal', 'attack', 'guard'] as const
+export type EraserKind = typeof ERASER_KINDS[number]
+
+/** Short names fit the narrow faces of the hexagonal eraser. */
+export const ERASER_NAME_LIMIT = 5
+
+/** Rolled instead of the pencil, once per battle: no blank faces, only strong ones. */
+export const ERASERS: Readonly<Record<EraserKind, { name: string; short: string; faces: Character['faces'] }>> = {
+  heal: {
+    name: 'かいふくけしごむ', short: 'かいふく',
+    faces: [
+      heal('ぜんぶけし', 6),
+      heal('きずけし', 5),
+      heal('きずけし', 4),
+      single('ごしごし', 3),
+      all('けしくず', 2),
+      again('もういちど'),
+    ],
+  },
+  attack: {
+    name: 'こうげきけしごむ', short: 'こうげき',
+    faces: [
+      single('ごしごし', 5),
+      single('ぐりぐり', 4),
+      all('けしくず', 3),
+      all('けしくず', 3),
+      heal('きずけし', 3),
+      again('もういちど'),
+    ],
+  },
+  guard: {
+    name: 'まもりけしごむ', short: 'まもり',
+    faces: [
+      guard('まっしろ', 5),
+      guard('かちかち', 4),
+      heal('きずけし', 4),
+      single('ごしごし', 3),
+      again('もういちど'),
+      again('もういちど'),
+    ],
+  },
+}
+
+/** The eraser each character starts with; players may swap it before a battle. */
+export const RECOMMENDED_ERASER: Readonly<Record<PickableCharacter, EraserKind>> = {
+  knight: 'attack',
+  falconer: 'heal',
+  automaton: 'guard',
+  priestess: 'heal',
+  elk: 'attack',
+  spider: 'attack',
+  whelp: 'guard',
+  archer: 'heal',
+  sentinel: 'guard',
+  bard: 'guard',
+  shadow: 'attack',
 }
 
 export function faceLabel(move: Move): string {

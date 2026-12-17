@@ -62,11 +62,11 @@ describe('コマバトルのフィールド定義', () => {
     expect(fieldHeightAt('ridge', 0.3) - fieldHeightAt('basic', 0.3)).toBeLessThan(0.01)
   })
 
-  it('bumperは2つで、コマが通れる隙間と面内の位置を保つ', () => {
+  it('bumperは3つで、コマが通れる隙間と面内の位置を保つ', () => {
     const bumpers = getKomaField('bumper').obstacles
-    expect(bumpers).toHaveLength(2)
+    expect(bumpers).toHaveLength(3)
     for (const bumper of bumpers) {
-      expect(Math.hypot(bumper.x, bumper.z)).toBeCloseTo(1.2, 6)
+      expect(Math.hypot(bumper.x, bumper.z)).toBeCloseTo(1.24, 6)
       expect(bumper.radius).toBeGreaterThan(0)
       expect(bumper.height).toBeGreaterThan(0)
       expect(Math.hypot(bumper.x, bumper.z) + bumper.radius).toBeLessThan(BOWL_RADIUS)

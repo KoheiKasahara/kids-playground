@@ -351,6 +351,10 @@ const DIAMOND = hex('#5ee3e0')
 const RIBBON = hex('#ffd23f')
 const FLAME = hex('#ffb347')
 const CHOCOLATE = hex('#6b3f26')
+const TRAIN_STRIPE = hex('#3f9d58')
+const TRAIN_WINDOW = hex('#7fc4e8')
+const CROSSING_RED = hex('#d8342b')
+const CROSSING_WHITE = hex('#f6f3ee')
 
 /**
  * ばってんに えがく くさばなの え（y が おおきい ほうが うえ）。
@@ -511,7 +515,7 @@ function sprite(material: Material, x: number, y: number, noise: number, base: R
 }
 
 /** うえと よこで もようが ちがう ブロック（くさは うえが みどりで よこが つち、きは うえに ねんりん）。 */
-export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', ...POT_FLOWERS.map(plantedPot), ...RAIN_BARRELS]
+export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', 'train', ...POT_FLOWERS.map(plantedPot), ...RAIN_BARRELS]
 export type Face = 'side' | 'top' | 'bottom'
 const FACE_SEEDS: Record<Face, number> = { side: 0, top: 101, bottom: 211 }
 
@@ -532,6 +536,12 @@ function cap(material: Material, face: Face, x: number, y: number, noise: number
       if (face === 'bottom' || ring >= 6.5) return shade(base, (face === 'bottom' ? -0.2 : 0.1) + n)
       const level = rainLevel(material)
       return level ? shade(WATER, (level - 2) * 0.12 + ((x + y * 2) % 9 === 0 ? 0.25 : n)) : shade(base, -0.55 + n)
+    }
+    // でんしゃの やね：ふちが こく、まんなかに パンタグラフ
+    case 'train': {
+      if (face === 'bottom') return shade(COAL, n)
+      const pantograph = ring < 3 && (x === y || x === 15 - y)
+      return shade(pantograph ? COAL : [178, 182, 186], n - (ring > 6.5 ? 0.18 : 0))
     }
     case 'waymark_north':
     case 'waymark_east':
@@ -635,6 +645,17 @@ function side(material: Material, x: number, y: number, noise: number, base: Rgb
     case 'painting_sea':
     case 'painting_flower':
     case 'painting_night': return paintingPixel(material, x, y, noise)
+    // でんしゃ：まどが ならび、その したに みどりの おび。いちばん したは しゃりん
+    case 'train': {
+      const n = (noise - 0.5) * 0.08
+      if (y <= 2) return shade(COAL, x % 5 === 2 && y === 1 ? 0.35 : n)
+      if (y >= 4 && y <= 5) return shade(TRAIN_STRIPE, n)
+      if (y >= 8 && y <= 12 && x % 5 >= 1) return shade(TRAIN_WINDOW, y === 12 || x % 5 === 1 ? -0.2 : 0.12 + n)
+      return shade(base, y === 15 ? -0.12 : n)
+    }
+    // ふみきり：あかと しろの しましま
+    case 'crossing_gate':
+    case 'crossing_gate_down': return shade(((x + y) >> 2) % 2 ? CROSSING_RED : CROSSING_WHITE, (noise - 0.5) * 0.08)
     case 'copper_bulb':
     case 'copper_bulb_lit':
     case 'copper_bulb_powered':

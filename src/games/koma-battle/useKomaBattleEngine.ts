@@ -12,6 +12,7 @@ import {
   DISK_CENTER_Y,
   DISK_HALF_HEIGHT,
   DISK_RADIUS,
+  KOMA_CONTACT_MARGIN,
   KOMA_SHAKE_COOLDOWN_MS,
   MAX_FRAME_DELTA_MS,
   MAX_PHYSICS_SUBSTEPS,
@@ -61,6 +62,7 @@ import { komaCameraSetup } from './komaCamera'
 import type { KomaSpec } from './komaSpecs'
 import {
   applyKomaAssist,
+  applyKomaPursuit,
   applyKomaBoost,
   applyKomaContactAssist,
   applyKomaFieldBelts,
@@ -134,8 +136,6 @@ const SPIN_EFFECT_FLOOR_SPEED = STOP_SPIN_SPEED
 const IMPACT_POOL_SIZE = 3
 /** 1回の衝突エフェクトの寿命[ms]。 */
 const IMPACT_DURATION_MS = 260
-/** 物理Colliderの境界より少し外側で接触演出を拾う余裕。 */
-const IMPACT_CONTACT_MARGIN = 0.03
 
 // ---------------------------------------------------------------------------
 // 動く床（ベルト）演出。矢印メッシュを少数だけ流し、文字なしで向きを伝える。
@@ -1353,7 +1353,7 @@ export function useKomaBattleEngine(
         const radiusA = DISK_RADIUS * a!.spec.type.visual.diskRadiusScale
         const radiusB = DISK_RADIUS * b!.spec.type.visual.diskRadiusScale
         const inContact =
-          Math.hypot(ta.x - tb.x, ta.z - tb.z) <= radiusA + radiusB + IMPACT_CONTACT_MARGIN
+          Math.hypot(ta.x - tb.x, ta.z - tb.z) <= radiusA + radiusB + KOMA_CONTACT_MARGIN
         const va = a!.body.linvel()
         const vb = b!.body.linvel()
         inspectContact(
@@ -1378,7 +1378,7 @@ export function useKomaBattleEngine(
             translation.x - obstacle.x,
             translation.z - obstacle.z,
           )
-          const inContact = distance <= diskRadius + obstacle.radius + IMPACT_CONTACT_MARGIN
+          const inContact = distance <= diskRadius + obstacle.radius + KOMA_CONTACT_MARGIN
           const velocity = koma.body.linvel()
           const rimSpeed = Math.abs(reading.spinSpeed) * diskRadius * 0.05
           inspectContact(
@@ -1487,6 +1487,7 @@ export function useKomaBattleEngine(
         for (const koma of battle.komas) applyKomaAssist(koma, PHYSICS_TIMESTEP)
         // 決着前だけ接触開始時の追加反発とベルトの力を適用する。決着後のsettle中は自然に倒れ切らせる。
         if (!finished) {
+          applyKomaPursuit(battle, PHYSICS_TIMESTEP)
           for (const koma of battle.komas) applyKomaFieldBelts(koma, selectedField, PHYSICS_TIMESTEP)
         }
         if (!finished && updateKomaStagnation(battle, PHYSICS_TIMESTEP * 1000)) shakeField()

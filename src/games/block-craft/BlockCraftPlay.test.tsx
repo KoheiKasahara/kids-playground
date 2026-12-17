@@ -9,7 +9,7 @@ import { ANIMAL_SPAWNS, herdFrom, MAX_HERD, spawnHerd, type Animal, type Cell, t
 import { biome, BIOMES } from './biomes'
 import { CRAFTED_KEY, readGame, WOOL_KEY, writeGame } from './save'
 import { CRAFTED, INGREDIENTS, isCrafted, craftSteps } from './recipes'
-import { CART_STEP_MS } from './rails'
+import { CART_STEP_MS, TRAIN_STEP_MS } from './rails'
 import { writeQuickSet } from './quickSets'
 import { NEW_WORLD } from './terrain'
 import type { CraftSceneOptions, SceneApi } from './useCraftScene'
@@ -55,7 +55,7 @@ async function startNew(name = 'くさはら') {
   await user.click(screen.getByRole('button', { name }))
   return { user, view }
 }
-const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn(), edited: vi.fn() })
+const api = (): SceneApi => ({ animalCell: vi.fn(), heading: () => ({ x: 1, z: 0 }), headings: () => [{ x: 1, z: 0 }], turn: vi.fn(), actAtCenter: vi.fn(), focus: vi.fn(), lift: vi.fn(() => true), slide: vi.fn(() => true), burst: vi.fn(), fireworks: vi.fn(), sparkle: vi.fn(), edited: vi.fn() })
 const tap = (position: Position, normal: Position = { x: 0, y: 1, z: 0 }, direction: Position = { x: 0, y: -1, z: 1 }) => act(() => scene.options.onPick(position, normal, direction))
 async function openPicker(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'ブロック' }))
@@ -129,8 +129,8 @@ it('shows only the essential controls', async () => {
   expect(screen.queryByRole('button', { name: 'ちかづく' })).not.toBeInTheDocument()
   expect(screen.queryByText(/ボタンで ばしょを えらぶ/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'よる' })).toHaveTextContent(/^☀️$/)
-  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく・みる たかさ（うえ・した）、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
-  expect(screen.getAllByRole('button')).toHaveLength(6 + 4 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
+  // ヘッダー（もどる・クラフトだい・あそびかた・よる・てんき・おと）、ちず・あるく・みる ばしょ（うえ・した・まえ・うしろ）、おく・こわす・ぬる・ひろく・もどす、ブロックボタン＋クイックバー、ほぞん・はじめの せかい
+  expect(screen.getAllByRole('button')).toHaveLength(6 + 6 + 5 + 1 + DEFAULT_QUICK_MATERIALS.length + 2)
 })
 
 it('rides through a bend to a station, saves, dismounts and undoes the whole trip', async () => {
@@ -171,6 +171,29 @@ it('rides through a bend to a station, saves, dismounts and undoes the whole tri
   expect(world().materialAt(end)).toBeUndefined()
   expect(world().materialAt(note)).toBe('note')
   expect(playNote).toHaveBeenCalledTimes(1)
+})
+
+it('sounds the horn when a train departs and rings a crossing that it closes on the way', async () => {
+  const grid = createWorld()
+  const from = { x: 4, y: 3, z: 8 }, gate = { x: 9, y: 2, z: 9 }
+  for (let x = from.x; x <= 10; x++) editWorld(grid, { ...from, x, y: 2 }, 'rail', 'paint')
+  editWorld(grid, gate, 'crossing_gate', 'paint')
+  editWorld(grid, from, 'train', 'place')
+  await start(grid)
+  tap(from)
+  expect(screen.getByRole('status')).toHaveTextContent('でんしゃに のったよ')
+  expect(screen.getByRole('group', { name: 'でんしゃの そうさ' })).toBeInTheDocument()
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByRole('button', { name: /はしる/ }))
+    expect(playCraftSound).toHaveBeenLastCalledWith('horn')
+    act(() => { vi.advanceTimersByTime(TRAIN_STEP_MS) })
+    expect(scene.options.walker).toEqual({ ...from, x: 5 })
+    expect(world().materialAt(gate)).toBe('crossing_gate')
+    act(() => { vi.advanceTimersByTime(TRAIN_STEP_MS) })
+    expect(world().materialAt(gate)).toBe('crossing_gate_down')
+    expect(playCraftSound).toHaveBeenLastCalledWith('crossing')
+  } finally { vi.useRealTimers() }
 })
 
 it('upgrades adjacent tracks with redstone dust and copies gold rails in build mode', async () => {
@@ -711,8 +734,19 @@ it('raises and lowers the overhead view by buttons or PageUp/PageDown, and hides
   fireEvent.keyDown(screen.getByRole('application'), { key: 'PageDown' })
   expect(vi.mocked(scene.api.current.lift).mock.calls).toEqual([[1], [-1], [1], [-1]])
   expect(playCraftSound).toHaveBeenLastCalledWith('select')
+  // 2ほんゆびと おなじ まえ・うしろの いどうも ボタンで できる
+  vi.mocked(playCraftSound).mockClear()
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを まえへ' }))
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを うしろへ' }))
+  expect(vi.mocked(scene.api.current.slide).mock.calls).toEqual([[1], [-1]])
+  expect(playCraftSound).toHaveBeenLastCalledWith('select')
+  // はしに ついて うごかない ときは おとも ならさない
+  vi.mocked(scene.api.current.slide).mockReturnValueOnce(false)
+  vi.mocked(playCraftSound).mockClear()
+  await user.click(screen.getByRole('button', { name: 'みる ばしょを まえへ' }))
+  expect(playCraftSound).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'あるく' }))
-  expect(screen.queryByRole('group', { name: 'みる たかさ' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'みる ばしょ' })).not.toBeInTheDocument()
 })
 
 it('keeps walking while a walk button is held, and takes one step for a tap', async () => {

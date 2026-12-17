@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   applyKomaAssist,
+  applyKomaPursuit,
   applyKomaBoost,
   applyKomaContactAssist,
   applyKomaFieldBelts,
@@ -108,6 +109,7 @@ function simulate(
   for (let step = 0; step < steps; step += 1) {
     for (const koma of world.komas) applyKomaAssist(koma, PHYSICS_TIMESTEP)
     if (outcome === null) {
+      applyKomaPursuit(world, PHYSICS_TIMESTEP)
       for (const koma of world.komas) applyKomaFieldBelts(koma, field, PHYSICS_TIMESTEP)
     }
     const assist = applyKomaContactAssist(world, outcome === null)
@@ -703,6 +705,30 @@ describe('コマ2個の対戦（実際にRapierを回して確認する）', () 
       expect(result.contacts).toBeGreaterThanOrEqual(2)
       expect(result.knockbacks).toBeGreaterThanOrEqual(1)
       world.world.free()
+    }
+  })
+
+  it('周回から徐々に相手へ向きを変え、打ち合い直後と高速の反発中は軌道を保つ', () => {
+    const battle = createKomaBattleWorld(RAPIER, komaSpecsForCount(2))
+    try {
+      const [a, b] = battle.komas
+      const initial = a!.body.linvel()
+      for (let step = 0; step < 60; step++) applyKomaPursuit(battle, PHYSICS_TIMESTEP)
+      expect(a!.body.linvel()).toEqual(initial)
+      b!.body.setLinvel({ x: 0, y: 0, z: BUMPER_KNOCKBACK_MIN_OUTGOING_SPEED }, true)
+      const rebound = b!.body.linvel()
+      for (let step = 0; step < 90; step++) applyKomaPursuit(battle, PHYSICS_TIMESTEP)
+      expect(a!.body.linvel().x).toBeLessThan(initial.x)
+      expect(b!.body.linvel()).toEqual(rebound)
+
+      b!.body.setTranslation({ x: START_RADIUS - 0.61, y: a!.body.translation().y, z: 0 }, true)
+      b!.body.setLinvel({ x: 1, y: 0, z: 0 }, true)
+      expect(applyKomaContactAssist(battle).komaKnockbacks).toBe(1)
+      const outgoing = b!.body.linvel()
+      applyKomaPursuit(battle, PHYSICS_TIMESTEP)
+      expect(b!.body.linvel()).toEqual(outgoing)
+    } finally {
+      battle.world.free()
     }
   })
 

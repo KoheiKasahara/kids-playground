@@ -5,7 +5,7 @@ export type CraftSound = 'place' | 'remove' | 'select' | 'grow' | 'treasure' | '
   | 'cool' | 'harvest' | 'feed' | 'baby' | 'shear'
   | 'craft' | 'door' | 'fuse' | 'boom' | 'sleep' | 'morning' | 'eat'
   | 'paint' | 'hatch' | 'flame' | 'warp' | 'firework'
-  | 'snowman' | 'bell' | 'musicbox' | 'gift' | 'rain' | 'snow' | 'medal' | 'boing'
+  | 'snowman' | 'bell' | 'musicbox' | 'gift' | 'rain' | 'snow' | 'medal' | 'boing' | 'horn' | 'crossing'
 
 /** ふくすうの おとを じゅんばんに ならす（ドレミの ような みじかい フレーズ）。 */
 const PHRASES: Partial<Record<CraftSound, readonly number[]>> = {
@@ -199,6 +199,20 @@ export function playCraftSound(action: CraftSound) {
   if (action === 'snow') {
     // しんしんと ゆきが ふる「ちりりん」
     ;[1568, 1319, 1760, 1175].forEach((frequency, i) => playTone(ctx, frequency, ctx.currentTime + i * 0.13, 0.16, 0.05, 'sine'))
+    return
+  }
+  if (action === 'horn') {
+    // でんしゃの「ファーン」：ふたつの おとを かさねた けいてき
+    playTone(ctx, 466, ctx.currentTime, 0.5, 0.07, 'triangle')
+    playTone(ctx, 587, ctx.currentTime, 0.5, 0.05, 'triangle')
+    return
+  }
+  if (action === 'crossing') {
+    // ふみきりの「カンカン」
+    ;[0, 0.28].forEach(at => {
+      playTone(ctx, 740, ctx.currentTime + at, 0.18, 0.08, 'square')
+      playTone(ctx, 1480, ctx.currentTime + at, 0.1, 0.02, 'sine')
+    })
     return
   }
   if (action === 'step') {

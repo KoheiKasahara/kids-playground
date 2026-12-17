@@ -63,6 +63,8 @@ export const RECIPES = [
   { result: 'crossing_rail', ingredients: ['rail', 'rail'] },
   { result: 'switch_rail', ingredients: ['rail', 'lever'] },
   { result: 'signal_rail', ingredients: ['rail', 'redstone_lamp'] },
+  { result: 'train', ingredients: ['iron_block', 'glass'] },
+  { result: 'crossing_gate', ingredients: ['iron_block', 'lamp'] },
   { result: 'prismarine_bricks', ingredients: ['prismarine', 'prismarine'] },
   { result: 'dark_prismarine', ingredients: ['prismarine', 'charcoal'] },
   { result: 'prismarine_slab', ingredients: ['prismarine_bricks', 'prismarine_bricks'] },
