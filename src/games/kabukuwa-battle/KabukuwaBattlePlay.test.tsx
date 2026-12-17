@@ -60,6 +60,12 @@ function chooseHerculesVsCaucasus() {
 describe('カブクワ バトル', () => {
   test('ずかんで えらんだ むしの とくいわざと ほかの わざを みられる', () => {
     renderGame()
+    // ふだんは ちいさく たたんで あり、「くわしく」で ひらく。
+    expect(screen.queryByRole('list', { name: 'つかえる わざ' })).not.toBeInTheDocument()
+    const more = screen.getByRole('button', { name: /くわしく/ })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(screen.getByRole('button', { name: /とじる/ })).toHaveAttribute('aria-expanded', 'true')
     for (const sp of SPECIES.filter(sp => ['kabutomushi', 'hercules', 'nokogiri', 'palawan'].includes(sp.id))) {
       fireEvent.click(screen.getByRole('button', { name: `${sp.name}（${sp.home}）` }))
       const list = within(screen.getByRole('list', { name: 'つかえる わざ' }))
@@ -71,6 +77,8 @@ describe('カブクワ バトル', () => {
         expect(list.getByText(technique.description)).toBeInTheDocument()
       }
     }
+    fireEvent.click(screen.getByRole('button', { name: /とじる/ }))
+    expect(screen.queryByRole('list', { name: 'つかえる わざ' })).not.toBeInTheDocument()
   })
 
   test.each([
@@ -258,6 +266,35 @@ describe('カブクワ バトル', () => {
     fireEvent.click(screen.getByRole('button', { name: 'あいてを かえる' }))
     expect(screen.getByText(/ヘラクレスと たたかう/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'コーカサスオオカブト' })).toBeInTheDocument()
+  })
+
+  test('けっかから じぶんを かえると、あいては そのままで ばしょ えらびへ すすむ', () => {
+    renderGame()
+    chooseHerculesVsCaucasus()
+    fireEvent.click(screen.getByRole('button', { name: 'もりの まるた（ななめから みる）' }))
+    advance(2.4)
+    act(() => { battle()!.f[1].st = 0 })
+    advance(3.5)
+    const buttons = within(screen.getByRole('region', { name: 'ヘラクレスの かち！' })).getAllByRole('button').map(b => b.textContent)
+    expect(buttons).toEqual(['もういちど', 'じぶんを かえる', 'あいてを かえる', 'ばしょを かえる'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'じぶんを かえる' }))
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'コーカサスと たたかう じぶんの むしを えらぼう')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'ヘラクレスオオカブト' })).toBeInTheDocument()
+    // もどると ばしょ えらびへ（ホームへは でない）。
+    fireEvent.click(screen.getByRole('button', { name: 'もどる' }))
+    expect(screen.getByLabelText('ヘラクレスオオカブト たい コーカサスオオカブト')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'よるの き の えだ（よこから みる）' }))
+    advance(2.4)
+    act(() => { battle()!.f[0].st = 0 })
+    advance(3.5)
+    fireEvent.click(screen.getByRole('button', { name: 'じぶんを かえる' }))
+    fireEvent.click(screen.getByRole('button', { name: /^ノコギリクワガタ/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ノコギリに けってい！' }))
+    expect(screen.getByLabelText('ノコギリクワガタ たい コーカサスオオカブト')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    expect(battle()?.f.map(f => f.sp.id)).toEqual(['nokogiri', 'caucasus'])
   })
 
   test('おなじ むしどうしでも じぶんと あいてを みわけられる', () => {

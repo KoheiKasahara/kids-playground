@@ -24,9 +24,10 @@ const TITLE = 'カブクワ バトル'
 const GROUPS: readonly BeetleGroup[] = ['kabuto', 'kuwagata']
 
 type Screen =
-  | { kind: 'pick'; step: 'mine' | 'foe' }
+  /** rematch: けっかから「じぶんを かえる」で きた とき（あいては そのまま、えらんだら ばしょへ）。 */
+  | { kind: 'pick'; step: 'mine' | 'foe'; rematch?: boolean }
   | { kind: 'stage' }
-  | { kind: 'ranking' }
+  | { kind: 'ranking'; rematch?: boolean }
   | { kind: 'battle'; stage: Stage; seed: number }
 
 function randomSeed() {
@@ -78,7 +79,11 @@ function SoundButton({ sound: on, onToggle }: { sound: boolean; onToggle: () => 
 
 // ---------------- むしを えらぶ ----------------
 
-const Dex = forwardRef<HTMLElement, { sp: Species }>(function Dex({ sp }, ref) {
+/**
+ * ずかん カード。スマホでも したの むしが みえる ように、ふだんは 絵・なまえ・つよさ だけを ちいさく みせ、
+ * わざや まめちしきは「くわしく」で ひらく。
+ */
+const Dex = forwardRef<HTMLElement, { sp: Species; open: boolean; onToggle: () => void }>(function Dex({ sp, open, onToggle }, ref) {
   return <section ref={ref} className={`${styles.window} ${styles.dex}`} aria-labelledby="kabukuwa-dex-name" data-group={sp.group}>
     <div className={styles.dexPicture}>
       <BeetlePicture key={sp.id} sp={sp} dot={2} className={styles.dexCanvas} />
@@ -86,6 +91,13 @@ const Dex = forwardRef<HTMLElement, { sp: Species }>(function Dex({ sp }, ref) {
     <div className={styles.dexBody}>
       <p className={styles.dexGroup}>{GROUP_LABEL[sp.group]}</p>
       <h2 id="kabukuwa-dex-name" className={styles.dexName}>{sp.name}</h2>
+      <p className={styles.dexSize}>からだ <span>{sp.lengthMm[0]}〜{sp.lengthMm[1]}mm</span></p>
+      <StatBars sp={sp} />
+    </div>
+    <button type="button" className={styles.dexMore} aria-expanded={open} aria-controls="kabukuwa-dex-more" onClick={onToggle}>
+      {open ? 'とじる' : 'わざ・くわしく みる'} <span aria-hidden="true">{open ? '▲' : '▼'}</span>
+    </button>
+    {open && <div id="kabukuwa-dex-more" className={styles.dexDetails}>
       <dl className={styles.dexFacts}>
         <div><dt>すんでいる ところ</dt><dd>{sp.home}</dd></div>
         <div><dt>からだの ながさ（オス）</dt><dd>{sp.lengthMm[0]}〜{sp.lengthMm[1]}mm</dd></div>
@@ -100,17 +112,19 @@ const Dex = forwardRef<HTMLElement, { sp: Species }>(function Dex({ sp }, ref) {
           </li>
         })}
       </ul>
-      <StatBars sp={sp} />
       <p className={styles.dexFact}>{sp.fact}</p>
-    </div>
+    </div>}
   </section>
 })
 
-function PickScreen({ step, mine, focus, onFocus, onPick, onRandom, onBack, onRanking, soundOn, onSound }: {
-  step: 'mine' | 'foe'; mine: Species | null; focus: Species; onFocus: (sp: Species) => void; onPick: (sp: Species) => void
+function PickScreen({ step, mine, foe, focus, onFocus, onPick, onRandom, onBack, onRanking, soundOn, onSound }: {
+  step: 'mine' | 'foe'; mine: Species | null; foe: Species | null; focus: Species; onFocus: (sp: Species) => void; onPick: (sp: Species) => void
   onRandom: () => void; onBack: (() => void) | null; onRanking: () => void; soundOn: boolean; onSound: () => void
 }) {
   const dexRef = useRef<HTMLElement>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+  // いま たたかう あいてが きまって いる（けっかから じぶんだけ かえる）とき。
+  const keptFoe = step === 'mine' ? foe : null
   const focusOn = (sp: Species) => {
     onFocus(sp)
     // したの ほうで えらんだときは、ずかんカードが みえる ところまで もどる。
@@ -125,22 +139,25 @@ function PickScreen({ step, mine, focus, onFocus, onPick, onRandom, onBack, onRa
     </header>
     <ol className={styles.steps} aria-label="じゅんばん">
       <li aria-current={step === 'mine' ? 'step' : undefined} data-done={step !== 'mine'}>じぶん</li>
-      <li aria-current={step === 'foe' ? 'step' : undefined}>あいて</li>
+      <li aria-current={step === 'foe' ? 'step' : undefined} data-done={keptFoe !== null}>あいて</li>
       <li>ばしょ</li>
     </ol>
     {step === 'mine' && <button type="button" className={`${styles.window} ${styles.rankingButton}`} onClick={onRanking}>
       <span aria-hidden="true">🏆</span> つよさ ランキング
     </button>}
     <p className={styles.lead}>
-      {step === 'mine' ? 'たたかわせる むしを えらぼう' : <>{mine?.short}と たたかう <strong>あいて</strong>を えらぼう</>}
+      {step === 'foe' ? <>{mine?.short}と たたかう <strong>あいて</strong>を えらぼう</>
+        : keptFoe ? <><strong>{keptFoe.short}</strong>と たたかう じぶんの むしを えらぼう</>
+        : 'たたかわせる むしを えらぼう'}
     </p>
-    <Dex ref={dexRef} sp={focus} />
+    <Dex ref={dexRef} sp={focus} open={detailOpen} onToggle={() => setDetailOpen(open => !open)} />
     {GROUPS.map(group => <section key={group} className={styles.group} aria-labelledby={`kabukuwa-group-${group}`}>
       <h2 id={`kabukuwa-group-${group}`} className={styles.groupTitle}>{GROUP_LABEL[group]}</h2>
       <ul className={styles.grid}>
         {speciesOfGroup(group).map(sp => <li key={sp.id}>
           <button type="button" className={styles.pickCard} aria-pressed={focus.id === sp.id} data-mine={step === 'foe' && mine?.id === sp.id}
             aria-label={`${sp.name}（${sp.home}）`} onClick={() => focusOn(sp)}>
+            {step === 'foe' && mine?.id === sp.id && <span className={styles.pickBadge} aria-hidden="true">じぶん</span>}
             <span className={styles.pickPicture}><BeetlePicture sp={sp} className={styles.pickCanvas} /></span>
             <span className={styles.pickName}>{sp.short}</span>
             <span className={styles.pickSize}>〜{sp.lengthMm[1]}mm</span>
@@ -353,9 +370,9 @@ function reducedMotion() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetry, onChangeFoe, onChangeStage }: {
+function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetry, onChangeMine, onChangeFoe, onChangeStage }: {
   mine: Species; foe: Species; stage: Stage; seed: number; soundOn: boolean; onSound: () => void
-  onQuit: () => void; onRetry: () => void; onChangeFoe: () => void; onChangeStage: () => void
+  onQuit: () => void; onRetry: () => void; onChangeMine: () => void; onChangeFoe: () => void; onChangeStage: () => void
 }) {
   useGameIntroPlaying(true)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -596,6 +613,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
         <p className={styles.resultReason}>{resultText(stage.id, loserName, result.reason)}</p>
         <div className={styles.resultButtons}>
           <button type="button" className={`${styles.window} ${styles.primary}`} autoFocus onClick={onRetry}>もういちど</button>
+          <button type="button" className={styles.window} onClick={onChangeMine}>じぶんを かえる</button>
           <button type="button" className={styles.window} onClick={onChangeFoe}>あいてを かえる</button>
           <button type="button" className={styles.window} onClick={onChangeStage}>ばしょを かえる</button>
         </div>
@@ -623,7 +641,16 @@ export default function KabukuwaBattlePlay() {
 
   const tap = () => { primeAudio(); sound.playSelect() }
   const choose = (sp: Species) => { primeAudio(); sound.playBuzz(sp.voice); setFocusId(sp.id) }
+  const rematch = (screen.kind === 'pick' || screen.kind === 'ranking') && screen.rematch === true && foe !== null
   const pickMine = (sp: Species) => {
+    if (rematch) {
+      // けっかから じぶんだけ かえた ときは、あいては そのまま ばしょ えらびへ。
+      primeAudio()
+      sound.playDecide()
+      setMineId(sp.id)
+      setScreen({ kind: 'stage' })
+      return
+    }
     tap()
     setMineId(sp.id)
     // あいては にている つよさの べつの むしを さいしょに みせる。
@@ -653,6 +680,7 @@ export default function KabukuwaBattlePlay() {
     return <BattleScreen key={screen.seed} mine={mine} foe={foe} stage={screen.stage} seed={screen.seed} {...soundProps}
       onQuit={() => { tap(); setScreen({ kind: 'stage' }) }}
       onRetry={() => startBattle(stageById(screen.stage.id) ?? screen.stage)}
+      onChangeMine={() => { tap(); setFocusId(mine.id); setScreen({ kind: 'pick', step: 'mine', rematch: true }) }}
       onChangeFoe={() => { tap(); setFocusId(foe.id); setScreen({ kind: 'pick', step: 'foe' }) }}
       onChangeStage={() => { tap(); setScreen({ kind: 'stage' }) }} />
   }
@@ -661,11 +689,12 @@ export default function KabukuwaBattlePlay() {
       onBack={() => { tap(); setFocusId(foe.id); setScreen({ kind: 'pick', step: 'foe' }) }} />
   }
   if (screen.kind === 'ranking') {
-    return <RankingScreen {...soundProps} onBack={() => { tap(); setScreen({ kind: 'pick', step: 'mine' }) }} />
+    return <RankingScreen {...soundProps} onBack={() => { tap(); setScreen({ kind: 'pick', step: 'mine', rematch }) }} />
   }
   const step = screen.kind === 'pick' && mine ? screen.step : 'mine'
-  return <PickScreen step={step} mine={mine} focus={focus} onFocus={choose} onRandom={randomFoe} {...soundProps}
-    onRanking={() => { tap(); setScreen({ kind: 'ranking' }) }}
+  const backFromMine = rematch ? () => { tap(); setScreen({ kind: 'stage' }) } : null
+  return <PickScreen step={step} mine={mine} foe={rematch ? foe : null} focus={focus} onFocus={choose} onRandom={randomFoe} {...soundProps}
+    onRanking={() => { tap(); setScreen({ kind: 'ranking', rematch }) }}
     onPick={step === 'mine' ? pickMine : pickFoe}
-    onBack={step === 'foe' ? () => { tap(); if (mine) setFocusId(mine.id); setScreen({ kind: 'pick', step: 'mine' }) } : null} />
+    onBack={step === 'foe' ? () => { tap(); if (mine) setFocusId(mine.id); setScreen({ kind: 'pick', step: 'mine' }) } : backFromMine} />
 }
