@@ -13,8 +13,8 @@ import {
 import { Scene, bunnyImage, cameraTarget, carrotImage, createFx, medalImage, spawnFx, updateFx, viewSize, type Cam, type Fx } from './render'
 import { progressStore, readMusic, writeMusic } from './progress'
 import {
-  playBlock, playCarrot, playDoubleJump, playFall, playGoal, playHurt, playJump, playMedal, playReady, playRescue, playSpring,
-  playStomp, startBgm,
+  playBalloon, playBlock, playCarrot, playDoubleJump, playFall, playGoal, playHurt, playJump, playLetGo, playMedal, playPop, playReady,
+  playRescue, playSpring, playStomp, startBgm,
 } from './sounds'
 import type { Img } from './pixel'
 import styles from './DotRunPlay.module.css'
@@ -162,6 +162,9 @@ function Stage({ index, music, onMusic, onExit, onRetry, onNext }: {
           case 'stomp': playStomp(); vibrate('tap'); break
           case 'hurt': playHurt(); vibrate('impact'); break
           case 'spring': playSpring(); break
+          case 'balloon': playBalloon(); vibrate('tap'); break
+          case 'letgo': playLetGo(); break
+          case 'pop': playPop(); vibrate('tap'); break
           case 'fall': playFall(); break
           case 'rescue': playRescue(); break
           case 'hint': showHint(3000); break

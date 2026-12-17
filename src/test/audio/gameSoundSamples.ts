@@ -582,6 +582,8 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('ジャンプ', dotRun.playJump),
     sample('にんじん', () => dotRun.playCarrot(0)),
     sample('ふむ', dotRun.playStomp),
+    sample('ふうせん', dotRun.playBalloon),
+    sample('ぱちん', dotRun.playPop),
     sample('ゴール', dotRun.playGoal),
     ...songs(DOT_RUN_STAGES.map((stage) => stage.id), dotRun.startBgm),
   ],

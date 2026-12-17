@@ -675,3 +675,92 @@ export const UFO = [
     '...oooooooooo...',
   ],
 ]
+
+// ---------------- おかしの くに ----------------
+
+export const JELLY_PAL: Palette = {
+  o: '#5a0a3a', g: '#ff5aa8', G: '#d02a80', l: '#ffa8d4', w: '#ffffff', e: '#3a0424', c: '#ffe070',
+}
+/** ぷるぷる ゼリー（ぷるんと つぶれて はねながら あるく）。 */
+export const JELLY = [
+  [
+    '................',
+    '.....oooooo.....',
+    '....ocllggggo...',
+    '...olwlgggggGo..',
+    '..olwlggggggGGo.',
+    '..olgwwggwwgGGo.',
+    '..olgewggewgGGo.',
+    '.olggggggggggGGo',
+    '.olggggoooggGGGo',
+    '.oggggggggggGGGo',
+    '.oGGGGGGGGGGGGGo',
+    '..oooooooooooooo',
+  ],
+  [
+    '................',
+    '................',
+    '................',
+    '......oooooo....',
+    '....oocllggggoo.',
+    '..oolwlgggggggGo',
+    '.olgwwgggwwggGGo',
+    '.olgewgggewggGGo',
+    'olgggggggggggGGo',
+    'oggggggooogggGGo',
+    'oGGGGGGGGGGGGGGo',
+    '.oooooooooooooo.',
+  ],
+]
+
+export const BUTTERFLY_PAL: Palette = {
+  o: '#3a1a40', p: '#ff8ac8', P: '#d04a98', y: '#fff07a', b: '#7ad8ff', k: '#3a2a3a', e: '#1a0a1a', w: '#ffffff',
+}
+/** あめいろの ちょうちょ（はねを ぱたぱた）。 */
+export const BUTTERFLY = [
+  [
+    '..oo.....oo...',
+    '.oppo...oppo..',
+    'opyppo.oppypo.',
+    'oppbppoppbppo.',
+    '.oppPpkpPppo..',
+    '..oooekkooo...',
+    '.oPppokpppPo..',
+    'oPpypo.opyppo.',
+    '.ooo.....ooo..',
+  ],
+  [
+    '..............',
+    '..............',
+    '...oo....oo...',
+    '..oypo..opyo..',
+    '.opbppkppbpo..',
+    '..oooekkooo...',
+    '..oPpokppPo...',
+    '...ooo.ooo....',
+    '..............',
+  ],
+]
+
+/** ふうせん（12 x 14。ひもは ひく ときに かく）。 */
+export const BALLOON = [
+  '...oooooo...',
+  '..oLLmmmmo..',
+  '.oLwLmmmmmo.',
+  'oLwLmmmmmmdo',
+  'oLLmmmmmmmdo',
+  'ommmmmmmmmdo',
+  'ommmmmmmmmdo',
+  'ommmmmmmmddo',
+  '.ommmmmmmdo.',
+  '.ommmmmmddo.',
+  '..ommmmddo..',
+  '...odddoo...',
+  '....oddo....',
+  '...oddddo...',
+]
+export const BALLOON_PALS: Palette[] = [
+  { o: '#5a0a24', w: '#ffffff', L: '#ffb0c0', m: '#ff4a6a', d: '#c0203e' },
+  { o: '#5a3a00', w: '#ffffff', L: '#fff4b0', m: '#ffd23a', d: '#d89a10' },
+  { o: '#0a2a5a', w: '#ffffff', L: '#c0f0ff', m: '#4ab8f4', d: '#2a7ac8' },
+]

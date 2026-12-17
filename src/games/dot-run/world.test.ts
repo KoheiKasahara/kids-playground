@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { CHUNKS, STAGES, type ChunkName, type StageDef } from './stages'
 import {
-  GROUND_Y, HERO_H, HERO_W, READY_FRAMES, ROWS, TILE, autoPilot, cellAt, createWorld, drainEvents, pressJump, releaseJump, runResult,
-  stageRows, stepWorld, type World, type WorldEvent,
+  BALLOON_CRUISE_Y, BALLOON_FRAMES, GROUND_Y, HERO_H, HERO_W, READY_FRAMES, ROWS, TILE, autoPilot, cellAt, createWorld, drainEvents, pressJump,
+  releaseJump, runResult, stageRows, stepWorld, type World, type WorldEvent,
 } from './world'
 
 function stageWith(chunks: ChunkName[], base: StageDef = STAGES[0]): StageDef {
@@ -49,7 +49,7 @@ describe('stage data', () => {
     for (const [name, rows] of Object.entries(CHUNKS)) {
       expect(rows, name).toHaveLength(ROWS)
       expect(new Set(rows.map(r => r.length)).size, name).toBe(1)
-      for (const row of rows) expect(row, name).toMatch(/^[.#=?rcMebSG]+$/)
+      for (const row of rows) expect(row, name).toMatch(/^[.#=?rcMebSGO]+$/)
       // いきもの・ばね・いわ・ゴールは なにかの うえに いる。
       for (let r = 0; r < ROWS - 1; r++) {
         for (let c = 0; c < rows[r].length; c++) {
@@ -379,6 +379,108 @@ describe('dot-run world', () => {
       expect(world.got.medals, stage.id).toBe(1)
       expect(events.some(e => e.type === 'fall'), stage.id).toBe(false)
     }
+  })
+
+  describe('ふうせん', () => {
+    const candy = STAGES.find(s => s.id === 'candy')!
+
+    /** ふうせんの すぐ てまえで ぽんと とんで つかむ。 */
+    function grab(world: World, events: WorldEvent[] = []) {
+      const b = world.balloons[0]
+      while (b.x - (world.hero.x + HERO_W) > 12) run(world, 1, events)
+      tap(world, events, 10)
+      for (let i = 0; i < 40 && !world.hero.balloon; i++) run(world, 1, events)
+      return events
+    }
+
+    test('おかしの くにだけに ふうせんが ある', () => {
+      for (const stage of STAGES) {
+        const balloons = createWorld(stage).balloons.length
+        if (stage.id === 'candy') expect(balloons).toBeGreaterThanOrEqual(3)
+        else expect(balloons, stage.id).toBe(0)
+      }
+    })
+
+    test('はしって いるだけでは つかまない。ジャンプで さわると つかまって うえへ あがり、じかんで ぱちんと われて おりる', () => {
+      const pass = createWorld(stageWith(['start', 'balloon', 'goal'], candy))
+      start(pass)
+      const passEvents = run(pass, 60 * 8)
+      expect(passEvents.some(e => e.type === 'balloon')).toBe(false)
+
+      const world = createWorld(stageWith(['start', 'balloon', 'goal'], candy))
+      start(world)
+      const events = grab(world)
+      expect(events.some(e => e.type === 'balloon')).toBe(true)
+      expect(world.hero.balloon).not.toBeNull()
+      let top = world.hero.y
+      for (let i = 0; i < BALLOON_FRAMES && world.hero.balloon; i++) {
+        run(world, 1, events)
+        top = Math.min(top, world.hero.y)
+      }
+      expect(top).toBeLessThan(BALLOON_CRUISE_Y + 6)
+      expect(events.some(e => e.type === 'pop')).toBe(true)
+      expect(world.hero.balloon).toBeNull()
+      run(world, 60, events)
+      expect(world.hero.onGround).toBe(true)
+      expect(events.at(-1)?.type === 'land' || events.some(e => e.type === 'land')).toBe(true)
+    })
+
+    test('つかんだ すぐあとの おしっぱなしでは はなさず、とちゅうで おすと てを はなして 2だんジャンプも できる', () => {
+      const world = createWorld(stageWith(['start', 'balloon', 'goal'], candy))
+      start(world)
+      // ながおしの まま つかむ。
+      const b = world.balloons[0]
+      while (b.x - (world.hero.x + HERO_W) > 12) run(world, 1)
+      pressJump(world)
+      for (let i = 0; i < 40 && !world.hero.balloon; i++) run(world, 1)
+      expect(world.hero.balloon).not.toBeNull()
+      pressJump(world)
+      run(world, 4)
+      releaseJump(world)
+      expect(world.hero.balloon).not.toBeNull()
+
+      run(world, 40)
+      const events = tap(world)
+      expect(events.map(e => e.type)).toContain('letgo')
+      expect(world.hero.balloon).toBeNull()
+      expect(world.balloons[0].state).toBe('away')
+      run(world, 10, events)
+      tap(world, events)
+      expect(events.map(e => e.type)).toContain('double')
+    })
+
+    test.each(['balloon', 'medalBalloon'] as const)('%s は つかまって いるだけで そらの にんじんと ほしメダルが ぜんぶ とれる', chunk => {
+      const world = createWorld(stageWith(['start', chunk, 'goal'], candy))
+      start(world)
+      grab(world)
+      run(world, BALLOON_FRAMES + 60)
+      const sky = world.carrots.filter(c => c.x > 20 * TILE && c.x < 40 * TILE && c.y < 4 * TILE)
+      expect(sky.length).toBeGreaterThan(5)
+      expect(sky.every(c => c.got)).toBe(true)
+      expect(world.got.medals).toBe(world.medals.length)
+    })
+
+    test('ながい あなは ふうせんで こえられる', () => {
+      const world = createWorld(stageWith(['start', 'balloonHole', 'goal'], candy))
+      start(world)
+      const events = grab(world)
+      run(world, BALLOON_FRAMES + 90, events)
+      expect(events.some(e => e.type === 'fall')).toBe(false)
+      expect(world.hero.x).toBeGreaterThan((20 + 17) * TILE)
+      expect(world.hero.onGround).toBe(true)
+    })
+
+    test('つかまって いる ときに いきものに ぶつかると てを はなす', () => {
+      const world = createWorld(stageWith(['start', 'balloon', 'goal'], candy))
+      start(world)
+      grab(world)
+      run(world, 50)
+      const { hero } = world
+      world.enemies.push({ id: 999, kind: 'flyer', x: hero.x + HERO_W, y: hero.y, baseY: hero.y, w: 12, h: 11, vx: -.45, vy: 0, state: 'move', t: 0 })
+      const events = run(world, 10)
+      expect(events.map(e => e.type)).toEqual(expect.arrayContaining(['hurt', 'letgo']))
+      expect(world.hero.balloon).toBeNull()
+    })
   })
 
   test('ゴールすると よろこんで おわる', () => {

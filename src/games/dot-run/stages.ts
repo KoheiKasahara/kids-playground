@@ -4,11 +4,11 @@
 //   . なにもない    # じめん        = のれる あしば（したからは すりぬける）
 //   ? はてなブロック（したから たたくと にんじん）   r いわ（とびこえる）
 //   c にんじん      M ほしメダル    e あるく いきもの   b とぶ いきもの
-//   S ばね          G ゴール
+//   S ばね          G ゴール         O ふうせん（さわると つかまって ふわーっと うえへ）
 
-export type StageId = 'meadow' | 'beach' | 'snow' | 'rocky' | 'starry' | 'sea' | 'moon'
-export type WalkerKind = 'snail' | 'crab' | 'penguin' | 'beetle' | 'moonSnail' | 'octopus' | 'alien'
-export type FlyerKind = 'bee' | 'gull' | 'owl' | 'hawk' | 'bat' | 'fish' | 'ufo'
+export type StageId = 'meadow' | 'beach' | 'snow' | 'rocky' | 'starry' | 'sea' | 'moon' | 'candy'
+export type WalkerKind = 'snail' | 'crab' | 'penguin' | 'beetle' | 'moonSnail' | 'octopus' | 'alien' | 'jelly'
+export type FlyerKind = 'bee' | 'gull' | 'owl' | 'hawk' | 'bat' | 'fish' | 'ufo' | 'butterfly'
 /** うごきかたの ちがう ばしょ（うみの なか・つきの うえは ふわっと ゆっくり）。 */
 export type StageEnv = 'land' | 'water' | 'moon'
 
@@ -317,6 +317,43 @@ const CHUNK_DEFS = {
     '####################',
     '####################',
   ],
+  // ---- ふうせん：ジャンプで つかむと ふわーっと うえへ。にんじんは ういている みちに ならべる ----
+  balloon: [
+    '....................',
+    '....................',
+    '......cccccccccc....',
+    '.....c..............',
+    '....O...............',
+    '....................',
+    '....................',
+    '..c.................',
+    '####################',
+    '####################',
+  ],
+  balloonHole: [
+    '....................',
+    '....................',
+    '......c.c.c.c.c.c...',
+    '.....c.c.c.c.c.c....',
+    '....O...............',
+    '....................',
+    '....................',
+    '..c.................',
+    '#######..........###',
+    '#######..........###',
+  ],
+  medalBalloon: [
+    '....................',
+    '....................',
+    '......cccccccc..M...',
+    '.....c..............',
+    '....O...............',
+    '....................',
+    '....................',
+    '..c.................',
+    '####################',
+    '####################',
+  ],
   goal: [
     '............................',
     '............................',
@@ -399,5 +436,14 @@ export const STAGES: readonly StageDef[] = [
     flyer: 'ufo',
     env: 'moon',
     chunks: ['start', 'run', 'rock', 'highArc', 'medalTower', 'hopHoles', 'flyer', 'floatSteps', 'walkers', 'medalSpring', 'wideHole', 'spring', 'platformWalker', 'medalHole', 'goal'],
+  },
+  {
+    id: 'candy',
+    name: 'あまい おかしの くに',
+    lead: 'ふうせんで ふわーっと おそらへ',
+    speed: 1.4,
+    walker: 'jelly',
+    flyer: 'butterfly',
+    chunks: ['start', 'run', 'balloon', 'rock', 'walker', 'medalBalloon', 'hole', 'platformWalker', 'balloonHole', 'medalBlocks', 'flyer', 'steps', 'medalHole', 'walkers', 'goal'],
   },
 ]
