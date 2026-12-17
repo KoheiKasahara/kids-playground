@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { COURSES, DEFAULT_BUILD, getStats, PARTS } from './data'
+import { COURSES, DEFAULT_BUILD, getStats } from './data'
 import { CHEER_COOLDOWN_SECONDS, cheerRace, COUNTDOWN_SECONDS, createRace, getRank, LANE_OFFSETS, isRaceSettled, laneAfterChanges, lanePosition, stepRace } from './race'
 import type { Build, RaceEvent, RaceState } from './types'
 
@@ -51,17 +51,25 @@ describe('mini-4wd automatic race', () => {
   })
 
   test.each(COURSES)('$id: tuning can win, and different builds change the finishing rank', course => {
+    // Full 625-combination Cartesian check lives in race.full.test.ts (slow project).
+    const representativeBuilds: Build[] = [
+      DEFAULT_BUILD,
+      SAFE,
+      FAST,
+      { body: 'shark', motor: 'rocket', tires: 'slick', rollers: 'gold', color: 'red' },
+      { body: 'shark', motor: 'dash', tires: 'sponge', rollers: 'wide', color: 'mint' },
+      { body: 'wing', motor: 'rocket', tires: 'big', rollers: 'wide', color: 'white' },
+      { body: 'truck', motor: 'torque', tires: 'big', rollers: 'wide', color: 'blue' },
+      { body: 'wing', motor: 'dash', tires: 'spike', rollers: 'double', color: 'yellow' },
+    ]
     const ranks = new Set<number>()
-    for (const body of PARTS.body) for (const motor of PARTS.motor) {
-      for (const tires of PARTS.tires) for (const rollers of PARTS.rollers) {
-        const build = { ...DEFAULT_BUILD, body: body.id, motor: motor.id, tires: tires.id, rollers: rollers.id }
-        const race = createRace(course, build)
-        finish(race, .1)
-        expect(race.phase, JSON.stringify(build)).toBe('finished')
-        ranks.add(getRank(race))
-      }
+    for (const build of representativeBuilds) {
+      const race = createRace(course, build)
+      finish(race, .1)
+      expect(race.phase, JSON.stringify(build)).toBe('finished')
+      ranks.add(getRank(race))
     }
-    expect(ranks, 'At least one available parts combination must be able to win').toContain(1)
+    expect(ranks, 'At least one representative build must be able to win').toContain(1)
     expect(ranks.size, 'Parts choices must affect the outcome, rather than always winning or losing').toBeGreaterThan(1)
   })
 

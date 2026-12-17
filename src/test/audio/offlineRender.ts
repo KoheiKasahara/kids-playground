@@ -29,15 +29,30 @@ export type RenderOptions = {
   duration: number
 }
 
+type ResolvedConnection = {
+  source: NodeState
+  start: number
+  end: number
+}
+
 type NodeState = {
   node: FakeAudioNode
   output: Float32Array
   input: Float32Array
+  activeInputs: ResolvedConnection[]
+  silent: boolean
   phase: number
   bufferPosition: number
   filter: { x1: number; x2: number; y1: number; y2: number }
   delayLine?: Float32Array
   delayWrite: number
+}
+
+function clearOutput(state: NodeState): void {
+  if (!state.silent) {
+    state.output.fill(0)
+    state.silent = true
+  }
 }
 
 export function renderMono(context: FakeAudioContext, options: RenderOptions): Float32Array {
@@ -54,6 +69,8 @@ export function renderMono(context: FakeAudioContext, options: RenderOptions): F
       node,
       output: new Float32Array(QUANTUM),
       input: new Float32Array(QUANTUM),
+      activeInputs: [],
+      silent: true,
       phase: 0,
       bufferPosition: node instanceof FakeAudioBufferSourceNode && node.buffer ? node.startOffset * node.buffer.sampleRate : 0,
       filter: { x1: 0, x2: 0, y1: 0, y2: 0 },
@@ -63,47 +80,100 @@ export function renderMono(context: FakeAudioContext, options: RenderOptions): F
       delayWrite: 0,
     })
   }
+  const paramInputs = new Map<FakeAudioParam, ResolvedConnection[]>()
+  for (const node of order) {
+    const state = states.get(node)!
+    for (const connection of node.inputs) {
+      const source = states.get(connection.from)
+      if (source) state.activeInputs.push({ source, start: connection.start, end: connection.end })
+    }
+    for (const value of Object.values(node)) {
+      if (!(value instanceof FakeAudioParam) || value.inputs.length === 0) continue
+      const resolved: ResolvedConnection[] = []
+      for (const connection of value.inputs) {
+        const source = states.get(connection.from)
+        if (source) resolved.push({ source, start: connection.start, end: connection.end })
+      }
+      if (resolved.length > 0) paramInputs.set(value, resolved)
+    }
+  }
+  const sinkInputs: ResolvedConnection[] = []
+  for (const sink of options.sinks) {
+    for (const connection of sink.inputs) {
+      const source = states.get(connection.from)
+      if (source) sinkInputs.push({ source, start: connection.start, end: connection.end })
+    }
+  }
+  const delayNodes = order.filter((node): node is FakeDelayNode => node instanceof FakeDelayNode)
+
   const paramScratch = new Map<FakeAudioParam, Float32Array>()
+  const blockDuration = QUANTUM / sampleRate
   const param = (target: FakeAudioParam, blockStart: number): Float32Array => {
     let values = paramScratch.get(target)
     if (!values) {
       values = new Float32Array(QUANTUM)
       paramScratch.set(target, values)
     }
-    fillParam(target, blockStart, sampleRate, values, relevant, states)
+    fillParam(target, blockStart, blockStart + blockDuration, sampleRate, values, paramInputs.get(target))
     return values
   }
 
   for (let offset = 0; offset < totalSamples; offset += QUANTUM) {
     const blockStart = options.from + offset / sampleRate
+    const blockEnd = blockStart + blockDuration
     for (const node of order) {
       const state = states.get(node)!
       if (node instanceof FakeDelayNode) {
         readDelay(state, node, param(node.delayTime, blockStart), sampleRate)
+        state.silent = false
         continue
       }
-      sumInputs(state, relevant, states, blockStart)
-      if (node instanceof FakeOscillatorNode) renderOscillator(state, node, blockStart, sampleRate, param)
-      else if (node instanceof FakeAudioBufferSourceNode) renderBufferSource(state, node, blockStart, sampleRate, param)
-      else if (node instanceof FakeGainNode) {
-        const gain = param(node.gain, blockStart)
-        for (let i = 0; i < QUANTUM; i++) state.output[i] = state.input[i] * gain[i]
-      } else if (node instanceof FakeBiquadFilterNode) renderBiquad(state, node, blockStart, sampleRate, param)
-      else state.output.set(state.input) // 合成に効かないノード（パンなど）は素通しにする
+      if (node instanceof FakeOscillatorNode) {
+        renderOscillator(state, node, blockStart, blockEnd, sampleRate, param, paramInputs)
+        continue
+      }
+      if (node instanceof FakeAudioBufferSourceNode) {
+        renderBufferSource(state, node, blockStart, blockEnd, sampleRate, param)
+        continue
+      }
+      const hasInput = sumInputs(state, blockStart)
+      if (node instanceof FakeGainNode) {
+        if (!hasInput) {
+          clearOutput(state)
+          continue
+        }
+        const constGain = !paramInputs.has(node.gain) ? node.gain.constantValueInRange(blockStart, blockEnd) : undefined
+        if (constGain !== undefined) {
+          if (constGain === 0) {
+            clearOutput(state)
+            continue
+          }
+          for (let i = 0; i < QUANTUM; i++) state.output[i] = state.input[i] * constGain
+          state.silent = false
+        } else {
+          const gain = param(node.gain, blockStart)
+          for (let i = 0; i < QUANTUM; i++) state.output[i] = state.input[i] * gain[i]
+          state.silent = false
+        }
+      } else if (node instanceof FakeBiquadFilterNode) {
+        renderBiquad(state, node, hasInput, blockStart, sampleRate, param)
+      } else if (!hasInput) {
+        clearOutput(state)
+      } else {
+        state.output.set(state.input) // 合成に効かないノード（パンなど）は素通しにする
+        state.silent = false
+      }
     }
     // DelayNode は「過去の入力」だけを出すので、全ノードを処理し終えてから今回の入力を書き込む。
-    for (const node of order) {
-      if (!(node instanceof FakeDelayNode)) continue
+    for (const node of delayNodes) {
       const state = states.get(node)!
-      sumInputs(state, relevant, states, blockStart)
+      if (!sumInputs(state, blockStart)) state.input.fill(0)
       writeDelay(state)
     }
-    for (const sink of options.sinks) {
-      for (const connection of sink.inputs) {
-        if (!relevant.has(connection.from) || !isActive(connection, blockStart)) continue
-        const source = states.get(connection.from)!.output
-        for (let i = 0; i < QUANTUM; i++) mix[offset + i] += source[i]
-      }
+    for (const connection of sinkInputs) {
+      if (connection.source.silent || !isActive(connection, blockStart)) continue
+      const source = connection.source.output
+      for (let i = 0; i < QUANTUM; i++) mix[offset + i] += source[i]
     }
   }
   return mix
@@ -179,46 +249,108 @@ function isActive(connection: { start: number; end: number }, time: number): boo
   return connection.start <= time + 1e-9 && time < connection.end
 }
 
-function sumInputs(state: NodeState, relevant: Set<FakeAudioNode>, states: Map<FakeAudioNode, NodeState>, blockStart: number): void {
-  state.input.fill(0)
-  for (const connection of state.node.inputs) {
-    if (!relevant.has(connection.from) || !isActive(connection, blockStart)) continue
-    const source = states.get(connection.from)!.output
-    for (let i = 0; i < QUANTUM; i++) state.input[i] += source[i]
+function sumInputs(state: NodeState, blockStart: number): boolean {
+  let hasInput = false
+  for (const connection of state.activeInputs) {
+    if (connection.source.silent || !isActive(connection, blockStart)) continue
+    const source = connection.source.output
+    if (!hasInput) {
+      state.input.set(source)
+      hasInput = true
+    } else {
+      for (let i = 0; i < QUANTUM; i++) state.input[i] += source[i]
+    }
   }
+  return hasInput
 }
 
 function fillParam(
   target: FakeAudioParam,
   blockStart: number,
+  blockEnd: number,
   sampleRate: number,
   out: Float32Array,
-  relevant: Set<FakeAudioNode>,
-  states: Map<FakeAudioNode, NodeState>,
+  connections: readonly ResolvedConnection[] | undefined,
 ): void {
-  if (target.hasAutomation()) {
-    for (let i = 0; i < QUANTUM; i++) out[i] = target.valueAt(blockStart + i / sampleRate)
+  const constant = target.constantValueInRange(blockStart, blockEnd)
+  if (constant !== undefined) {
+    out.fill(constant)
   } else {
-    out.fill(target.valueAt(blockStart))
+    for (let i = 0; i < QUANTUM; i++) out[i] = target.valueAt(blockStart + i / sampleRate)
   }
-  for (const connection of target.inputs) {
-    if (!relevant.has(connection.from) || !isActive(connection, blockStart)) continue
-    const source = states.get(connection.from)!.output
+  if (!connections) return
+  for (const connection of connections) {
+    if (connection.source.silent || !isActive(connection, blockStart)) continue
+    const source = connection.source.output
     for (let i = 0; i < QUANTUM; i++) out[i] += source[i]
   }
 }
 
 type ParamReader = (target: FakeAudioParam, blockStart: number) => Float32Array
 
-function renderOscillator(state: NodeState, node: FakeOscillatorNode, blockStart: number, sampleRate: number, param: ParamReader): void {
-  const output = state.output
-  output.fill(0)
+function renderOscillator(
+  state: NodeState,
+  node: FakeOscillatorNode,
+  blockStart: number,
+  blockEnd: number,
+  sampleRate: number,
+  param: ParamReader,
+  paramInputs: ReadonlyMap<FakeAudioParam, ResolvedConnection[]>,
+): void {
   const start = node.startTime ?? Infinity
-  const blockEnd = blockStart + QUANTUM / sampleRate
-  if (blockEnd <= start || blockStart >= node.stopTime) return
-  const frequency = param(node.frequency, blockStart)
-  const detune = node.detune.hasAutomation() || node.detune.inputs.length > 0 ? param(node.detune, blockStart) : undefined
+  if (blockEnd <= start || blockStart >= node.stopTime) {
+    clearOutput(state)
+    return
+  }
+  const output = state.output
   const nyquist = sampleRate / 2
+  const constFreq = !paramInputs.has(node.frequency) ? node.frequency.constantValueInRange(blockStart, blockEnd) : undefined
+  const constDetune = !paramInputs.has(node.detune) ? node.detune.constantValueInRange(blockStart, blockEnd) : undefined
+
+  if (constFreq !== undefined && constDetune !== undefined) {
+    const hz = constDetune === 0 ? constFreq : constFreq * 2 ** (constDetune / 1200)
+    if (!Number.isFinite(hz) || Math.abs(hz) >= nyquist) {
+      clearOutput(state)
+      return
+    }
+    const table = waveTable(node, Math.abs(hz), nyquist)
+    const phaseStep = hz / sampleRate
+    let phase = state.phase
+    if (blockStart >= start && blockEnd <= node.stopTime) {
+      for (let i = 0; i < QUANTUM; i++) {
+        const position = phase * TABLE_SIZE
+        const index = Math.floor(position)
+        const fraction = position - index
+        const a = table[index & TABLE_MASK]
+        const b = table[(index + 1) & TABLE_MASK]
+        output[i] = a + (b - a) * fraction
+        phase += phaseStep
+        phase -= Math.floor(phase)
+      }
+    } else {
+      output.fill(0)
+      for (let i = 0; i < QUANTUM; i++) {
+        const time = blockStart + i / sampleRate
+        if (time < start || time >= node.stopTime) continue
+        const position = phase * TABLE_SIZE
+        const index = Math.floor(position)
+        const fraction = position - index
+        const a = table[index & TABLE_MASK]
+        const b = table[(index + 1) & TABLE_MASK]
+        output[i] = a + (b - a) * fraction
+        phase += phaseStep
+        phase -= Math.floor(phase)
+      }
+    }
+    state.phase = phase
+    state.silent = false
+    return
+  }
+
+  output.fill(0)
+  const frequency = param(node.frequency, blockStart)
+  const detune = node.detune.hasAutomation() || paramInputs.has(node.detune) ? param(node.detune, blockStart) : undefined
+  let wrote = false
   for (let i = 0; i < QUANTUM; i++) {
     const time = blockStart + i / sampleRate
     if (time < start || time >= node.stopTime) continue
@@ -236,22 +368,33 @@ function renderOscillator(state: NodeState, node: FakeOscillatorNode, blockStart
     output[i] = a + (b - a) * fraction
     state.phase += hz / sampleRate
     state.phase -= Math.floor(state.phase)
+    wrote = true
   }
+  state.silent = !wrote
 }
 
-function renderBufferSource(state: NodeState, node: FakeAudioBufferSourceNode, blockStart: number, sampleRate: number, param: ParamReader): void {
-  const output = state.output
-  output.fill(0)
+function renderBufferSource(
+  state: NodeState,
+  node: FakeAudioBufferSourceNode,
+  blockStart: number,
+  blockEnd: number,
+  sampleRate: number,
+  param: ParamReader,
+): void {
   const buffer = node.buffer
   const start = node.startTime ?? Infinity
-  if (!buffer || buffer.length === 0) return
-  const blockEnd = blockStart + QUANTUM / sampleRate
-  if (blockEnd <= start || blockStart >= node.stopTime) return
+  if (!buffer || buffer.length === 0 || blockEnd <= start || blockStart >= node.stopTime || (!node.loop && state.bufferPosition >= buffer.length)) {
+    clearOutput(state)
+    return
+  }
+  const output = state.output
+  output.fill(0)
   const rate = param(node.playbackRate, blockStart)
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
   const step = buffer.sampleRate / sampleRate
   const loopStart = node.loop && node.loopEnd > node.loopStart ? node.loopStart * buffer.sampleRate : 0
   const loopEnd = node.loop && node.loopEnd > node.loopStart ? Math.min(buffer.length, node.loopEnd * buffer.sampleRate) : buffer.length
+  let wrote = false
   for (let i = 0; i < QUANTUM; i++) {
     const time = blockStart + i / sampleRate
     if (time < start || time >= node.stopTime) continue
@@ -272,16 +415,30 @@ function renderBufferSource(state: NodeState, node: FakeAudioBufferSourceNode, b
     }
     output[i] = sample / channels.length
     state.bufferPosition = position + rate[i] * step
+    wrote = true
   }
+  state.silent = !wrote
 }
 
-function renderBiquad(state: NodeState, node: FakeBiquadFilterNode, blockStart: number, sampleRate: number, param: ParamReader): void {
+function renderBiquad(
+  state: NodeState,
+  node: FakeBiquadFilterNode,
+  hasInput: boolean,
+  blockStart: number,
+  sampleRate: number,
+  param: ParamReader,
+): void {
+  const s = state.filter
+  if (!hasInput && s.x1 === 0 && s.x2 === 0 && s.y1 === 0 && s.y2 === 0) {
+    clearOutput(state)
+    return
+  }
+  if (!hasInput) state.input.fill(0)
   // 係数は 32 サンプルごとに更新する（周波数スイープでも十分滑らかで、計算量を抑えられる）。
   const frequency = param(node.frequency, blockStart)
   const q = param(node.Q, blockStart)
   const gain = param(node.gain, blockStart)
   const detune = param(node.detune, blockStart)
-  const s = state.filter
   let coefficients = biquadCoefficients(node.type, frequency[0] * 2 ** (detune[0] / 1200), q[0], gain[0], sampleRate)
   for (let i = 0; i < QUANTUM; i++) {
     if (i > 0 && i % 32 === 0) coefficients = biquadCoefficients(node.type, frequency[i] * 2 ** (detune[i] / 1200), q[i], gain[i], sampleRate)
@@ -294,6 +451,13 @@ function renderBiquad(state: NodeState, node: FakeBiquadFilterNode, blockStart: 
     s.y1 = Number.isFinite(y) ? y : 0
     state.output[i] = s.y1
   }
+  if (!hasInput && Math.abs(s.y1) < 1e-15 && Math.abs(s.y2) < 1e-15) {
+    s.x1 = 0
+    s.x2 = 0
+    s.y1 = 0
+    s.y2 = 0
+  }
+  state.silent = false
 }
 
 /** Web Audio 仕様（Audio EQ Cookbook 準拠）の BiquadFilter 係数。a0 で正規化して返す。 */

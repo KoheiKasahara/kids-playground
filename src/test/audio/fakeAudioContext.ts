@@ -96,6 +96,43 @@ export class FakeAudioParam {
     return this.evaluate(time, this.events.length)
   }
 
+  /**
+   * [startTime, endTime) の区間全体でオートメーション値が一定ならその値を返す。
+   * 変化する可能性がある場合は undefined を返し、サンプル単位の評価へフォールバックする。
+   */
+  constantValueInRange(startTime: number, endTime: number): number | undefined {
+    const events = this.events
+    const limit = events.length
+    if (limit === 0) return this.intrinsicValue
+    let last = -1
+    for (let i = 0; i < limit; i++) {
+      if (events[i].time <= startTime) last = i
+      else break
+    }
+    const next = last + 1 < limit ? events[last + 1] : undefined
+    if (next) {
+      if (next.time < endTime) return undefined
+      if ((next.type === 'linear' || next.type === 'exp') && this.rampStart(last, next).time < endTime) {
+        return undefined
+      }
+    }
+    if (last < 0) return this.intrinsicValue
+    const event = events[last]
+    switch (event.type) {
+      case 'set':
+      case 'linear':
+      case 'exp':
+        return event.value
+      case 'curve': {
+        if (event.values.length === 0) return this.intrinsicValue
+        if (startTime >= event.time + event.duration) return event.values[event.values.length - 1]
+        return undefined
+      }
+      case 'target':
+        return undefined
+    }
+  }
+
   private insert(event: ParamEvent): void {
     if (!Number.isFinite(event.time)) throw new TypeError('AudioParam: time must be finite')
     // 同じ時刻のイベントは後から足したものを後ろへ置く（仕様の挿入規則）。

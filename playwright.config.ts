@@ -14,6 +14,9 @@ export default defineConfig({
   reporter: process.env.CI ? 'line' : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
+    // PWA・オフライン検証以外のテストで毎回全ゲームの事前キャッシュが並走しないようにする。
+    // Service Worker を使う仕様（pwa-reliability / physics-offline / quiz-lazy-loading の該当ケース）で個別に 'allow' を指定する。
+    serviceWorkers: 'block',
     // 動き続ける3D画面のfilmstripを保存しない。DOM・操作・ソースと失敗時PNGは残す。
     trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true, sources: true, attachments: false },
     screenshot: 'only-on-failure',
