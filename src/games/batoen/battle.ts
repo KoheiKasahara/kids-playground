@@ -1,4 +1,4 @@
-import { CHARACTERS, ERASERS, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, type CharacterId, type EraserKind, type Mark, type Move, type PickableCharacter } from './characters'
+import { CHARACTERS, ERASERS, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, RECOIL_DAMAGE, type CharacterId, type EraserKind, type Mark, type Move, type PickableCharacter } from './characters'
 
 export const SEATS = [0, 1, 2, 3] as const
 export type Seat = typeof SEATS[number]
@@ -7,6 +7,13 @@ export type Seat = typeof SEATS[number]
 export const CRITICAL_CHANCE = 1 / 8
 /** どくが つづく 自分の手番の数。 */
 export const POISON_TURNS = 3
+/** えんぴつが たって とまる 確率。けしごむは たたない。 */
+export const STAND_CHANCE = 1 / 40
+/** ピンチで かくせいする HPの わりあい（さいだいHPの 1/3 いか）。 */
+export const AWAKEN_RATIO = 1 / 3
+/** かくせいで いりょくが あがる こうげきの 回数と、あがる いりょく。 */
+export const AWAKEN_ATTACKS = 3
+export const AWAKEN_BONUS = 1
 
 export type Fighter = {
   seat: Seat
@@ -23,6 +30,10 @@ export type Fighter = {
   charged: boolean
   /** つぎに うける こうげきを はねかえす。自分の手番が くると きえる。 */
   reflect: boolean
+  /** ピンチの かくせいを もう つかった。1たいせんに 1回だけ。 */
+  awakened: boolean
+  /** かくせいで いりょくが あがる のこりの こうげき回数。 */
+  awake: number
   eraserKind: EraserKind
   /** 1回だけ ふれる けしごむが まだ 手もとに ある。 */
   eraser: boolean
@@ -31,7 +42,8 @@ export type Fighter = {
 export type Tool = 'pencil' | 'eraser'
 /** じっさいに ふった もの。えんぴつか、けしごむの しゅるい。 */
 export type RolledItem = 'pencil' | EraserKind
-type Roll = { tool: RolledItem; faceIndex: number; move: Move; critical: boolean }
+/** `standing` は えんぴつが たった とき。`faceIndex` は ころがる 見た目にだけ つかう。 */
+type Roll = { tool: RolledItem; faceIndex: number; move: Move; critical: boolean; standing: boolean }
 type Condition = 'poison' | 'sleep'
 export type Impact = {
   seat: Seat
@@ -41,6 +53,8 @@ export type Impact = {
   reflected?: boolean
   /** あらたに かかった じょうたい。 */
   condition?: Condition
+  /** この こうかで ピンチに なって かくせいした。 */
+  awakened?: boolean
 }
 export type BattleEffect = {
   move: Move
@@ -48,6 +62,8 @@ export type BattleEffect = {
   critical?: boolean
   /** 手番の はじめに おきた どく・ねむり。わざの 結果では ない。 */
   status?: Condition
+  /** えんぴつが たって でた とくべつな こうげき。 */
+  standing?: boolean
 }
 type Phase =
   | { kind: 'ready' }
@@ -59,11 +75,15 @@ export type Battle = {
   fighters: readonly Fighter[]
   order: readonly Seat[]
   turn: Seat
+  /** 1 は とけいまわり、-1 は はんたいまわり。じゅんばん ぎゃくてんで かわる。 */
+  direction: 1 | -1
   phase: Phase
 }
 
 export const POISON_TICK: Move = { name: 'どくの ダメージ', kind: 'miss' }
 export const SLEEP_SKIP: Move = { name: 'ぐうぐう… 1回 おやすみ', kind: 'miss' }
+/** えんぴつが たった ときの とくべつな こうげき。 */
+export const STAND_MOVE: Move = { name: 'えんぴつが たった！', kind: 'attack', target: 'all', power: 3 }
 
 function shuffle<T>(values: readonly T[], random: () => number): T[] {
   const result = [...values]
@@ -80,6 +100,7 @@ export function createFighter(seat: Seat, id: PickableCharacter, eraserKind = RE
   const { maxHp, mark } = CHARACTERS[id]
   return {
     seat, character: id, hp: maxHp, maxHp, mark, guard: 0, poison: 0, asleep: false, charged: false, reflect: false,
+    awakened: false, awake: 0,
     eraserKind, eraser: true,
   }
 }
@@ -93,6 +114,7 @@ export function createBattle(player: PickableCharacter, random = Math.random, er
     fighters: SEATS.map(seat => seat === 0 ? createFighter(seat, player, eraser) : createFighter(seat, choices[seat])),
     order,
     turn: order[0],
+    direction: 1,
     phase: { kind: 'ready' },
   }
 }
@@ -102,23 +124,24 @@ export function facesFor(character: CharacterId, item: RolledItem): readonly Mov
 }
 
 /**
- * えんぴつか けしごむを ふる。`sample` で面を、`criticalSample` で かいしんかどうかを きめる。
- * けしごむは 1回 ふると なくなる。
+ * えんぴつか けしごむを ふる。`sample` で面を、`criticalSample` で かいしんかどうかを、
+ * `standSample` で えんぴつが たつかどうかを きめる。けしごむは 1回 ふると なくなる。
  */
-export function startRoll(battle: Battle, sample: number, criticalSample = 1, tool: Tool = 'pencil'): Battle {
+export function startRoll(battle: Battle, sample: number, criticalSample = 1, tool: Tool = 'pencil', standSample = 1): Battle {
   if (battle.phase.kind !== 'ready') return battle
   const fighter = battle.fighters[battle.turn]
   if (tool === 'eraser' && !fighter.eraser) return battle
   const item: RolledItem = tool === 'eraser' ? fighter.eraserKind : 'pencil'
   const faces = facesFor(fighter.character, item)
   const faceIndex = Math.floor(sample * faces.length)
-  const move = faces[faceIndex]
-  const critical = move.kind === 'attack' && move.power > 0 &&
+  const standing = item === 'pencil' && standSample < STAND_CHANCE
+  const move = standing ? STAND_MOVE : faces[faceIndex]
+  const critical = !standing && move.kind === 'attack' && move.power > 0 &&
     (move.effect === 'critical' || criticalSample < CRITICAL_CHANCE)
   return {
     ...battle,
     fighters: tool === 'eraser' ? updateFighter(battle, fighter.seat, { eraser: false }) : battle.fighters,
-    phase: { kind: 'rolling', roll: { tool: item, faceIndex, move, critical } },
+    phase: { kind: 'rolling', roll: { tool: item, faceIndex, move, critical, standing } },
   }
 }
 
@@ -141,9 +164,25 @@ export function targetsFor(battle: Battle, move: Move): readonly Seat[] {
 
 const choosesOne = (move: Move) => move.kind === 'mimic' || (move.kind === 'attack' && move.target === 'single')
 
-/** いりょく。かいしんと ちからためは それぞれ もとの いりょくを 1回ぶん たす。 */
-export function attackPower(power: number, critical: boolean, charged: boolean): number {
-  return power * (1 + Number(critical) + Number(charged))
+/**
+ * いりょく。かくせいちゅうは もとの いりょくに +1 し、
+ * かいしんと ちからためは それぞれ その いりょくを 1回ぶん たす。
+ */
+export function attackPower(power: number, critical: boolean, charged: boolean, awake = false): number {
+  if (power === 0) return 0
+  return (power + (awake ? AWAKEN_BONUS : 0)) * (1 + Number(critical) + Number(charged))
+}
+
+/** HPが へって ピンチに なった人を 1回だけ かくせいさせ、その席の こうかに しるしを つける。 */
+function awaken(before: readonly Fighter[], fighters: Fighter[], impacts: Impact[]) {
+  for (const [seat, fighter] of fighters.entries()) {
+    const pinch = fighter.hp > 0 && fighter.hp <= fighter.maxHp * AWAKEN_RATIO
+    if (fighter.awakened || !pinch || fighter.hp >= before[seat].hp) continue
+    fighters[seat] = { ...fighter, awakened: true, awake: AWAKEN_ATTACKS }
+    const index = impacts.findIndex(impact => impact.seat === fighter.seat)
+    if (index >= 0) impacts[index] = { ...impacts[index], awakened: true }
+    else impacts.push({ seat: fighter.seat, delta: 0, blocked: 0, awakened: true })
+  }
 }
 
 function afflict(fighter: Fighter, condition: Condition | undefined): Fighter {
@@ -151,12 +190,14 @@ function afflict(fighter: Fighter, condition: Condition | undefined): Fighter {
   return condition === 'poison' ? { ...fighter, poison: POISON_TURNS } : { ...fighter, asleep: true }
 }
 
-function applyAttack(battle: Battle, move: Extract<Move, { kind: 'attack' }>, targets: readonly Seat[], critical: boolean): Battle {
+function applyAttack(
+  battle: Battle, move: Extract<Move, { kind: 'attack' }>, targets: readonly Seat[], critical: boolean, standing: boolean,
+): Battle {
   const fighters = [...battle.fighters]
   let attacker = fighters[battle.turn]
-  const power = attackPower(move.power, critical, attacker.charged)
+  const power = attackPower(move.power, critical, attacker.charged, attacker.awake > 0)
   const condition = move.effect === 'poison' || move.effect === 'sleep' ? move.effect : undefined
-  if (move.power > 0 && targets.length > 0) attacker = { ...attacker, charged: false }
+  if (move.power > 0 && targets.length > 0) attacker = { ...attacker, charged: false, awake: Math.max(0, attacker.awake - 1) }
   const impacts: Impact[] = []
   let dealt = 0
   let bounced = 0
@@ -181,19 +222,27 @@ function applyAttack(battle: Battle, move: Extract<Move, { kind: 'attack' }>, ta
     impacts.push({ seat, delta: -damage, blocked, ...(condition && hit.hp > 0 ? { condition } : {}) })
   }
   const healing = move.effect === 'drain' && attacker.hp > 0 ? Math.min(attacker.maxHp - attacker.hp, dealt) : 0
-  attacker = { ...attacker, hp: attacker.hp + healing }
+  // A reckless blow costs its user only when it lands on someone, and never fells them.
+  const landed = impacts.some(impact => !impact.reflected)
+  const recoil = move.effect === 'recoil' && landed && attacker.hp > 1 ? Math.min(RECOIL_DAMAGE, attacker.hp - 1) : 0
+  attacker = { ...attacker, hp: attacker.hp + healing - recoil }
   fighters[battle.turn] = attacker
-  if (bounced > 0 || healing > 0 || bouncedCondition) {
+  if (bounced > 0 || healing > 0 || recoil > 0 || bouncedCondition) {
     impacts.push({
-      seat: battle.turn, delta: healing - bounced, blocked: 0,
+      seat: battle.turn, delta: healing - bounced - recoil, blocked: 0,
       ...(bouncedCondition && attacker.hp > 0 ? { condition: bouncedCondition } : {}),
     })
   }
-  return { ...battle, fighters, phase: { kind: 'effect', effect: { move, impacts, ...(critical ? { critical } : {}) } } }
+  awaken(battle.fighters, fighters, impacts)
+  return {
+    ...battle,
+    fighters,
+    phase: { kind: 'effect', effect: { move, impacts, ...(critical ? { critical } : {}), ...(standing ? { standing } : {}) } },
+  }
 }
 
-function applyMove(battle: Battle, move: Move, targets: readonly Seat[], critical = false): Battle {
-  if (move.kind === 'attack') return applyAttack(battle, move, targets, critical)
+function applyMove(battle: Battle, move: Move, targets: readonly Seat[], critical = false, standing = false): Battle {
+  if (move.kind === 'attack') return applyAttack(battle, move, targets, critical, standing)
   const impacts: Impact[] = []
   const self = battle.fighters[battle.turn]
   let changed: Fighter = self
@@ -210,11 +259,13 @@ function applyMove(battle: Battle, move: Move, targets: readonly Seat[], critica
     case 'reflect': changed = { ...self, reflect: true }; break
     case 'mimic': if (targets[0] !== undefined) changed = { ...self, character: battle.fighters[targets[0]].character }; break
     case 'again':
+    case 'reverse':
     case 'miss':
       break
   }
   const fighters = battle.fighters.map(fighter => fighter.seat === self.seat ? changed : fighter)
-  return { ...battle, fighters, phase: { kind: 'effect', effect: { move, impacts } } }
+  const direction = move.kind === 'reverse' ? -battle.direction as Battle['direction'] : battle.direction
+  return { ...battle, fighters, direction, phase: { kind: 'effect', effect: { move, impacts } } }
 }
 
 export function resolveRoll(battle: Battle, cpuSample: number): Battle {
@@ -225,7 +276,7 @@ export function resolveRoll(battle: Battle, cpuSample: number): Battle {
     if (battle.turn === 0) return { ...battle, phase: { kind: 'targeting', roll } }
     return applyMove(battle, roll.move, [targets[Math.floor(cpuSample * targets.length)]], roll.critical)
   }
-  return applyMove(battle, roll.move, targets, roll.critical)
+  return applyMove(battle, roll.move, targets, roll.critical, roll.standing)
 }
 
 export function chooseTarget(battle: Battle, seat: Seat): Battle {
@@ -244,11 +295,14 @@ function beginTurn(battle: Battle, seat: Seat, checkPoison: boolean): Battle {
   const fighter = battle.fighters[seat]
   if (checkPoison && fighter.poison > 0) {
     const damage = fighter.hp > 1 ? 1 : 0
+    const fighters = [...updateFighter(battle, seat, { hp: fighter.hp - damage, poison: fighter.poison - 1 })]
+    const impacts: Impact[] = [{ seat, delta: -damage, blocked: 0 }]
+    awaken(battle.fighters, fighters, impacts)
     return {
       ...battle,
       turn: seat,
-      fighters: updateFighter(battle, seat, { hp: fighter.hp - damage, poison: fighter.poison - 1 }),
-      phase: { kind: 'effect', effect: { move: POISON_TICK, impacts: [{ seat, delta: -damage, blocked: 0 }], status: 'poison' } },
+      fighters,
+      phase: { kind: 'effect', effect: { move: POISON_TICK, impacts, status: 'poison' } },
     }
   }
   if (fighter.asleep) {
@@ -272,9 +326,10 @@ export function nextTurn(battle: Battle): Battle {
   const current = battle.fighters[battle.turn]
   if (current.hp > 0 && effect.status === 'poison') return beginTurn(battle, battle.turn, false)
   if (current.hp > 0 && !effect.status && effect.move.kind === 'again') return { ...battle, phase: { kind: 'ready' } }
-  // Walk clockwise from the current seat so a fighter felled on its own turn still passes on.
+  // Walk in the current direction from the current seat so a fighter felled on its own turn still passes on.
   const start = battle.order.indexOf(battle.turn)
-  const next = [1, 2, 3].map(step => battle.order[(start + step) % battle.order.length])
+  const size = battle.order.length
+  const next = [1, 2, 3].map(step => battle.order[((start + step * battle.direction) % size + size) % size])
     .find(seat => battle.fighters[seat].hp > 0) as Seat
   return beginTurn({ ...battle, fighters: updateFighter(battle, next, { guard: 0, reflect: false }) }, next, true)
 }

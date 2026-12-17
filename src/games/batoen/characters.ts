@@ -9,8 +9,11 @@ export type CharacterId = PickableCharacter | Transformation
 export type Mark = '○' | '△' | '■'
 export type Target = 'single' | 'all' | Mark
 
-/** どく・ねむり・HPをすう・かならず かいしん の追加効果。 */
-export type AttackEffect = 'poison' | 'sleep' | 'drain' | 'critical'
+/** どく・ねむり・HPをすう・かならず かいしん・すてみ（じぶんにも はんどう）の追加効果。 */
+export type AttackEffect = 'poison' | 'sleep' | 'drain' | 'critical' | 'recoil'
+
+/** すてみの こうげきで じぶんが うける ダメージ（すてみでは HP1より へらない）。 */
+export const RECOIL_DAMAGE = 2
 
 export type Move = { name: string } & (
   | { kind: 'attack'; target: Target; power: number; effect?: AttackEffect }
@@ -18,7 +21,8 @@ export type Move = { name: string } & (
   | { kind: 'transform'; form: Transformation }
   // charge: つぎの こうげきを 2ばい、reflect: つぎに うける こうげきを はねかえす
   // again: もういちど ふる、mimic: えらんだ あいての すがたと 6つのわざを まねる
-  | { kind: 'charge' | 'reflect' | 'again' | 'mimic' }
+  // reverse: 手番の まわる むきを ぎゃくに する
+  | { kind: 'charge' | 'reflect' | 'again' | 'mimic' | 'reverse' }
   | { kind: 'miss' }
 )
 
@@ -41,6 +45,7 @@ const charge = (name: string): Move => ({ name, kind: 'charge' })
 const reflect = (name: string): Move => ({ name, kind: 'reflect' })
 const again = (name: string): Move => ({ name, kind: 'again' })
 const mimic = (name: string): Move => ({ name, kind: 'mimic' })
+const reverse = (name: string): Move => ({ name, kind: 'reverse' })
 // Only heavy hitters and transformed forms carry a blank face, as the price of their strong moves.
 const miss: Move = { name: 'ミス', kind: 'miss' }
 
@@ -49,7 +54,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
     name: '燈騎士', mark: '○', maxHp: 12,
     faces: [
       single('ほのおぎり', 3),
-      single('けんのひとふり', 2),
+      single('すてみぎり', 4, 'recoil'),
       attack('ひかりのつき', '○', 2),
       guard('たてのかまえ', 2),
       charge('ちからため'),
@@ -83,7 +88,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
     faces: [
       single('みずのやり', 2),
       attack('うずしお', '△', 2),
-      all('なみしぶき', 1),
+      reverse('さかしお'),
       heal('しおのいのり', 2),
       single('あわのゆりかご', 1, 'sleep'),
       guard('みずのかべ', 1),
@@ -94,7 +99,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
     faces: [
       single('つのとっしん', 4),
       single('かけぬけ', 3),
-      single('ひづめげり', 2),
+      single('すてみとっしん', 5, 'recoil'),
       attack('はいいろのつの', '○', 2),
       all('じめんゆらし', 1),
       miss,
@@ -148,7 +153,7 @@ export const CHARACTERS: Readonly<Record<CharacterId, Character>> = {
     name: '黒曜の楽師', mark: '○', maxHp: 14,
     faces: [
       single('ひびくおと', 2),
-      attack('かげのねいろ', '△', 2),
+      reverse('さかさのうた'),
       all('おとのなみ', 1),
       heal('いやしのうた', 2),
       all('ねむりのうた', 0, 'sleep'),
@@ -260,6 +265,7 @@ export function faceLabel(move: Move): string {
         case 'sleep': return move.power > 0 ? `${base} ＋ねむり` : `${target}を ねむらせる`
         case 'drain': return `${base} ＋HPを すう`
         case 'critical': return `${base} かならず かいしん`
+        case 'recoil': return `${base} じぶんにも${RECOIL_DAMAGE}`
         default: return base
       }
     }
@@ -270,6 +276,7 @@ export function faceLabel(move: Move): string {
     case 'reflect': return 'こうげきを はねかえす'
     case 'again': return 'もういちど ふる'
     case 'mimic': return 'あいての すがたを まねる'
+    case 'reverse': return 'じゅんばんを ぎゃくに'
     case 'miss': return 'こうかなし'
   }
 }

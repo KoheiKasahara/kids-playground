@@ -97,6 +97,7 @@ function FighterConditions({ fighter }: { fighter: Fighter }) {
     fighter.asleep && { key: 'sleep', text: 'Zz', label: 'ねむり' },
     fighter.charged && { key: 'charge', text: '×2', label: 'ちからため' },
     fighter.reflect && { key: 'reflect', text: '↩', label: 'はねかえし' },
+    fighter.awake > 0 && { key: 'awake', text: `⚡${fighter.awake}`, label: `かくせい のこり${fighter.awake}かい` },
   ].filter(item => item !== false)
   return items.map(item => (
     <span key={item.key} className={styles.condition} data-condition={item.key} aria-label={item.label}>{item.text}</span>
@@ -110,18 +111,23 @@ function actionNotice(battle: Battle): string | undefined {
     return `${phase.roll.critical ? 'かいしん！ ' : ''}${phase.roll.move.name} ・ ${what}`
   }
   if (phase.kind === 'effect') {
-    const { move, impacts, critical, status } = phase.effect
-    if (status) return move.name
+    const { move, impacts, critical, status, standing } = phase.effect
+    const awakened = impacts.filter(impact => impact.awakened).map(impact => seatLabel(impact.seat))
+    const awakening = awakened.length > 0 ? ` ・ ${awakened.join('・')}が かくせい！` : ''
+    if (status) return `${move.name}${awakening}`
     if (move.kind === 'attack' && impacts.length === 0) return 'あいてが いない'
+    if (move.kind === 'reverse') return `${move.name} ・ じゅんばんが ぎゃくに なった！`
     if (move.kind === 'heal' && impacts[0]?.delta === 0) return 'HPは まんたん'
     if (move.kind === 'again') return `${move.name} ・ もういちど ふれる！`
     if (move.kind === 'mimic') return `${move.name} ・ ${CHARACTERS[battle.fighters[battle.turn].character].name}に なった`
     const reflected = impacts.some(impact => impact.reflected)
-    const actor = `${seatLabel(battle.turn)}の ${move.name}`
+    const actor = standing ? `${seatLabel(battle.turn)}の だいこうげき` : `${seatLabel(battle.turn)}の ${move.name}`
     const hitSeats = impacts.filter(impact => impact.seat !== battle.turn).map(impact => impact.seat)
     const targets = move.kind === 'attack' && move.target === 'all' && hitSeats.length > 1 ? 'みんな' : hitSeats.map(seatLabel).join('・')
     const line = move.kind === 'attack' && targets ? `${actor} ➜ ${targets}` : actor
-    return `${critical ? 'かいしんの いちげき！ ' : ''}${line}${reflected ? ' ・ はねかえされた！' : ''}`
+    const recoil = move.kind === 'attack' && move.effect === 'recoil' ? -(impacts.find(impact => impact.seat === battle.turn)?.delta ?? 0) : 0
+    const opening = standing ? 'えんぴつが たった！ ' : critical ? 'かいしんの いちげき！ ' : ''
+    return `${opening}${line}${reflected ? ' ・ はねかえされた！' : ''}${recoil > 0 ? ` ・ じぶんにも ${recoil}` : ''}${awakening}`
   }
   return undefined
 }
@@ -286,6 +292,7 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
         <div id="batoen-turn" className={styles.turnBanner} data-player={battle.turn === 0} role="status">
           <strong>{turnLabel(battle.turn)}</strong>
           <span>{CHARACTERS[battle.fighters[battle.turn].character].name}</span>
+          {battle.direction < 0 && <span className={styles.direction}>↺ はんたいまわり</span>}
         </div>
       )}
       {battle.fighters.map(fighter => {
@@ -315,6 +322,7 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
             data-defeated={fighter.hp === 0}
             data-motion={motion}
             data-role={role}
+            data-awake={fighter.awake > 0 && fighter.hp > 0}
             style={fighterMotionStyle(fighter.seat, battle, geometry)}
             disabled={!target}
             aria-label={label}
@@ -335,6 +343,9 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
                 {conditionPopup[impact.condition]}
               </span>
             )}
+            {impact?.awakened && (
+              <span className={styles.conditionPopup} data-condition="awake" aria-hidden="true">かくせい！</span>
+            )}
           </button>
         )
       })}
@@ -345,16 +356,21 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
   )
 }
 
-function effectSounds({ move, impacts, critical, status }: BattleEffect): BatoenSound[] {
+function effectSounds(effect: BattleEffect): BatoenSound[] {
+  const sounds = moveSounds(effect)
+  return effect.impacts.some(impact => impact.awakened) ? [...sounds, 'awaken'] : sounds
+}
+
+function moveSounds({ move, impacts, critical, status, standing }: BattleEffect): BatoenSound[] {
   if (status) return [status]
   if (impacts.some(impact => impact.reflected)) return ['reflect']
   if (move.kind === 'attack') {
     if (impacts.length === 0) return []
-    const hit: BatoenSound = critical ? 'critical' : 'attack'
+    const hit: BatoenSound = standing ? 'stand' : critical ? 'critical' : 'attack'
     return move.effect === 'poison' || move.effect === 'sleep' ? [hit, move.effect] : [hit]
   }
   switch (move.kind) {
-    case 'heal': case 'guard': case 'transform': case 'charge': case 'again': return [move.kind]
+    case 'heal': case 'guard': case 'transform': case 'charge': case 'again': case 'reverse': return [move.kind]
     case 'mimic': return ['transform']
     case 'reflect': return ['guard']
     case 'miss': return []
@@ -434,7 +450,7 @@ export default function BatoenPlay() {
 
     const delay = (autoRoll ? CPU_TURN_NOTICE_MS : strikesOf(battle).length > 0 ? ATTACK_EFFECT_MS : EFFECT_MS) * timeScale
     const timer = window.setTimeout(() => {
-      const next = autoRoll ? startRoll(battle, Math.random(), Math.random(), cpuTool(battle)) : nextTurn(battle)
+      const next = autoRoll ? startRoll(battle, Math.random(), Math.random(), cpuTool(battle), Math.random()) : nextTurn(battle)
       setBattle(latest => latest === battle ? next : latest)
     }, delay)
     return () => window.clearTimeout(timer)
@@ -471,10 +487,11 @@ export default function BatoenPlay() {
     if (tool === 'eraser') playBatoenSound('eraser')
     const sample = Math.random()
     const criticalSample = Math.random()
+    const standSample = Math.random()
     setBattle(current => {
       if (!current) return current
-      if (current.turn === 0) return startRoll(current, sample, criticalSample, tool)
-      return cpuMode === 'tap' ? startRoll(current, sample, criticalSample, cpuTool(current)) : current
+      if (current.turn === 0) return startRoll(current, sample, criticalSample, tool, standSample)
+      return cpuMode === 'tap' ? startRoll(current, sample, criticalSample, cpuTool(current), standSample) : current
     })
   }
 
@@ -583,6 +600,7 @@ export default function BatoenPlay() {
       {battle && phase?.kind === 'rolling' && (
         <PencilRollDialog
           characterId={battle.fighters[battle.turn].character} tool={phase.roll.tool} faceIndex={phase.roll.faceIndex} critical={phase.roll.critical}
+          standing={phase.roll.standing}
           turnLabel={turnLabel(battle.turn)} human={playerTurn}
           active={active} timeScale={timeScale} reducedMotion={reducedMotion} onFinish={finishRoll}
         />

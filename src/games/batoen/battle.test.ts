@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  attackPower, chooseTarget, cpuTool, createBattle, CRITICAL_CHANCE, nextTurn, POISON_TICK, POISON_TURNS, resolveRoll, SEATS,
-  SLEEP_SKIP, startRoll, targetsFor, type Battle, type Fighter, type Seat, type Tool,
+  attackPower, AWAKEN_ATTACKS, chooseTarget, cpuTool, createBattle, CRITICAL_CHANCE, nextTurn, POISON_TICK, POISON_TURNS, resolveRoll, SEATS,
+  SLEEP_SKIP, STAND_CHANCE, STAND_MOVE, startRoll, targetsFor, type Battle, type Fighter, type Seat, type Tool,
 } from './battle'
 import {
-  CHARACTERS, ERASER_KINDS, ERASER_NAME_LIMIT, ERASERS, faceLabel, PICKABLE_CHARACTERS, RECOMMENDED_ERASER,
+  CHARACTERS, ERASER_KINDS, ERASER_NAME_LIMIT, ERASERS, faceLabel, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, RECOIL_DAMAGE,
   type CharacterId, type Move,
 } from './characters'
 import { CHARACTER_ART } from './art'
@@ -58,7 +58,7 @@ describe('バトエンのキャラと六面', () => {
     const battle = encounter('whelp', 'knight', 'bard', 'automaton')
     for (const [index, move] of CHARACTERS.whelp.faces.entries()) {
       const rolled = startRoll(battle, sampleFace(index))
-      expect(rolled.phase).toEqual({ kind: 'rolling', roll: { tool: 'pencil', faceIndex: index, move, critical: false } })
+      expect(rolled.phase).toEqual({ kind: 'rolling', roll: { tool: 'pencil', faceIndex: index, move, critical: false, standing: false } })
       expect(startRoll(rolled, 0)).toBe(rolled)
     }
   })
@@ -162,7 +162,7 @@ describe('4人たいせん', () => {
     const battle = condition(encounter('whelp', 'knight', 'falconer', 'automaton'), 0, { hp: 2, eraserKind: 'heal' })
     expect(battle.fighters.every(fighter => fighter.eraser)).toBe(true)
     const rolled = startRoll(battle, sampleFace(0), 1, 'eraser')
-    expect(rolled.phase).toEqual({ kind: 'rolling', roll: { tool: 'heal', faceIndex: 0, move: ERASERS.heal.faces[0], critical: false } })
+    expect(rolled.phase).toEqual({ kind: 'rolling', roll: { tool: 'heal', faceIndex: 0, move: ERASERS.heal.faces[0], critical: false, standing: false } })
     expect(rolled.fighters.map(fighter => fighter.eraser)).toEqual([false, true, true, true])
     const healed = resolveRoll(rolled, 0)
     expect(healed.fighters[0].hp).toBe(8)
@@ -205,13 +205,18 @@ describe('4人たいせん', () => {
       for (let turn = 0; turn < 500 && battle.phase.kind !== 'finished'; turn += 1) {
         expect(battle.fighters[battle.turn].hp).toBeGreaterThan(0)
         const tool = battle.turn === 0 ? (random() < .3 ? 'eraser' : 'pencil') : cpuTool(battle)
-        const rolled = startRoll(battle, random(), random(), tool)
+        // Stand far more often than in play so every gimmick shows up in the run.
+        const rolled = startRoll(battle, random(), random(), tool, random() * .2)
         battle = resolveRoll(rolled.phase.kind === 'rolling' ? rolled : startRoll(battle, random(), random()), random())
         if (battle.phase.kind === 'targeting') {
           battle = chooseTarget(battle, targetsFor(battle, battle.phase.roll.move)[0])
         }
         expect(battle.phase.kind).toBe('effect')
-        for (const fighter of battle.fighters) expect(fighter.hp).toBeGreaterThanOrEqual(0)
+        for (const fighter of battle.fighters) {
+          expect(fighter.hp).toBeGreaterThanOrEqual(0)
+          expect(fighter.awake).toBeGreaterThanOrEqual(0)
+          expect(fighter.awake).toBeLessThanOrEqual(fighter.awakened ? AWAKEN_ATTACKS : 0)
+        }
         battle = nextTurn(battle)
         // どく・ねむりの 手番は わざを ふらずに すすむ。
         while (battle.phase.kind === 'effect') battle = nextTurn(battle)
@@ -349,5 +354,78 @@ describe('バトエンの ギミック', () => {
     expect(faceLabel(CHARACTERS.archer.faces[2])).toBe('あいて1体に2 かならず かいしん')
     expect(faceLabel(CHARACTERS.shadow.faces[0])).toBe('あいての すがたを まねる')
     expect(faceLabel(CHARACTERS.knight.faces[4])).toBe('つぎの こうげき 2ばい')
+    expect(faceLabel(CHARACTERS.elk.faces[2])).toBe(`あいて1体に5 じぶんにも${RECOIL_DAMAGE}`)
+    expect(faceLabel(CHARACTERS.priestess.faces[2])).toBe('じゅんばんを ぎゃくに')
+  })
+
+  it('すてみは あてた ときだけ じぶんも ダメージを うけ、HP1より へらない', () => {
+    const battle = encounter('elk', 'knight', 'falconer', 'automaton')
+    const reckless = chooseTarget(roll(battle, 2), 1)
+    expect(reckless.fighters.map(fighter => fighter.hp)).toEqual([13 - RECOIL_DAMAGE, 12 - 5, 8, 15])
+    expect(reckless.phase).toMatchObject({ effect: { impacts: [{ seat: 1, delta: -5 }, { seat: 0, delta: -RECOIL_DAMAGE }] } })
+    expect(chooseTarget(roll(condition(battle, 0, { hp: 2 }), 2), 1).fighters[0].hp).toBe(1)
+    const last = chooseTarget(roll(condition(battle, 0, { hp: 1 }), 2), 1)
+    expect(last.fighters[0].hp).toBe(1)
+    expect(last.phase).toMatchObject({ effect: { impacts: [{ seat: 1, delta: -5 }] } })
+    // はねかえされたら すてみの はんどうは なく、はねかえりだけ うける。
+    const bounced = chooseTarget(roll(condition(battle, 3, { reflect: true }), 2), 3)
+    expect(bounced.fighters[0].hp).toBe(13 - 5)
+  })
+
+  it('じゅんばん ぎゃくてんで 手番が はんたいまわりになり、もういちど つかうと もどる', () => {
+    const battle = encounter('priestess', 'knight', 'bard', 'automaton')
+    const reversed = roll(battle, 2)
+    expect(reversed.direction).toBe(-1)
+    expect(reversed.phase).toMatchObject({ kind: 'effect', effect: { move: { kind: 'reverse' }, impacts: [] } })
+    const next = nextTurn(reversed)
+    expect(next.turn).toBe(3)
+    // はんたいまわりでも たおれた 席は とばす。
+    expect(nextTurn(condition(reversed, 3, { hp: 0 })).turn).toBe(2)
+    const bard = nextTurn({ ...next, phase: { kind: 'effect', effect: { move: CHARACTERS.elk.faces[5], impacts: [] } } })
+    expect(bard.turn).toBe(2)
+    const back = roll(bard, 1)
+    expect(back.direction).toBe(1)
+    expect(nextTurn(back).turn).toBe(3)
+  })
+
+  it('えんぴつが たつと あいて全員に とくべつな こうげき。けしごむは たたない', () => {
+    const battle = condition(encounter('whelp', 'knight', 'falconer', 'automaton'), 3, { guard: 2 })
+    const rolled = startRoll(battle, sampleFace(5), 0, 'pencil', STAND_CHANCE - .001)
+    expect(rolled.phase).toMatchObject({ roll: { standing: true, critical: false, faceIndex: 5, move: STAND_MOVE } })
+    expect(startRoll(battle, sampleFace(5), 1, 'pencil', STAND_CHANCE).phase).toMatchObject({ roll: { standing: false } })
+    expect(startRoll(battle, sampleFace(5), 1, 'eraser', 0).phase).toMatchObject({ roll: { standing: false } })
+    const stood = resolveRoll(rolled, 0)
+    expect(stood.fighters.map(fighter => fighter.hp)).toEqual([11, 12 - 3, 8 - 3, 15 - 1])
+    expect(stood.phase).toMatchObject({ kind: 'effect', effect: { standing: true, move: STAND_MOVE } })
+  })
+
+  it('ピンチで 1回だけ かくせいし、つぎの こうげき3回の いりょくが あがる', () => {
+    expect(attackPower(2, false, false, true)).toBe(3)
+    expect(attackPower(2, true, false, true)).toBe(6)
+    expect(attackPower(0, false, false, true)).toBe(0)
+    const battle = condition(encounter('elk', 'knight', 'falconer', 'automaton'), 1, { hp: 6 })
+    const pinch = chooseTarget(roll(battle, 1), 1)
+    expect(pinch.fighters[1]).toMatchObject({ hp: 3, awakened: true, awake: AWAKEN_ATTACKS })
+    expect(pinch.phase).toMatchObject({ effect: { impacts: [{ seat: 1, delta: -3, awakened: true }] } })
+    // かくせいした 燈騎士の ほのおぎりは 3+1。
+    let knight: Battle = { ...pinch, turn: 1, phase: { kind: 'ready' } }
+    for (let attack = 1; attack <= AWAKEN_ATTACKS + 1; attack += 1) {
+      const hit = roll(knight, 0, 1, .999)
+      const bonus = attack <= AWAKEN_ATTACKS ? 1 : 0
+      expect(knight.fighters[3].hp - hit.fighters[3].hp).toBe(3 + bonus)
+      expect(hit.fighters[1].awake).toBe(Math.max(0, AWAKEN_ATTACKS - attack))
+      knight = { ...hit, phase: { kind: 'ready' } }
+    }
+    // もう いちど ピンチに なっても かくせいは しない。
+    const again = roll({ ...knight, turn: 0 }, 3)
+    expect(again.fighters[1]).toMatchObject({ hp: 1, awake: 0 })
+    expect(again.phase).not.toMatchObject({ effect: { impacts: [{ awakened: true }] } })
+  })
+
+  it('どくで ピンチに なっても かくせいする', () => {
+    const battle = condition(encounter('whelp', 'knight', 'falconer', 'automaton'), 1, { hp: 5, poison: 1 })
+    const tick = nextTurn({ ...battle, phase: { kind: 'effect', effect: { move: CHARACTERS.elk.faces[5], impacts: [] } } })
+    expect(tick.fighters[1]).toMatchObject({ hp: 4, awakened: true, awake: AWAKEN_ATTACKS })
+    expect(tick.phase).toMatchObject({ effect: { status: 'poison', impacts: [{ seat: 1, delta: -1, awakened: true }] } })
   })
 })
