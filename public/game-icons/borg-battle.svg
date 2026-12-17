@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="0.18" y2="1">
+      <stop stop-color="#394f83"/>
+      <stop offset=".62" stop-color="#183354"/>
+      <stop offset="1" stop-color="#132042"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="rotate(16 50 50)">
+        <rect x="12" y="19" width="76" height="19" rx="4" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+        <rect x="12" y="63" width="76" height="19" rx="4" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M14 37L26 49L10 65M86 37L74 49L90 65M22 82L33 71M78 82L67 71" fill="none" stroke="#19274b" stroke-width="6"/>
+        <ellipse cx="50" cy="61" rx="27" ry="28" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M50 58V88" fill="none" stroke="#19274b" stroke-width="3"/>
+        <path d="M44 41V21L33 10L48 14L66 8L56 22V41Z" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="50" cy="44" rx="23" ry="14" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="38" cy="43" rx="5" ry="5" fill="url(#gold)"/>
+        <ellipse cx="62" cy="43" rx="5" ry="5" fill="url(#gold)"/>
+        <path d="M32 63v7" fill="none" stroke="#fff" stroke-width="4"/>
+        <path d="M30 55L50 65L70 55L50 81Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M36 43h6M58 43h6" fill="none" stroke="#9fffff" stroke-width="5"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

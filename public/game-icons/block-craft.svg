@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="lime" x2="0.18" y2="1">
+      <stop stop-color="#d5ff65"/>
+      <stop offset=".62" stop-color="#65d83a"/>
+      <stop offset="1" stop-color="#0eae5a"/>
+    </linearGradient>
+    <linearGradient id="brown" x2="0.18" y2="1">
+      <stop stop-color="#ffcb79"/>
+      <stop offset=".62" stop-color="#b3592a"/>
+      <stop offset="1" stop-color="#c46427"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <path d="M11 30L50 10L89 30V72L50 90L11 72Z" fill="url(#brown)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M11 30L50 10L89 30L50 50Z" fill="url(#lime)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M50 50L89 30V72L50 90Z" fill="url(#brown)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M19 42V58" fill="none" stroke="#fff" stroke-width="4"/>
+      <path d="M11 30L50 50L89 30V46L78 52V62L67 67V55L50 65L32 57V65L21 60V49L11 44Z" fill="url(#lime)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M56 75l7 -3M33 71l7 4" fill="none" stroke="#ffb967" stroke-width="4"/>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

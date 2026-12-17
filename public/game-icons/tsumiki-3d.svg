@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="orange" x2="0.18" y2="1">
+      <stop stop-color="#ffcf45"/>
+      <stop offset=".62" stop-color="#ff7b25"/>
+      <stop offset="1" stop-color="#ee4120"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="pink" x2="0.18" y2="1">
+      <stop stop-color="#ffbdd5"/>
+      <stop offset=".62" stop-color="#ff8493"/>
+      <stop offset="1" stop-color="#f54688"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0.18" y2="1">
+      <stop stop-color="#dbffff"/>
+      <stop offset=".62" stop-color="#65e4ff"/>
+      <stop offset="1" stop-color="#29b5eb"/>
+    </linearGradient>
+    <linearGradient id="cream" x2="0.18" y2="1">
+      <stop stop-color="#fffcdc"/>
+      <stop offset=".62" stop-color="#ffe2a6"/>
+      <stop offset="1" stop-color="#ffc276"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="translate(31 66) scale(0.56) translate(-50 -50)">
+        <path d="M11 30L50 10L89 30V72L50 90L11 72Z" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M11 30L50 10L89 30L50 50Z" fill="url(#sky)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M50 50L89 30V72L50 90Z" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M19 42V58" fill="none" stroke="#fff" stroke-width="4"/>
+      </g>
+      <g transform="translate(70 66) scale(0.56) translate(-50 -50)">
+        <path d="M11 30L50 10L89 30V72L50 90L11 72Z" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M11 30L50 10L89 30L50 50Z" fill="url(#cream)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M50 50L89 30V72L50 90Z" fill="url(#orange)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M19 42V58" fill="none" stroke="#fff" stroke-width="4"/>
+      </g>
+      <g transform="translate(50 33) scale(0.56) translate(-50 -50)">
+        <path d="M11 30L50 10L89 30V72L50 90L11 72Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M11 30L50 10L89 30L50 50Z" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M50 50L89 30V72L50 90Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M19 42V58" fill="none" stroke="#fff" stroke-width="4"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

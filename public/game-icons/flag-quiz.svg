@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="lime" x2="0.18" y2="1">
+      <stop stop-color="#d5ff65"/>
+      <stop offset=".62" stop-color="#65d83a"/>
+      <stop offset="1" stop-color="#0eae5a"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="translate(41 59) scale(0.92) translate(-50 -50)">
+        <ellipse cx="50" cy="50" rx="36" ry="36" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M18 38Q27 18 47 16L43 30L31 35L34 43L47 48L51 58L40 75L35 59L25 54Z M64 20Q81 28 84 48L73 45L63 56L55 38Z M64 64L75 58L79 66L68 76Z" fill="url(#lime)" stroke="#19274b" stroke-width="1.5"/>
+        <path d="M33 28L41 24" fill="none" stroke="#fff" stroke-width="4"/>
+      </g>
+      <g transform="translate(66 35) scale(0.8) translate(-50 -50)">
+        <path d="M22 15V86" fill="none" stroke="#19274b" stroke-width="6"/>
+        <path d="M23 18C44 3 57 33 83 16V59C57 77 45 46 23 61Z" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="52" cy="40" rx="12" ry="13" fill="url(#red)"/>
+        <ellipse cx="22" cy="14" rx="5" ry="5" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>
