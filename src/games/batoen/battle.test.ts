@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  attackPower, chooseTarget, createBattle, CRITICAL_CHANCE, nextTurn, POISON_TICK, POISON_TURNS, resolveRoll, SEATS,
-  SLEEP_SKIP, startRoll, targetsFor, type Battle, type Fighter, type Seat,
+  attackPower, chooseTarget, cpuTool, createBattle, CRITICAL_CHANCE, nextTurn, POISON_TICK, POISON_TURNS, resolveRoll, SEATS,
+  SLEEP_SKIP, startRoll, targetsFor, type Battle, type Fighter, type Seat, type Tool,
 } from './battle'
-import { CHARACTERS, faceLabel, PICKABLE_CHARACTERS, type CharacterId } from './characters'
+import {
+  CHARACTERS, ERASER_KINDS, ERASER_NAME_LIMIT, ERASERS, faceLabel, PICKABLE_CHARACTERS, RECOMMENDED_ERASER,
+  type CharacterId, type Move,
+} from './characters'
 import { CHARACTER_ART } from './art'
 
 const noSwap = () => .999
@@ -25,7 +28,9 @@ function condition(battle: Battle, seat: Seat, changes: Partial<Fighter>): Battl
   return { ...battle, fighters: battle.fighters.map(fighter => fighter.seat === seat ? { ...fighter, ...changes } : fighter) }
 }
 
-const useFace = (battle: Battle, face: number, cpuSample = 0) => resolveRoll(startRoll(battle, sampleFace(face)), cpuSample)
+const useFace = (battle: Battle, face: number, cpuSample = 0, tool: Tool = 'pencil') =>
+  resolveRoll(startRoll(battle, sampleFace(face), 1, tool), cpuSample)
+const miss: Move = { name: 'ミス', kind: 'miss' }
 
 describe('バトエンのキャラと六面', () => {
   it('11体と変身先に絵と6つの面があり、編成と手番に重複がない', () => {
@@ -53,9 +58,37 @@ describe('バトエンのキャラと六面', () => {
     const battle = encounter('whelp', 'knight', 'bard', 'automaton')
     for (const [index, move] of CHARACTERS.whelp.faces.entries()) {
       const rolled = startRoll(battle, sampleFace(index))
-      expect(rolled.phase).toEqual({ kind: 'rolling', roll: { faceIndex: index, move, critical: false } })
+      expect(rolled.phase).toEqual({ kind: 'rolling', roll: { tool: 'pencil', faceIndex: index, move, critical: false } })
       expect(startRoll(rolled, 0)).toBe(rolled)
     }
+  })
+
+  it('ミスは一撃の重いキャラと変身後にだけ1つあり、けしごむにはない', () => {
+    const withMiss = Object.entries(CHARACTERS)
+      .filter(([, character]) => character.faces.some(move => move.kind === 'miss'))
+      .map(([id]) => id)
+    expect(withMiss).toEqual(['elk', 'archer', 'dragon', 'storm'])
+    for (const id of withMiss) {
+      const faces = CHARACTERS[id as CharacterId].faces
+      expect(faces.filter(move => move.kind === 'miss')).toHaveLength(1)
+      expect(Math.max(...faces.map(move => move.kind === 'attack' ? move.power : 0))).toBeGreaterThanOrEqual(3)
+    }
+    for (const kind of ERASER_KINDS) {
+      expect(ERASERS[kind].faces).toHaveLength(6)
+      expect(ERASERS[kind].faces.some(move => move.kind === 'miss')).toBe(false)
+      for (const move of ERASERS[kind].faces) expect([...move.name].length).toBeLessThanOrEqual(ERASER_NAME_LIMIT)
+    }
+  })
+
+  it('キャラごとにおすすめのけしごむがあり、プレイヤーだけ別の種類に変えられる', () => {
+    expect(Object.keys(RECOMMENDED_ERASER).sort()).toEqual([...PICKABLE_CHARACTERS].sort())
+    expect(new Set(Object.values(RECOMMENDED_ERASER))).toEqual(new Set(ERASER_KINDS))
+    const recommended = createBattle('whelp', noSwap)
+    expect(recommended.fighters.map(fighter => [fighter.eraserKind, fighter.eraser]))
+      .toEqual(recommended.fighters.map(fighter => [RECOMMENDED_ERASER[fighter.character as keyof typeof RECOMMENDED_ERASER], true]))
+    const swapped = createBattle('whelp', noSwap, 'attack')
+    expect(swapped.fighters[0].eraserKind).toBe('attack')
+    expect(swapped.fighters.slice(1)).toEqual(recommended.fighters.slice(1))
   })
 })
 
@@ -63,7 +96,7 @@ describe('4人たいせん', () => {
   it('最初の席から時計回りに一周し、倒れた席を飛ばす', () => {
     for (const sample of [0, .25, .5, .75, .999]) {
       const battle = createBattle('whelp', () => sample)
-      const effect = { kind: 'effect', effect: { move: CHARACTERS.whelp.faces[5], impacts: [] } } as const
+      const effect = { kind: 'effect', effect: { move: miss, impacts: [] } } as const
       let current: Battle = battle
       for (let step = 1; step <= 4; step++) {
         current = nextTurn({ ...current, phase: effect })
@@ -110,9 +143,9 @@ describe('4人たいせん', () => {
     const blocked = chooseTarget(useFace(battle, 1), 1)
     expect(blocked.fighters[1]).toMatchObject({ hp: 12, guard: 0 })
     expect(blocked.phase).toMatchObject({ effect: { impacts: [{ blocked: 1, delta: -0 }] } })
-    const missed = useFace(battle, 5)
-    expect(missed.fighters[1].guard).toBe(2)
-    expect(nextTurn(missed).fighters[1].guard).toBe(0)
+    const guarded = useFace(battle, 5)
+    expect(guarded.fighters.map(fighter => fighter.guard)).toEqual([1, 2, 0, 0])
+    expect(nextTurn(guarded).fighters[1].guard).toBe(0)
   })
 
   it('回復は最大HPで止まり、変身で姿と次の六面だけが切り替わる', () => {
@@ -123,6 +156,32 @@ describe('4人たいせん', () => {
     expect(useFace(next, 3).fighters.map(fighter => fighter.hp)).toEqual([5, 10, 6, 13])
     const nearlyFull = condition({ ...encounter('whelp', 'priestess', 'falconer', 'automaton'), turn: 1 }, 1, { hp: 8 })
     expect(useFace(nearlyFull, 3).fighters[1].hp).toBe(9)
+  })
+
+  it('けしごむは1かいだけ えんぴつの代わりに振れ、強い面がでる', () => {
+    const battle = condition(encounter('whelp', 'knight', 'falconer', 'automaton'), 0, { hp: 2, eraserKind: 'heal' })
+    expect(battle.fighters.every(fighter => fighter.eraser)).toBe(true)
+    const rolled = startRoll(battle, sampleFace(0), 1, 'eraser')
+    expect(rolled.phase).toEqual({ kind: 'rolling', roll: { tool: 'heal', faceIndex: 0, move: ERASERS.heal.faces[0], critical: false } })
+    expect(rolled.fighters.map(fighter => fighter.eraser)).toEqual([false, true, true, true])
+    const healed = resolveRoll(rolled, 0)
+    expect(healed.fighters[0].hp).toBe(8)
+
+    const next = { ...healed, phase: { kind: 'ready' as const } }
+    expect(startRoll(next, 0, 1, 'eraser')).toBe(next)
+    const attacker = condition(battle, 0, { eraserKind: 'attack' })
+    expect(useFace(attacker, 3, 0, 'eraser').fighters.map(fighter => fighter.hp)).toEqual([2, 9, 5, 12])
+    expect(useFace(attacker, 0, 0, 'eraser').phase.kind).toBe('targeting')
+    const guarded = useFace(condition(battle, 0, { eraserKind: 'guard' }), 0, 0, 'eraser')
+    expect(guarded.fighters[0].guard).toBe(5)
+  })
+
+  it('CPUはHPが半分以下になったときだけ けしごむを使う', () => {
+    const battle = { ...encounter('whelp', 'knight', 'falconer', 'automaton'), turn: 1 as Seat }
+    expect(cpuTool(battle)).toBe('pencil')
+    expect(cpuTool(condition(battle, 1, { hp: 7 }))).toBe('pencil')
+    expect(cpuTool(condition(battle, 1, { hp: 6 }))).toBe('eraser')
+    expect(cpuTool(condition(battle, 1, { hp: 6, eraser: false }))).toBe('pencil')
   })
 
   it('最後の1体になれば勝利し、プレイヤーのHPが0になれば敗北する', () => {
@@ -145,7 +204,9 @@ describe('4人たいせん', () => {
       let battle = createBattle(id, random)
       for (let turn = 0; turn < 500 && battle.phase.kind !== 'finished'; turn += 1) {
         expect(battle.fighters[battle.turn].hp).toBeGreaterThan(0)
-        battle = resolveRoll(startRoll(battle, random(), random()), random())
+        const tool = battle.turn === 0 ? (random() < .3 ? 'eraser' : 'pencil') : cpuTool(battle)
+        const rolled = startRoll(battle, random(), random(), tool)
+        battle = resolveRoll(rolled.phase.kind === 'rolling' ? rolled : startRoll(battle, random(), random()), random())
         if (battle.phase.kind === 'targeting') {
           battle = chooseTarget(battle, targetsFor(battle, battle.phase.roll.move)[0])
         }
@@ -232,7 +293,7 @@ describe('バトエンの ギミック', () => {
     expect(poisoned.fighters[0]).toMatchObject({ hp: 9, poison: POISON_TURNS })
     const fromAutomaton = roll({ ...encounter('whelp', 'automaton', 'falconer', 'knight'), turn: 1 }, 3)
     expect(fromAutomaton.fighters[1].reflect).toBe(true)
-    const missed = { ...fromAutomaton, turn: 0 as const, phase: { kind: 'effect' as const, effect: { move: CHARACTERS.whelp.faces[5], impacts: [] } } }
+    const missed = { ...fromAutomaton, turn: 0 as const, phase: { kind: 'effect' as const, effect: { move: miss, impacts: [] } } }
     expect(nextTurn(missed)).toMatchObject({ turn: 1, phase: { kind: 'ready' } })
     expect(nextTurn(missed).fighters[1].reflect).toBe(false)
   })
@@ -259,6 +320,15 @@ describe('バトエンの ギミック', () => {
     const tailwind = roll(battle, 1)
     expect(tailwind.phase).toMatchObject({ kind: 'effect', effect: { move: { kind: 'again' } } })
     expect(nextTurn(tailwind)).toMatchObject({ turn: 0, phase: { kind: 'ready' } })
+  })
+
+  it('楽師のアンコールは ガードを残したまま 同じ人が続けて振る', () => {
+    const battle = { ...condition(encounter('whelp', 'bard', 'falconer', 'automaton'), 1, { guard: 1 }), turn: 1 as Seat }
+    const encore = roll(battle, 5)
+    expect(encore.phase).toMatchObject({ kind: 'effect', effect: { move: { kind: 'again', name: 'アンコール' } } })
+    const again = nextTurn(encore)
+    expect(again).toMatchObject({ turn: 1, phase: { kind: 'ready' } })
+    expect(again.fighters[1].guard).toBe(1)
   })
 
   it('かげうつしは えらんだ あいての すがたと わざを まね、HPと しるしは そのまま', () => {
