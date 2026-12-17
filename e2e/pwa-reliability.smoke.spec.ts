@@ -3,6 +3,8 @@ import { waitForOfflineReady, servePwaUpdateFixture } from './support/pwa'
 import { capturePageErrors } from './support/runtimeErrors'
 import { expectLiveApp } from './support/liveApp'
 
+test.use({ serviceWorkers: 'allow' })
+
 test('未訪問の3Dゲームをオフラインで開きGLBとWASMを使って遊べる', async ({ page, context }) => {
   test.setTimeout(120_000)
   const errors = capturePageErrors(page)

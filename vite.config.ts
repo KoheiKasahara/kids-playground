@@ -94,6 +94,9 @@ const plugins = [
 // 頼ると setupFiles 等が読み込まれず大量のテストが失敗する既知の問題があるため
 // （Issue #434 調査で47ファイル失敗を確認済み）、ここで一元管理した値を
 // 各 project へ明示的に渡す。
+// ビルド専用プラグイン（VitePWA / staticRoutePages / sitemapFile 等）は
+// テスト起動時の不要な初期化を避けるため渡さない。
+const testPlugins = [react(), threeGlobeUnusedDeps()]
 const testSetupFiles = ['./src/test/setup.ts']
 const testAlias = {
   'virtual:pwa-register/react': fileURLToPath(new URL('./src/test/pwaRegisterStub.ts', import.meta.url)),
@@ -143,6 +146,7 @@ const domIndependentTestTsxFiles = [
 // 件数が多いだけの通常ユニットテスト（komaWorld.test.ts 等）は含めない。
 const slowTestFiles = [
   'src/games/flag-pinball/pinballSimulation.full.test.ts',
+  'src/games/mini-4wd/race.full.test.ts',
   'src/games/domino-flag/dominoChain.test.ts',
   'src/games/domino-flag/dominoBigChain.test.ts',
   'src/games/domino-flag/dominoLongChain.test.ts',
@@ -207,14 +211,14 @@ export default defineConfig({
     projects: [
       {
         extends: false,
-        plugins,
+        plugins: testPlugins,
         test: {
           name: 'unit',
+          pool: 'threads',
           testTimeout: 30_000,
           hookTimeout: 30_000,
           environment: 'node',
           globals: true,
-          setupFiles: testSetupFiles,
           alias: testAlias,
           include: [
             'src/**/*.test.ts',
@@ -227,9 +231,10 @@ export default defineConfig({
       },
       {
         extends: false,
-        plugins,
+        plugins: testPlugins,
         test: {
           name: 'dom',
+          pool: 'threads',
           testTimeout: 30_000,
           hookTimeout: 30_000,
           environment: 'jsdom',
@@ -242,14 +247,14 @@ export default defineConfig({
       },
       {
         extends: false,
-        plugins,
+        plugins: testPlugins,
         test: {
           name: 'slow',
+          pool: 'threads',
           testTimeout: 30_000,
           hookTimeout: 30_000,
           environment: 'node',
           globals: true,
-          setupFiles: testSetupFiles,
           alias: testAlias,
           include: slowTestFiles,
         },
