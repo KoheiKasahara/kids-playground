@@ -40,11 +40,10 @@ export type GameIntroDefinition = {
 }
 
 export type GameCatalogEntry = {
-  /** ゲームID。URLのslugと同じ値を使う。 */
+  /** ゲームID。URLのslugと同じ値を使い、public/game-icons/<id>.svg にカード用の絵を置く。 */
   id: string
   slug: string
   title: string
-  emoji: string
   // 必須にすることで、ゲーム追加時にSEO定義を書き忘れると型エラーになり、
   // 検索結果に表示されないゲームが生まれてしまう事態を防ぐ。
   seo: GameSeoDefinition
@@ -67,7 +66,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'flag-quiz',
     slug: 'flag-quiz',
     title: 'こっきクイズ',
-    emoji: '🌏',
     seo: {
       headline: 'こっきクイズ｜世界の国旗を4択で当てる',
       description:
@@ -86,7 +84,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'flag-pinball',
     slug: 'flag-pinball',
     title: 'こっきピンボール',
-    emoji: '🎯',
     seo: {
       headline: 'こっきピンボール｜国旗ボールで点をねらう',
       description:
@@ -104,7 +101,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'flag-roll-adventure',
     slug: 'flag-roll-adventure',
     title: 'こっきコロコロぼうけん',
-    emoji: '🎢',
     seo: {
       headline: 'こっきコロコロぼうけん｜転がる国旗を見まもる',
       description:
@@ -122,7 +118,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'domino-flag',
     slug: 'domino-flag',
     title: 'こっきドミノ',
-    emoji: '🁣',
     seo: {
       headline: 'こっきドミノ｜国旗のドミノをたおす',
       description:
@@ -140,7 +135,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'flag-roll-maze',
     slug: 'flag-roll-maze',
     title: 'こっきころころめいろ',
-    emoji: '🌀',
     seo: {
       headline: 'こっきころころめいろ｜かたむけて転がす3Dめいろ',
       description:
@@ -158,7 +152,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'flag-roll-puzzle',
     slug: 'flag-roll-puzzle',
     title: 'こっきコロコロパズル',
-    emoji: '🧩',
     seo: {
       headline: 'こっきコロコロパズル｜板を置いて道をつくる',
       description:
@@ -176,7 +169,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'vegetable-quiz',
     slug: 'vegetable-quiz',
     title: 'おやさいクイズ',
-    emoji: '🥕',
     seo: {
       headline: 'おやさいクイズ｜やさいの名前を4択でおぼえる',
       description: 'やさいのイラストを見てなまえを答える、幼児向けの4択クイズです。なまえからイラストをえらぶモードもあり、身近なやさいを遊びながらおぼえられます。',
@@ -194,7 +186,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'fruit-quiz',
     slug: 'fruit-quiz',
     title: 'くだものクイズ',
-    emoji: '🍎',
     seo: {
       headline: 'くだものクイズ｜くだものの名前を4択でおぼえる',
       description:
@@ -213,7 +204,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'working-vehicle-quiz',
     slug: 'working-vehicle-quiz',
     title: 'はたらくくるまクイズ',
-    emoji: '🚒',
     seo: {
       headline: 'はたらくくるまクイズ｜働く車を4択で当てる',
       description:
@@ -231,7 +221,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'math-quiz',
     slug: 'math-quiz',
     title: 'さんすうクイズ',
-    emoji: '🔢',
     seo: {
       headline: 'さんすうクイズ｜たしざん・ひきざん・かけざん・わりざん',
       description:
@@ -249,7 +238,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'color-mix-quiz',
     slug: 'color-mix-quiz',
     title: 'いろまぜクイズ',
-    emoji: '🎨',
     seo: {
       headline: 'いろまぜクイズ｜絵の具をまぜた色を当てる',
       description: '絵の具をまぜたらどんな色になるかを、大きな色パネル4択からえらぶクイズです。文字が読めなくても色だけで答えられるので、未就学の子どもでも楽しめます。',
@@ -266,7 +254,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'prefecture-quiz',
     slug: 'prefecture-quiz',
     title: '都道府県クイズ',
-    emoji: '🗾',
     seo: {
       headline: '都道府県クイズ｜47都道府県の形と場所',
       description: '47都道府県のかたち・なまえ・場所を結びつけておぼえる10問クイズです。地方ごとに白地図へピースをはめる「パズル」でも遊べます。',
@@ -283,7 +270,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'world-travel-quiz',
     slug: 'world-travel-quiz',
     title: 'せかい旅行クイズ',
-    emoji: '✈️',
     seo: {
       headline: 'せかい旅行クイズ｜地図で世界の国をめぐる',
       description:
@@ -301,7 +287,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'japan-travel-quiz',
     slug: 'japan-travel-quiz',
     title: 'にほん旅行クイズ',
-    emoji: '🗾',
     seo: {
       headline: 'にほん旅行クイズ｜地図で日本を10県めぐる',
       description: '日本地図で光っている場所がどの県かを4択で答えながら、10けんを旅していくクイズです。旅をしながら、県のなまえと場所を自然におぼえられます。',
@@ -319,7 +304,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'piano-play',
     slug: 'piano-play',
     title: 'ピアノであそぼう',
-    emoji: '🎹',
     seo: {
       headline: 'ピアノであそぼう｜大きな鍵盤で自由演奏',
       description:
@@ -337,7 +321,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'earth-globe',
     slug: 'earth-globe',
     title: 'ちきゅうぎ',
-    emoji: '🌍',
     seo: {
       headline: 'ちきゅうぎ｜地球をまわして国をさがす',
       description: '3Dの地球儀を指でまわして、世界の国をさがしてながめられるあそびです。国をえらぶとなまえと国旗が出るので、クイズが苦手な子どもでも世界に親しめます。',
@@ -354,7 +337,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'planet-globe',
     slug: 'planet-globe',
     title: 'たいようけい',
-    emoji: '🪐',
     seo: {
       headline: 'たいようけい｜太陽と惑星をさわってまわす',
       description: '太陽・地球・木星・土星など11の天体を、3Dでさわってまわせる宇宙あそびです。天体の表面にある特徴をタップすると、よみあげ付きの説明カードが出ます。',
@@ -371,7 +353,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'koma-battle',
     slug: 'koma-battle',
     title: 'コマバトル',
-    emoji: '🌀',
     seo: {
       headline: 'コマバトル｜3Dのコマをまわして対戦する',
       description: '3Dの円形スタジアムで2このコマをまわして戦うあそびです。勢いよくぶつかりあったコマが、だんだん失速してぐらつき、たおれるまでを物理シミュレーションで楽しめます。',
@@ -389,7 +370,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'rail-builder',
     slug: 'rail-builder',
     title: '3Dせんろづくり',
-    emoji: '🚂',
     seo: {
       headline: '3Dせんろづくり｜線路をつないで電車を走らせる',
       description: '3Dの世界に線路をつないでコースをつくり、電車を走らせるあそびです。電車の数をふやしたり車庫を見たりしながら、自分だけの路線を自由に組み立てられます。',
@@ -407,7 +387,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'marble-course',
     slug: 'marble-course',
     title: '3Dビーだまコースづくり',
-    emoji: '🔮',
     seo: {
       headline: '3Dビーだまコースづくり｜パーツをつないで転がそう',
       description: 'まっすぐ・坂道・カーブ・分岐・ゴールを自由につなぐ、幼児向けの3Dビー玉あそびです。高さの違うコースを組み立て、ビー玉が重力で転がったり跳ねたりする様子を楽しめます。',
@@ -425,7 +404,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'car-road-builder',
     slug: 'car-road-builder',
     title: 'くるまのみちづくり',
-    emoji: '🚗',
     seo: {
       headline: 'くるまのみちづくり｜道をつないで車を走らせる',
       description: 'まっすぐな道やカーブをマス目に置いてつなぎ、くるまをスタートからゴールまで走らせる幼児向けの道づくりあそびです。',
@@ -443,7 +421,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'car-builder',
     slug: 'car-builder',
     title: '3Dクルマづくり',
-    emoji: '🚙',
     seo: {
       headline: '3Dクルマづくり｜自分だけの車をつくって走らせる',
       description:
@@ -462,7 +439,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'color-paint-puzzle',
     slug: 'color-paint-puzzle',
     title: 'うごくぬりえ',
-    emoji: '🖍️',
     seo: {
       headline: 'うごくぬりえ｜でんしゃ・ひこうき・ショベルカーなど22のぬりえ',
       description:
@@ -481,7 +457,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'tsumiki-bowling',
     slug: 'tsumiki-bowling',
     title: 'つみきボウリング',
-    emoji: '🎳',
     seo: {
       headline: 'つみきボウリング｜たまを打ち込んで積み木をくずす',
       description:
@@ -500,7 +475,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'block-puzzle',
     slug: 'block-puzzle',
     title: 'ブロックパズル',
-    emoji: '🧩',
     seo: {
       headline: 'ブロックパズル｜すきな形をならべる・おちてくるブロックをつむ',
       description:
@@ -519,7 +493,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'pukupuka-rescue',
     slug: 'pukupuka-rescue',
     title: 'ぷかぷかレスキュー',
-    emoji: '🛟',
     seo: {
       headline: 'ぷかぷかレスキュー｜水をふやしてアヒルと なかまを おうちへ',
       description:
@@ -538,7 +511,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'rhythm-pon',
     slug: 'rhythm-pon',
     title: 'リズム ぽんぽん',
-    emoji: '🥁',
     seo: {
       headline: 'リズム ぽんぽん｜クラシックでたたく幼児向けリズムゲーム',
       description: 'きらきらぼし・よろこびのうた・エリーゼのためになど有名なクラシック曲にあわせて、流れてくる音符がまるに来たら太鼓をタップする、4〜6歳向けのリズムゲームです。たたいた音がピアノのメロディになり、たいこ1つのかんたんモードから始められます。',
@@ -556,7 +528,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'origami-play',
     slug: 'origami-play',
     title: 'ぱたぱた おりがみ',
-    emoji: '🟧',
     seo: {
       headline: 'ぱたぱた おりがみ｜タップで楽しむ紙折りあそび',
       description: '好きな色の紙を選び、光るところをタップして正方形の紙から一折りずつ作る、4〜6歳向けの折り紙あそびです。5回で作れるきつねやチューリップから、22回折るつるまで挑戦できます。時間制限はなく、自分のペースで遊べます。',
@@ -574,7 +545,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'animal-bath',
     slug: 'animal-bath',
     title: 'どうぶつのおふろ',
-    emoji: '🛁',
     category: 'learning',
     seo: {
       headline: 'どうぶつのおふろ｜なでて洗うどうぶつのお世話あそび',
@@ -592,7 +562,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'snowball-roll',
     slug: 'snowball-roll',
     title: 'ゆきだまころころ',
-    emoji: '❄️',
     category: 'threeD',
     seo: {
       headline: 'ゆきだまころころ｜雪玉を転がして大きくする3Dあそび',
@@ -606,7 +575,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'magic-sandbox',
     slug: 'magic-sandbox',
     title: 'まほうのすなば',
-    emoji: '🏜️',
     category: 'learning',
     seo: {
       headline: 'まほうのすなば｜砂と水とたねをまぜる自由あそび',
@@ -620,7 +588,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'puni-slime',
     slug: 'puni-slime',
     title: 'ぷにぷにスライム',
-    emoji: '🫠',
     category: 'learning',
     seo: {
       headline: 'ぷにぷにスライム｜のばしてつぶす感触あそび',
@@ -634,7 +601,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'bento-builder',
     slug: 'bento-builder',
     title: '3Dおべんとうづくり',
-    emoji: '🍱',
     category: 'threeD',
     seo: {
       headline: '3Dおべんとうづくり｜おかずをつめる自由なおままごと',
@@ -652,7 +618,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'train-journey',
     slug: 'train-journey',
     title: 'でんしゃの たび',
-    emoji: '🚂',
     category: 'threeD',
     seo: {
       headline: 'でんしゃの たび｜橋・トンネル・都会を走る3D電車あそび',
@@ -670,7 +635,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'circuit-racing',
     slug: 'circuit-racing',
     title: 'サーキットレース',
-    emoji: '🏎️',
     seo: {
       headline: 'サーキットレース｜好きな車と色で3Dレースを楽しむ',
       description: 'スポーツカー・SUV・コンパクトカーから好きな車と色を選んで、サーキットを自動で走る様子を楽しむ幼児向け3Dゲームです。追走・固定・フリーカメラで、車ごとの速さや曲がり方の違いを眺められます。',
@@ -688,7 +652,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'oekaki-korokoro',
     slug: 'oekaki-korokoro',
     title: 'おえかきコロコロ',
-    emoji: '🎨',
     category: 'learning',
     seo: {
       headline: 'おえかきコロコロ｜スタンプともようで自由におえかき',
@@ -702,7 +665,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'draw-goal',
     slug: 'draw-goal',
     title: 'かいてゴール！',
-    emoji: '✏️',
     category: 'learning',
     seo: {
       headline: 'かいてゴール！｜描いた道でボールを導く物理パズル',
@@ -716,7 +678,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'crane-game',
     slug: 'crane-game',
     title: 'クレーンゲーム',
-    emoji: '🧸',
     category: 'threeD',
     seo: {
       headline: 'クレーンゲーム｜アームでぬいぐるみをキャッチ',
@@ -734,7 +695,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'treasure-dig',
     slug: 'treasure-dig',
     title: 'ざくざく たからほり',
-    emoji: '⛏️',
     category: 'learning',
     seo: {
       headline: 'ざくざく たからほり｜砂と水を動かして宝を集めるドット絵パズル',
@@ -752,7 +712,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'forest-delivery',
     slug: 'forest-delivery',
     title: 'もりの おとどけやさん',
-    emoji: '🦊',
     category: 'learning',
     seo: {
       headline: 'もりの おとどけやさん｜きつねと森を歩くおつかい冒険',
@@ -771,7 +730,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'putter-golf',
     slug: 'putter-golf',
     title: 'パターゴルフ',
-    emoji: '⛳',
     category: 'threeD',
     seo: {
       headline: 'パターゴルフ｜ひっぱって うつ3Dミニゴルフ',
@@ -789,7 +747,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'shinkeisuijaku',
     slug: 'shinkeisuijaku',
     title: 'しんけいすいじゃく',
-    emoji: '🃏',
     category: 'learning',
     seo: {
       headline: 'しんけいすいじゃく｜4つの絵柄からえらんでカードをめくる記憶あそび',
@@ -808,7 +765,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'water-wheel-maze',
     slug: 'water-wheel-maze',
     title: 'ぐるぐる すいしゃ',
-    emoji: '🎡',
     category: 'learning',
     seo: {
       headline: 'ぐるぐる すいしゃ｜まるい迷路を回して水を下へ落とす',
@@ -826,7 +782,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'pyoko-touch',
     slug: 'pyoko-touch',
     title: 'ぴょこぴょこタッチ',
-    emoji: '🐹',
     category: 'learning',
     seo: {
       headline: 'ぴょこぴょこタッチ｜あなから出るどうぶつをタッチする反射あそび',
@@ -845,7 +800,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'hoshi-tsunagi',
     slug: 'hoshi-tsunagi',
     title: 'よぞらの ほしつなぎ',
-    emoji: '🌙',
     category: 'learning',
     seo: {
       headline: 'よぞらの ほしつなぎ｜数字の順に星をつなぐと星座が動き出す',
@@ -864,7 +818,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'robo-kuzushi',
     slug: 'robo-kuzushi',
     title: 'とばせ！ロボくずし',
-    emoji: '🤖',
     category: 'learning',
     seo: {
       headline: 'とばせ！ロボくずし｜パチンコでたまを飛ばす物理パズル',
@@ -883,7 +836,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'mato-ate',
     slug: 'mato-ate',
     title: 'ねらって！まとあて',
-    emoji: '🎯',
     category: 'learning',
     seo: {
       headline: 'ねらって！まとあて｜たいほうで まとを ねらう しゃてきゲーム',
@@ -902,7 +854,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'bidama-shooter',
     slug: 'bidama-shooter',
     title: 'ビーだまシューター',
-    emoji: '🔵',
     category: 'learning',
     seo: {
       headline: 'ビーだまシューター｜ボタン連打でビー玉を連射する子ども向けゲーム',
@@ -921,7 +872,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'dot-adventure',
     slug: 'dot-adventure',
     title: 'ドットの ぼうけん',
-    emoji: '🗺️',
     category: 'learning',
     seo: {
       headline: 'ドットの ぼうけん｜ドット絵の せかいを あるく ぼうけんゲーム',
@@ -940,7 +890,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'dot-zoo',
     slug: 'dot-zoo',
     title: 'ドットの どうぶつえん',
-    emoji: '🦁',
     category: 'learning',
     seo: {
       headline: 'ドットの どうぶつえん｜ドット絵の どうぶつえんを つくって ながめるゲーム',
@@ -959,7 +908,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'zoo-3d',
     slug: 'zoo-3d',
     title: '3Dどうぶつえん',
-    emoji: '🐘',
     category: 'threeD',
     seo: {
       headline: '3Dどうぶつえん｜あるいて まわって どうぶつを かんさつし、かけっこも みられる 3Dの どうぶつえん',
@@ -978,7 +926,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'dot-aquarium',
     slug: 'dot-aquarium',
     title: 'ドットの すいぞくかん',
-    emoji: '🐠',
     category: 'learning',
     seo: {
       headline: 'ドットの すいぞくかん｜ドット絵の すいそうを つくって ながめるゲーム',
@@ -997,7 +944,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'pixel-kart',
     slug: 'pixel-kart',
     title: 'ドットカート',
-    emoji: '🏎️',
     category: 'learning',
     seo: {
       headline: 'ドットカート｜ドット絵の4コースを走るアイテムレース',
@@ -1016,7 +962,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'tsumiki-3d',
     slug: 'tsumiki-3d',
     title: '3Dつみき',
-    emoji: '🧱',
     category: 'threeD',
     seo: {
       headline: '3Dつみき｜木の つみきを 3Dで たかく つむ あそび',
@@ -1035,7 +980,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'dot-run',
     slug: 'dot-run',
     title: 'ドットの ぴょんぴょんラン',
-    emoji: '🐰',
     category: 'learning',
     seo: {
       headline: 'ドットの ぴょんぴょんラン｜うさぎが はしる ドット絵の よこスクロールゲーム',
@@ -1054,7 +998,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'jishaku-pitatto',
     slug: 'jishaku-pitatto',
     title: 'ぴたっと じしゃく',
-    emoji: '🧲',
     category: 'learning',
     seo: {
       headline: 'ぴたっと じしゃく｜じしゃくで てつを あつめる 幼児向け ものしりゲーム',
@@ -1073,7 +1016,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'tonton-sumo',
     slug: 'tonton-sumo',
     title: 'トントンずもう',
-    emoji: '🙌',
     category: 'learning',
     seo: {
       headline: 'トントンずもう｜おりがみの紙ずもうをトントンするタップあそび',
@@ -1092,7 +1034,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'shabon-pachin',
     slug: 'shabon-pachin',
     title: 'しゃぼんだま パチン',
-    emoji: '🫧',
     category: 'learning',
     seo: {
       headline: 'しゃぼんだま パチン｜おだいの いろ・かたちの しゃぼんだまを わる 幼児向けあそび',
@@ -1111,7 +1052,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'onaji-pon',
     slug: 'onaji-pon',
     title: 'おなじで ポン！',
-    emoji: '🎴',
     category: 'learning',
     seo: {
       headline: 'おなじで ポン！｜おなじ いろ・どうぶつの カードを つなげる 幼児向けカードあそび',
@@ -1130,7 +1070,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'dot-bomb',
     slug: 'dot-bomb',
     title: 'ドットの ボンボンぼうけん',
-    emoji: '💣',
     category: 'learning',
     seo: {
       headline: 'ドットの ボンボンぼうけん｜ボンで ブロックを こわす ドット絵の ストーリーアクション',
@@ -1149,7 +1088,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'dot-monster-farm',
     slug: 'dot-monster-farm',
     title: 'ドットの モンスターぼくじょう',
-    emoji: '🐲',
     category: 'learning',
     seo: {
       headline: 'ドットの モンスターぼくじょう｜モンスターを そだてて たいかいに でる 育成ゲーム',
@@ -1168,7 +1106,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'kurukuru-rokuro',
     slug: 'kurukuru-rokuro',
     title: 'くるくる ろくろ',
-    emoji: '🏺',
     category: 'threeD',
     seo: {
       headline: 'くるくる ろくろ｜まわる ねんどを ゆびで おして うつわを つくる 3Dとうげい',
@@ -1187,7 +1124,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'kabukuwa-battle',
     slug: 'kabukuwa-battle',
     title: 'カブクワ バトル',
-    emoji: '🪲',
     category: 'learning',
     seo: {
       headline: 'カブクワ バトル｜せかいの カブトムシ・クワガタが たたかう ドット絵ゲーム',
@@ -1206,7 +1142,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'venom-lab',
     slug: 'venom-lab',
     title: 'どくの いきものラボ',
-    emoji: '🦂',
     category: 'learning',
     seo: {
       headline: 'どくの いきものラボ｜ドット絵の生き物を観察',
@@ -1224,7 +1159,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'fishing-pond',
     slug: 'fishing-pond',
     title: 'のんびり さかなつり',
-    emoji: '🎣',
     category: 'learning',
     seo: {
       headline: 'のんびり さかなつり｜泳ぐ魚に針を近づけて、連打で釣り上げよう',
@@ -1242,7 +1176,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'kaiten-sushi',
     slug: 'kaiten-sushi',
     title: 'にぎにぎ かいてんずし',
-    emoji: '🍣',
     category: 'learning',
     seo: {
       headline: 'にぎにぎ かいてんずし｜おすしを くみあわせて 回転レーンで ながそう',
@@ -1260,7 +1193,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'homerun-derby',
     slug: 'homerun-derby',
     title: 'かっとばせ！ホームランダービー',
-    emoji: '⚾',
     category: 'learning',
     seo: {
       headline: 'かっとばせ！ホームランダービー｜タイミングよく うって ホームランを ねらおう',
@@ -1278,7 +1210,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'gochiso-race',
     slug: 'gochiso-race',
     title: 'ぱくぱく ごちそうレース',
-    emoji: '🍙',
     category: 'learning',
     seo: {
       headline: 'ぱくぱく ごちそうレース｜ジャンプと スライディングで はしって ごちそうを たべよう',
@@ -1296,7 +1227,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'house-builder',
     slug: 'house-builder',
     title: 'おうちづくり',
-    emoji: '🏠',
     category: 'learning',
     seo: {
       headline: 'おうちづくり｜まどりと そとがわを えらんで じぶんの いえを つくろう',
@@ -1314,7 +1244,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'mini-4wd',
     slug: 'mini-4wd',
     title: 'ドット ミニよんく',
-    emoji: '🏎️',
     category: 'learning',
     seo: {
       headline: 'ドット ミニよんく｜パーツをくみたてて、じぶんのマシンでレース！',
@@ -1332,7 +1261,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'sugoroku',
     slug: 'sugoroku',
     title: 'わくわく すごろく',
-    emoji: '🎲',
     category: 'learning',
     seo: {
       headline: 'わくわく すごろく｜サイコロを ふって どうぶつの コマで ゴールを めざそう',
@@ -1350,7 +1278,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'pixel-garden',
     slug: 'pixel-garden',
     title: 'ドットの おはなばたけ',
-    emoji: '🌷',
     seo: {
       headline: 'ドットの おはなばたけ｜タッチで育てて花束づくり',
       description: 'ドット絵の小さな花壇で、種まき・水やり・花つみを楽しむ幼児向けミニゲームです。花壇をタッチして花を育て、うさぎさんへの花束をつくりましょう。時間制限はなく、自分のペースで遊べます。',
@@ -1367,7 +1294,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'jelly-merge',
     slug: 'jelly-merge',
     title: 'ぽんぽん ゼリーがったい！',
-    emoji: '🍮',
     category: 'learning',
     seo: {
       headline: 'ぽんぽん ゼリーがったい！｜タッチで落として、ぷるぷる連鎖パズル',
@@ -1385,7 +1311,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'bee-garden',
     slug: 'bee-garden',
     title: 'はちさんの はなめぐり',
-    emoji: '🐝',
     category: 'learning',
     seo: {
       headline: 'はちさんの はなめぐり｜花を一度ずつめぐる道順パズル',
@@ -1397,7 +1322,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'block-craft',
     slug: 'block-craft',
     title: 'ブロッククラフト',
-    emoji: '🧱',
     category: 'threeD',
     seo: {
       headline: 'ブロッククラフト｜ブロックを置いて自由な世界づくり',
@@ -1415,7 +1339,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'town-builder',
     slug: 'town-builder',
     title: 'まちづくり',
-    emoji: '🏙️',
     category: 'learning',
     seo: {
       headline: 'まちづくり｜みちや たてものを 自由に おいて 自分の まちを つくろう',
@@ -1433,7 +1356,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'iro-no-yuka',
     slug: 'iro-no-yuka',
     title: 'のこれ！いろのゆか',
-    emoji: '🟨',
     category: 'learning',
     seo: {
       headline: 'のこれ！いろのゆか｜おだいの色のゆかへ走る勝ちのこりゲーム',
@@ -1452,7 +1374,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'kazoete-parade',
     slug: 'kazoete-parade',
     title: 'かぞえて！どうぶつパレード',
-    emoji: '🐾',
     category: 'learning',
     seo: {
       headline: 'かぞえて！どうぶつパレード｜とおりすぎる どうぶつを かぞえる 数あそび',
@@ -1471,7 +1392,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'hanabi-don',
     slug: 'hanabi-don',
     title: 'どーん！はなび',
-    emoji: '🎆',
     category: 'learning',
     seo: {
       headline: 'どーん！はなび｜よぞらを タッチして はなびで ほしを ともす 幼児向けあそび',
@@ -1490,7 +1410,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'sea-breeze-fleet',
     slug: 'sea-breeze-fleet',
     title: 'しおかぜせんたい',
-    emoji: '🚢',
     category: 'threeD',
     seo: {
       headline: 'しおかぜせんたい｜積層ドット絵の船で海を守るゲーム',
@@ -1502,7 +1421,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'stripe-rally',
     slug: 'stripe-rally',
     title: 'しましまラリー',
-    emoji: '🏁',
     category: 'learning',
     seo: {
       headline: 'しましまラリー｜青いドット絵の車で自動走行レース',
@@ -1514,7 +1432,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'star-parade',
     slug: 'star-parade',
     title: 'ほしぞらパレード',
-    emoji: '🌠',
     category: 'learning',
     seo: {
       headline: 'ほしぞらパレード｜数字のゲートで星をふやすランゲーム',
@@ -1528,7 +1445,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'frog-chorus',
     slug: 'frog-chorus',
     title: 'かえるの がっしょういけ',
-    emoji: '🐸',
     category: 'learning',
     seo: {
       headline: 'かえるの がっしょういけ｜葉っぱにカエルを並べてリズムあそび',
@@ -1546,7 +1462,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'batoen',
     slug: 'batoen',
     title: 'バトエン',
-    emoji: '✏️',
     category: 'learning',
     seo: {
       headline: 'バトエン｜六角えんぴつを転がすドット絵の4人対戦',
@@ -1565,7 +1480,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'fukuwarai',
     slug: 'fukuwarai',
     title: 'ぺたぺた ふくわらい',
-    emoji: '😆',
     category: 'learning',
     seo: {
       headline: 'ぺたぺた ふくわらい｜めかくしで 顔を つくる お正月あそび',
@@ -1584,7 +1498,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'koro-mon-battle',
     slug: 'koro-mon-battle',
     title: 'コロコロ・モンバトル',
-    emoji: '🎲',
     category: 'learning',
     seo: {
       headline: 'コロコロ・モンバトル｜モンスターのダイスをころがしてワザでたたかおう',
@@ -1602,7 +1515,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'eclipse-drift',
     slug: 'eclipse-drift',
     title: 'ECLIPSE DRIFT',
-    emoji: '🌘',
     category: 'threeD',
     seo: {
       headline: 'ECLIPSE DRIFT｜日食のトンネルを駆け抜ける高速アクション',
@@ -1619,7 +1531,6 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     id: 'borg-battle',
     slug: 'borg-battle',
     title: 'ボーグバトル',
-    emoji: '🪲',
     category: 'threeD',
     seo: {
       headline: 'ボーグバトル｜タイヤをこすって昆虫メカで対戦',

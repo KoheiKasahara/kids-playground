@@ -383,19 +383,15 @@
   background: radial-gradient(120% 75% at 30% 0%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 62%);
 }
 
-.emoji {
+.sticker {
   position: relative;
-  font-size: clamp(30px, 9.5vw, 42px);
-  line-height: 1;
+  width: 94%;
+  aspect-ratio: 1;
   filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.18));
 }
 
 .shelfLink .icon {
   width: 50px;
-}
-
-.shelfLink .emoji {
-  font-size: 28px;
 }
 
 /* 1行の名前も2行の名前も同じ高さに収め、カードの高さをそろえる。 */

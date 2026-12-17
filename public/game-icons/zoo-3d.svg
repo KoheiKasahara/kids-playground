@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <linearGradient id="pink" x2="0.18" y2="1">
+      <stop stop-color="#ffbdd5"/>
+      <stop offset=".62" stop-color="#ff8493"/>
+      <stop offset="1" stop-color="#f54688"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0.18" y2="1">
+      <stop stop-color="#dbffff"/>
+      <stop offset=".62" stop-color="#65e4ff"/>
+      <stop offset="1" stop-color="#29b5eb"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <ellipse cx="23" cy="43" rx="16" ry="25" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+      <ellipse cx="77" cy="43" rx="16" ry="25" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+      <ellipse cx="50" cy="45" rx="29" ry="29" fill="url(#sky)" stroke="#19274b" stroke-width="2.6"/>
+      <ellipse cx="38" cy="47" rx="3" ry="4" fill="#19274b"/>
+      <ellipse cx="37" cy="45.4" rx="1" ry="1" fill="url(#white)"/>
+      <ellipse cx="62" cy="47" rx="3" ry="4" fill="#19274b"/>
+      <ellipse cx="61" cy="45.4" rx="1" ry="1" fill="url(#white)"/>
+      <ellipse cx="34" cy="54" rx="4" ry="2.6" fill="url(#pink)"/>
+      <ellipse cx="66" cy="54" rx="4" ry="2.6" fill="url(#pink)"/>
+      <path d="M41 58Q37 93 68 87Q85 84 79 70L69 69Q63 83 58 58" fill="url(#sky)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M34 32l7 -6" fill="none" stroke="#fff" stroke-width="4"/>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

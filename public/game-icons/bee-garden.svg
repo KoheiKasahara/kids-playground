@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <linearGradient id="pink" x2="0.18" y2="1">
+      <stop stop-color="#ffbdd5"/>
+      <stop offset=".62" stop-color="#ff8493"/>
+      <stop offset="1" stop-color="#f54688"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0.18" y2="1">
+      <stop stop-color="#dbffff"/>
+      <stop offset=".62" stop-color="#65e4ff"/>
+      <stop offset="1" stop-color="#29b5eb"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="translate(72 70) scale(0.55) translate(-50 -50)">
+        <g transform="rotate(0 50 50)">
+          <ellipse cx="50" cy="25" rx="15" ry="15" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        </g>
+        <g transform="rotate(60 50 50)">
+          <ellipse cx="50" cy="25" rx="15" ry="15" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        </g>
+        <g transform="rotate(120 50 50)">
+          <ellipse cx="50" cy="25" rx="15" ry="15" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        </g>
+        <g transform="rotate(180 50 50)">
+          <ellipse cx="50" cy="25" rx="15" ry="15" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        </g>
+        <g transform="rotate(240 50 50)">
+          <ellipse cx="50" cy="25" rx="15" ry="15" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        </g>
+        <g transform="rotate(300 50 50)">
+          <ellipse cx="50" cy="25" rx="15" ry="15" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+        </g>
+        <ellipse cx="50" cy="50" rx="17" ry="17" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="44" cy="48" rx="3" ry="4" fill="#19274b"/>
+        <ellipse cx="43" cy="46.4" rx="1" ry="1" fill="url(#white)"/>
+        <ellipse cx="56" cy="48" rx="3" ry="4" fill="#19274b"/>
+        <ellipse cx="55" cy="46.4" rx="1" ry="1" fill="url(#white)"/>
+      </g>
+      <g transform="rotate(20 50 50)">
+        <ellipse cx="28" cy="29" rx="16" ry="21" fill="url(#sky)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="52" cy="29" rx="15" ry="22" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="45" cy="54" rx="36" ry="21" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M25 39Q20 53 25 69M42 35Q36 52 42 73" fill="none" stroke="#19274b" stroke-width="8"/>
+        <ellipse cx="53" cy="50" rx="3" ry="4" fill="#19274b"/>
+        <ellipse cx="52" cy="48.4" rx="1" ry="1" fill="url(#white)"/>
+        <ellipse cx="71" cy="50" rx="3" ry="4" fill="#19274b"/>
+        <ellipse cx="70" cy="48.4" rx="1" ry="1" fill="url(#white)"/>
+        <ellipse cx="48" cy="57" rx="4" ry="2.6" fill="url(#pink)"/>
+        <ellipse cx="76" cy="57" rx="4" ry="2.6" fill="url(#pink)"/>
+        <path d="M57 56q5 7 10 0" fill="none" stroke="#19274b" stroke-width="3"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

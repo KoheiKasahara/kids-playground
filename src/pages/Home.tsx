@@ -57,7 +57,7 @@ function StarIcon() {
 function GameIcon({ game }: { game: GameCatalogEntry }) {
   return (
     <span className={styles.icon} aria-hidden="true">
-      <span className={styles.emoji}>{game.emoji}</span>
+      <img className={styles.sticker} src={`/game-icons/${game.id}.svg`} alt="" loading="lazy" />
     </span>
   )
 }

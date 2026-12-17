@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -27,6 +29,20 @@ function renderHome() {
     </MemoryRouter>,
   )
 }
+
+test('全ゲームのカードにゲームIDに対応する装飾用SVGがある', () => {
+  renderHome()
+  const list = screen.getByRole('region', { name: /ぜんぶの ゲーム/ })
+  const links = within(list).getAllByRole('link')
+  expect(links).toHaveLength(GAME_CATALOG.length)
+  GAME_CATALOG.forEach(({ id }, index) => {
+    const icon = links[index].querySelector('img')
+    const path = `game-icons/${id}.svg`
+    expect(icon).toHaveAttribute('src', `/${path}`)
+    expect(icon).toHaveAttribute('alt', '')
+    expect(existsSync(resolve('public', path)), path).toBe(true)
+  })
+})
 
 describe('Home の おきにいり・さいきん', () => {
   test('はじめは棚が空で、ならび方のヒントを出す', () => {

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <path d="M11 32L45 14L77 32Q77 73 45 86Q11 73 11 32Z" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M22 68L69 13L89 10L86 32L33 78Z" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M36 67L77 23" fill="none" stroke="#529bec" stroke-width="3"/>
+      <path d="M16 84L35 65" fill="none" stroke="#19274b" stroke-width="10"/>
+      <path d="M15 52L48 85" fill="none" stroke="#ffbc1d" stroke-width="10"/>
+      <ellipse cx="17" cy="83" rx="7" ry="7" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

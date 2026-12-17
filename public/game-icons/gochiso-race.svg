@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="0.18" y2="1">
+      <stop stop-color="#394f83"/>
+      <stop offset=".62" stop-color="#183354"/>
+      <stop offset="1" stop-color="#132042"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <path d="M9 42H30M14 55H32M9 68H40" fill="none" stroke="white" stroke-width="5"/>
+      <g transform="translate(58 47) scale(0.83) translate(-50 -50)">
+        <g transform="rotate(16 50 50)">
+          <path d="M11 66L37 19Q50 3 63 19L89 66Q97 87 76 87H24Q2 87 11 66Z" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+          <rect x="34" y="58" width="32" height="29" rx="3" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+          <ellipse cx="37" cy="46" rx="3" ry="4" fill="#19274b"/>
+          <ellipse cx="36" cy="44.4" rx="1" ry="1" fill="url(#white)"/>
+          <ellipse cx="63" cy="46" rx="3" ry="4" fill="#19274b"/>
+          <ellipse cx="62" cy="44.4" rx="1" ry="1" fill="url(#white)"/>
+        </g>
+      </g>
+      <rect x="25" y="76" width="24" height="10" rx="4" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+      <rect x="68" y="70" width="21" height="10" rx="4" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

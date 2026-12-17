@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <linearGradient id="brown" x2="0.18" y2="1">
+      <stop stop-color="#ffcb79"/>
+      <stop offset=".62" stop-color="#b3592a"/>
+      <stop offset="1" stop-color="#c46427"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <path d="M12 85L17 40H30V54H39V16H61V54H70V40H83L89 85Z" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M49 18V7" fill="none" stroke="#19274b" stroke-width="4"/>
+      <path d="M50 6L71 12L50 20Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M39 84V72A11 11 0 0 1 61 72V84Z" fill="url(#brown)" stroke="#19274b" stroke-width="2.6"/>
+      <rect x="44" y="30" width="12" height="15" rx="4" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+      <g transform="translate(81 18)">
+        <path d="M0 -10Q1 -2 9 0Q1 2 0 10Q-2 2 -9 0Q-2 -2 0 -10Z" fill="url(#gold)"/>
+      </g>
+      <g transform="translate(13 68)">
+        <path d="M0 -10Q1 -2 9 0Q1 2 0 10Q-2 2 -9 0Q-2 -2 0 -10Z" fill="url(#white)"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>
