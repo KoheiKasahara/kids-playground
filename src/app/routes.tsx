@@ -123,6 +123,7 @@ export const routes: RouteObject[] = [
   // タイトル・よびだし・ぼくじょう・とっくん・たいかいが同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
   // DotMonsterFarmPlay内でプレイ側の描画だけを条件付きに包んでいる。
   { path: '/games/dot-monster-farm', element: lazyRoute(() => import('../games/dot-monster-farm/DotMonsterFarmPlay')) },
+  { path: '/games/borg-battle', element: lazyRoute(() => import('../games/borg-battle/BorgBattle')) },
   { path: '/games/eclipse-drift', element: playRoute(lazyRoute(() => import('../games/eclipse-drift/EclipseDrift'))) },
   { path: '/games/batoen', element: lazyRoute(() => import('../games/batoen/BatoenPlay')) },
   // コース選択・レース・結果が同一route内で切り替わるため、プレイ面はゲーム内で包む。

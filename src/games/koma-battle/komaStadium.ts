@@ -53,9 +53,9 @@ export type KomaFieldRidge = {
 }
 
 /** リングのきふくの主役。高さ場と見た目の基準を同じ値にそろえる。 */
-export const RIDGE_RADIUS = 1.2
-export const RIDGE_HEIGHT = 0.04
-export const RIDGE_WIDTH = 0.7
+export const RIDGE_RADIUS = 1.05
+export const RIDGE_HEIGHT = 0.055
+export const RIDGE_WIDTH = 0.8
 
 export type KomaFieldObstacle = {
   type: 'bumper'
@@ -241,14 +241,17 @@ export const KOMA_FIELD_DEFINITIONS: readonly KomaField[] = [
     valleyRadius: VALLEY_RADIUS,
     ridges: NO_RIDGES,
     // 中央の対戦スペースを空け、外周にもコマ1個以上の通路を残す。
-    obstacles: [
-      { type: 'bumper', x: 0, z: 1.2, radius: BUMPER_RADIUS, height: BUMPER_HEIGHT },
-      { type: 'bumper', x: 0, z: -1.2, radius: BUMPER_RADIUS, height: BUMPER_HEIGHT },
-    ],
+    obstacles: [0, 2 * Math.PI / 3, 4 * Math.PI / 3].map((angle) => ({
+      type: 'bumper',
+      x: Math.sin(angle) * 1.24,
+      z: Math.cos(angle) * 1.24,
+      radius: BUMPER_RADIUS,
+      height: BUMPER_HEIGHT,
+    })),
     belts: NO_BELTS,
     wallHeight: WALL_HEIGHT,
     outRadius: OUT_RADIUS,
-    wallGaps: DEFAULT_WALL_GAPS,
+    wallGaps: { ...DEFAULT_WALL_GAPS, count: 2 },
     theme: { floor: 0xf4dfc3, rim: 0x935b84, wall: 0x7e6ab0, accent: 0xff9a76 },
   },
   {
@@ -285,8 +288,8 @@ export const KOMA_FIELD_DEFINITIONS: readonly KomaField[] = [
       // 真正面ではなく少し斜めに向け合わせているのは、強く運ばれた2個が完全な
       // 正面衝突を繰り返すと、跳ね返りだけで場外へ飛び出しやすくなるため。
       // わずかに軸をずらすと、中央では すれ違いざまの接触になって場内に残る。
-      { x: -0.88, z: -0.3, angle: BELT_MERGE_TILT, halfLength: 0.7, halfWidth: 0.44, strength: 1 },
-      { x: 0.88, z: 0.3, angle: Math.PI + BELT_MERGE_TILT, halfLength: 0.7, halfWidth: 0.44, strength: 1 },
+      { x: -0.88, z: -0.3, angle: BELT_MERGE_TILT, halfLength: 0.7, halfWidth: 0.5, strength: 1.6 },
+      { x: 0.88, z: 0.3, angle: Math.PI + BELT_MERGE_TILT, halfLength: 0.7, halfWidth: 0.5, strength: 1.6 },
     ],
     wallHeight: WALL_HEIGHT,
     outRadius: OUT_RADIUS,
@@ -309,10 +312,10 @@ export const KOMA_FIELD_DEFINITIONS: readonly KomaField[] = [
     belts: [0, Math.PI / 2, Math.PI, Math.PI * 1.5].map((angle) => ({
       x: Math.cos(angle) * 1.05,
       z: Math.sin(angle) * 1.05,
-      angle: angle + Math.PI / 2 + 0.3,
+      angle: angle + Math.PI / 2 + 0.55,
       halfLength: 0.62,
       halfWidth: 0.38,
-      strength: 0.64,
+      strength: 1.2,
     })),
     wallHeight: WALL_HEIGHT,
     outRadius: OUT_RADIUS,

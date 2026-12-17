@@ -109,6 +109,8 @@ export type KomaBattleWorld = {
   field: KomaField
   /** 接触開始時だけ補正するための試合単位状態。世界の再生成で必ず初期化される。 */
   contactAssist: KomaContactAssistState
+  /** 前の打ち合いからの経過時間[秒]。 */
+  secondsSinceClash: number
   /** 2個とも動きが小さい状態が続いている時間[ms]。自動の盆ゆらしに使う。 */
   stagnantMs: number
 }
@@ -344,6 +346,7 @@ export function createKomaBattleWorld(
       activeWalls: new Set<number>(),
       activeBumpers: new Set<string>(),
     },
+    secondsSinceClash: 0,
     stagnantMs: 0,
   }
 }
@@ -357,6 +360,34 @@ function finiteUnitOrNull(x: number, z: number): { x: number; z: number } | null
 function scaledBetween(value: number, minimum: number, maximum: number): number {
   if (!Number.isFinite(value) || maximum <= minimum) return 0
   return Math.min(1, Math.max(0, (value - minimum) / (maximum - minimum)))
+}
+
+/** 弾かれた直後は自由に走らせ、すれ違いが続いたら相手に向けて徐々に旋回させる。 */
+export function applyKomaPursuit(battle: KomaBattleWorld, dt: number): void {
+  if (battle.komas.length !== 2 || !Number.isFinite(dt) || dt <= 0) return
+  battle.secondsSinceClash += dt
+  const strength = scaledBetween(battle.secondsSinceClash, 0.55, 1.25)
+  if (strength === 0) return
+
+  const [a, b] = battle.komas
+  const pa = a!.body.translation()
+  const pb = b!.body.translation()
+  const direction = finiteUnitOrNull(pb.x - pa.x, pb.z - pa.z)
+  if (!direction) return
+  for (const entry of battle.komas) {
+    const body = entry.body
+    const velocity = body.linvel()
+    // バンパーからの高速の跳ね返りはそのまま残す。
+    if (Math.hypot(velocity.x, velocity.z) > 3.8) continue
+    const speed = entry === a ? 1.35 : -1.35
+    const dx = direction.x * speed - velocity.x
+    const dz = direction.z * speed - velocity.z
+    // 目標速度への変化を毎秒4.5m/sまでに抑え、すれ違いざまの急反転を防ぐ。
+    const deltaSpeed = Math.hypot(dx, dz)
+    if (!Number.isFinite(deltaSpeed) || deltaSpeed === 0) continue
+    const scale = Math.min(1, 4.5 * strength * dt / deltaSpeed)
+    body.applyImpulse({ x: dx * scale * body.mass(), y: 0, z: dz * scale * body.mass() }, true)
+  }
 }
 
 /**
@@ -433,6 +464,7 @@ export function applyKomaContactAssist(
           const impulse = Math.min(KOMA_KNOCKBACK_MAX_IMPULSE, baseImpulse * typeScale)
           a!.body.applyImpulse({ x: -normal.x * impulse, y: 0, z: -normal.z * impulse }, true)
           b!.body.applyImpulse({ x: normal.x * impulse, y: 0, z: normal.z * impulse }, true)
+          battle.secondsSinceClash = 0
           state.activeKomaPair = true
           result.komaKnockbacks = 1
           result.maxAppliedImpulse = impulse
@@ -766,6 +798,7 @@ export function applyKomaShake(
 ): KomaShakeResult {
   const result: KomaShakeResult = { pushedKomas: 0, maxAppliedImpulse: 0 }
   battle.stagnantMs = 0
+  battle.secondsSinceClash = 0
   const komas = battle.komas
   komas.forEach((koma, index) => {
     const body = koma.body

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { advanceCart, boardCart, cartStepTime, mergeTripChanges, nearestCart, type CartRide } from './rails'
-import { DEFAULT_WORLD, toggleLever, undoChanges, World, type Block, type Material } from './world'
+import { advanceCart, boardCart, CART_STEP_MS, cartStepTime, mergeTripChanges, nearestCart, TRAIN_STEP_MS, type CartRide } from './rails'
+import { DEFAULT_WORLD, editWorld, isPassable, materialCode, toggleLever, undoChanges, World, type Block, type Material } from './world'
 
 const part = (x: number, z: number, material: Material, y = 2): Block => ({ x, y, z, material })
 const origin = part(3, 5, 'minecart', 3)
@@ -135,4 +135,46 @@ it('sends a stock signal two, eight or fifteen wires according to the best-fille
     const world = new World({ size: 32, height: 12 }, [sensor, { ...crate, material: stored }, ...wires])
     expect(wires.map(p => world.materialAt(p))).toEqual(wires.map((_, i) => i < reach ? 'redstone_wire_on' : 'redstone_wire'))
   }
+})
+
+it('runs a train faster than a minecart and lowers a crossing only while it is near', () => {
+  const track = Array.from({ length: 13 }, (_, x) => part(x + 2, 5, 'rail'))
+  const train = part(2, 5, 'train', 3), gate = part(10, 6, 'crossing_gate')
+  const world = new World(DEFAULT_WORLD, [...track, train, gate])
+  expect(cartStepTime(world, train)).toBe(TRAIN_STEP_MS)
+  expect(TRAIN_STEP_MS).toBeLessThan(CART_STEP_MS)
+  let ride: CartRide = { ...boardCart(world, train, { x: 1, z: 0 })!, running: true }
+  const states: Material[] = []
+  const trip: ReturnType<typeof step>[] = []
+  while (ride.at.x < 14) {
+    const next = step(world, ride)
+    trip.push(next)
+    ride = next
+    states.push(world.materialAt(gate)!)
+  }
+  // 3ブロック手前で下りて、3ブロック過ぎると上がる。
+  expect(states.indexOf('crossing_gate_down')).toBe(4)
+  expect(states.lastIndexOf('crossing_gate_down')).toBe(10)
+  expect(world.materialAt(gate)).toBe('crossing_gate')
+  // 下りた踏切は通れず、戻すと走る前と同じになる。
+  const closing = trip[4]
+  expect(closing.changes.some(c => c.after === materialCode('crossing_gate_down'))).toBe(true)
+  expect(isPassable(materialCode('crossing_gate_down'))).toBe(false)
+  expect(isPassable(materialCode('crossing_gate'))).toBe(true)
+  for (const { changes } of [...trip].reverse()) undoChanges(world, changes)
+  expect(world.materialAt(gate)).toBe('crossing_gate')
+  expect(world.materialAt(train)).toBe('train')
+})
+
+it('closes a crossing placed beside a parked train and opens it when the train is taken away', () => {
+  const train = part(4, 5, 'train', 3)
+  const world = new World(DEFAULT_WORLD, [part(4, 5, 'rail'), train, part(12, 12, 'stone', 1)])
+  editWorld(world, part(5, 5, 'crossing_gate'), 'crossing_gate', 'place')
+  expect(world.materialAt(part(5, 5, 'crossing_gate'))).toBe('crossing_gate_down')
+  editWorld(world, train, 'train', 'remove')
+  expect(world.materialAt(part(5, 5, 'crossing_gate'))).toBe('crossing_gate')
+  // 遠くの踏切は、置いても上がったまま。
+  editWorld(world, train, 'train', 'place')
+  editWorld(world, part(12, 12, 'crossing_gate'), 'crossing_gate', 'place')
+  expect(world.materialAt(part(12, 12, 'crossing_gate'))).toBe('crossing_gate')
 })
