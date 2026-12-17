@@ -36,7 +36,7 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "three": "^0.187.0",
-    "three-globe": "^2.45.6",
+    "three-globe": "^2.45.7",
     "topojson-client": "^3.1.0",
     "world-atlas": "^2.0.2"
   },
