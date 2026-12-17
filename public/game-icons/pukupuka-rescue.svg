@@ -1,34 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
   <defs>
+    <linearGradient id="orange" x2="0.18" y2="1">
+      <stop stop-color="#ffcf45"/>
+      <stop offset=".62" stop-color="#ff7b25"/>
+      <stop offset="1" stop-color="#ee4120"/>
+    </linearGradient>
     <linearGradient id="red" x2="0.18" y2="1">
       <stop stop-color="#ff9581"/>
       <stop offset=".62" stop-color="#ff4853"/>
       <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
     </linearGradient>
     <linearGradient id="white" x2="0.18" y2="1">
       <stop stop-color="#ffffff"/>
       <stop offset=".62" stop-color="#fffdf6"/>
       <stop offset="1" stop-color="#c6eaff"/>
     </linearGradient>
-    <linearGradient id="pink" x2="0.18" y2="1">
-      <stop stop-color="#ffbdd5"/>
-      <stop offset=".62" stop-color="#ff8493"/>
-      <stop offset="1" stop-color="#f54688"/>
-    </linearGradient>
-    <linearGradient id="brown" x2="0.18" y2="1">
-      <stop stop-color="#ffcb79"/>
-      <stop offset=".62" stop-color="#b3592a"/>
-      <stop offset="1" stop-color="#c46427"/>
-    </linearGradient>
     <linearGradient id="sky" x2="0.18" y2="1">
       <stop stop-color="#dbffff"/>
       <stop offset=".62" stop-color="#65e4ff"/>
       <stop offset="1" stop-color="#29b5eb"/>
-    </linearGradient>
-    <linearGradient id="cream" x2="0.18" y2="1">
-      <stop stop-color="#fffcdc"/>
-      <stop offset=".62" stop-color="#ffe2a6"/>
-      <stop offset="1" stop-color="#ffc276"/>
     </linearGradient>
     <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
       <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
@@ -39,23 +34,13 @@
       <ellipse cx="50" cy="50" rx="39" ry="39" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
       <path d="M50 18V82M18 50H82" fill="none" stroke="#fff" stroke-width="15"/>
       <ellipse cx="50" cy="50" rx="21" ry="21" fill="url(#sky)" stroke="#19274b" stroke-width="2.6"/>
-      <g transform="translate(50 44) scale(0.68) translate(-50 -50)">
-        <ellipse cx="29" cy="32" rx="10" ry="10" fill="url(#brown)" stroke="#19274b" stroke-width="2.6"/>
-        <ellipse cx="71" cy="32" rx="10" ry="10" fill="url(#brown)" stroke="#19274b" stroke-width="2.6"/>
-        <ellipse cx="29" cy="32" rx="5" ry="5" fill="url(#cream)"/>
-        <ellipse cx="71" cy="32" rx="5" ry="5" fill="url(#cream)"/>
-        <ellipse cx="50" cy="46" rx="29" ry="25" fill="url(#brown)" stroke="#19274b" stroke-width="2.6"/>
-        <ellipse cx="38" cy="43" rx="3" ry="4" fill="#19274b"/>
-        <ellipse cx="37" cy="41.4" rx="1" ry="1" fill="url(#white)"/>
-        <ellipse cx="62" cy="43" rx="3" ry="4" fill="#19274b"/>
-        <ellipse cx="61" cy="41.4" rx="1" ry="1" fill="url(#white)"/>
-        <ellipse cx="33" cy="49" rx="4" ry="2.6" fill="url(#pink)"/>
-        <ellipse cx="67" cy="49" rx="4" ry="2.6" fill="url(#pink)"/>
-        <ellipse cx="50" cy="53" rx="11" ry="8" fill="url(#cream)"/>
-        <ellipse cx="50" cy="50" rx="4" ry="3" fill="#19274b"/>
-        <path d="M50 52v3m-5 0q2 4 5 0q3 4 5 0" fill="none" stroke="#19274b" stroke-width="2"/>
-        <path d="M38 29Q44 25 50 26" fill="none" stroke="#fff" stroke-width="4"/>
-      </g>
+      <ellipse cx="49" cy="43" rx="20" ry="20" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+      <ellipse cx="39" cy="42" rx="3" ry="4" fill="#19274b"/>
+      <ellipse cx="38" cy="40.4" rx="1" ry="1" fill="url(#white)"/>
+      <ellipse cx="59" cy="42" rx="3" ry="4" fill="#19274b"/>
+      <ellipse cx="58" cy="40.4" rx="1" ry="1" fill="url(#white)"/>
+      <ellipse cx="49" cy="52" rx="11" ry="5" fill="url(#orange)" stroke="#19274b" stroke-width="1.8"/>
+      <path d="M37 34l6 -4" fill="none" stroke="#fff" stroke-width="4"/>
       <path d="M9 80Q19 90 30 80Q40 90 50 80Q60 90 70 80Q80 90 91 80L84 91H16Z" fill="url(#sky)" stroke="#19274b" stroke-width="2.6"/>
     </g>
   </defs>
