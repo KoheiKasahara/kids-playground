@@ -1,7 +1,8 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath, URL } from 'node:url'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { staticRoutePages } from './src/build/staticRoutePages'
@@ -17,6 +18,19 @@ const plugins = [
   react(),
   threeGlobeUnusedDeps(),
   rapierWasmAsset(base),
+  {
+    name: 'zoo-offline-models',
+    apply: 'build',
+    generateBundle() {
+      // 通常の GLB は初回アクセス用に残し、SW 用には HTTP の自動展開を避けるため .bin で出力。
+      const dir = 'models/zoo-3d'
+      for (const file of readdirSync(`public/${dir}`)) {
+        if (!file.endsWith('.glb')) continue
+        const path = `${dir}/${file}`
+        this.emitFile({ type: 'asset', fileName: `${path}.bin`, source: gzipSync(readFileSync(`public/${path}`), { level: 9 }) })
+      }
+    },
+  } satisfies Plugin,
   VitePWA({
     // 'autoUpdate' だと新しいSWが有効化された瞬間に自動で window.location.reload() が
     // 走ってしまい、クイズの途中でも進行が消えてしまう。
@@ -67,13 +81,13 @@ const plugins = [
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       // 車体GLB（約550KB / 7車種）もprecacheへ含める。オフラインでも
       // 「3Dクルマづくり」の車種切替が今までどおり成立するようにするため。
-      globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,ico,mp3,glb,wasm,webmanifest}'],
+      globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,ico,mp3,glb,wasm,webmanifest}', 'models/zoo-3d/*.glb.bin'],
       // Project Health Dashboard（Issue #526）は開発者向けの別ページであり、
       // 本体ゲームを遊ぶ子ども向け端末のPWAキャッシュを不要に増やさないため、
       // precache対象から明示的に除外する。VitePWAのcloseBundleは
       // projectHealthDashboardOutput（dist/src/project-health/ → dist/project-health/
       // への移動）より先に実行されるため、移動前後どちらのパスも除外する。
-      globIgnores: ['project-health/**', 'src/project-health/**'],
+      globIgnores: ['models/zoo-3d/*.glb', 'project-health/**', 'src/project-health/**'],
       // 実際のprecache対象を既存ビルドから集計する。JSONはprecache対象外。
       manifestTransforms: [(entries) => {
         mkdirSync('dist/.vite', { recursive: true })
