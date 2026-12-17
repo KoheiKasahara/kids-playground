@@ -9,21 +9,21 @@ const PORTRAIT_VIEWPORTS = [
   { width: 393, height: 852 },
 ] as const
 
-for (const viewport of PORTRAIT_VIEWPORTS) {
-  test.describe(`${viewport.width}x${viewport.height} の縦画面`, () => {
-    test.use({ viewport })
+for (const game of GAME_CATALOG) {
+  test(`${game.title}の戻るボタンが縦画面でラベルを隠さない [${game.slug}]`, async ({ page }) => {
+    const pageErrors = capturePageErrors(page)
 
-    for (const game of GAME_CATALOG) {
-      test(`${game.title}の戻るボタンがラベルを隠さない [${game.slug}]`, async ({ page }) => {
-        test.setTimeout(60_000)
-        const pageErrors = capturePageErrors(page)
+    await page.setViewportSize(PORTRAIT_VIEWPORTS[0])
+    await page.goto(`/games/${game.slug}`, { waitUntil: 'domcontentloaded' })
+    const app = await expectLiveApp(page)
+    const heading = app.getByRole('heading', { name: game.title, exact: true })
+    const backButton = page.locator('[data-game-back-button]:visible')
+    await expect(heading).toBeVisible({ timeout: 15_000 })
 
-        await page.goto(`/games/${game.slug}`, { waitUntil: 'domcontentloaded' })
-        const app = await expectLiveApp(page)
-
-        const heading = app.getByRole('heading', { name: game.title, exact: true })
-        const backButton = page.locator('[data-game-back-button]:visible')
-        await expect(heading).toBeVisible({ timeout: 15_000 })
+    for (const viewport of PORTRAIT_VIEWPORTS) {
+      await test.step(`${viewport.width}x${viewport.height}`, async () => {
+        await page.setViewportSize(viewport)
+        await expect(heading).toBeVisible()
         await expect(backButton).toBeVisible()
         await expect(backButton).toBeInViewport()
 
@@ -37,7 +37,7 @@ for (const viewport of PORTRAIT_VIEWPORTS) {
         if (game.slug !== 'circuit-racing') {
           expect(
             !boxesOverlap(backButtonBox, headingBox),
-            `${game.title} (${game.slug}) のタイトルに戻るボタンが重なっています`,
+            `${game.title} (${game.slug}, ${viewport.width}x${viewport.height}) のタイトルに戻るボタンが重なっています`,
           ).toBe(true)
         }
 
@@ -46,8 +46,9 @@ for (const viewport of PORTRAIT_VIEWPORTS) {
           scrollWidth: document.documentElement.scrollWidth,
         }))
         expect(documentWidth.scrollWidth).toBeLessThanOrEqual(documentWidth.clientWidth + 1)
-        expect(pageErrors, `${game.title} (${game.slug}) の縦画面初期表示でruntime errorが発生`).toEqual([])
       })
     }
+
+    expect(pageErrors, `${game.title} (${game.slug}) の縦画面初期表示でruntime errorが発生`).toEqual([])
   })
 }
