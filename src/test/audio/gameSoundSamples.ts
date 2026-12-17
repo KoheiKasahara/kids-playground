@@ -148,6 +148,7 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('ゆきだるま', () => playCraftSound('snowman')), sample('ベル', () => playCraftSound('bell')),
     sample('オルゴール', () => playCraftSound('musicbox')), sample('プレゼント', () => playCraftSound('gift')),
     sample('あめ', () => playCraftSound('rain')), sample('ゆき', () => playCraftSound('snow')), sample('できたこと', () => playCraftSound('medal')), sample('はねる', () => playCraftSound('boing')),
+    sample('でんしゃの けいてき', () => playCraftSound('horn')), sample('ふみきり', () => playCraftSound('crossing')),
   ],
   'town-builder': [sample('おく', () => playTownSound('build')), sample('みち', () => playTownSound('road')), sample('けす', () => playTownSound('erase')), sample('そだつ', () => playTownSound('grow')), sample('3Dで みる', () => playTownSound('view')), sample('のる', () => playTownSound('ride'))],
   'iro-no-yuka': [

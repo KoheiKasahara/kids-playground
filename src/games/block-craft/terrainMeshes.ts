@@ -107,14 +107,24 @@ export function createBlockGeometries() {
   ].map(projectUv)
   const cart = mergeGeometries(bin)
   for (const part of bin) part.dispose()
+  // でんしゃ：まどの ある しゃたい、すこし はみだす やね、4つの しゃりん
+  const carriage = [
+    new THREE.BoxGeometry(0.9, 0.78, 0.94).translate(0, 0.01, 0),
+    new THREE.BoxGeometry(0.97, 0.09, 0.97).translate(0, 0.44, 0),
+    ...[-1, 1].flatMap(sign => [-1, 1].map(end => new THREE.BoxGeometry(0.1, 0.18, 0.24).translate(sign * 0.4, -0.4, end * 0.27))),
+  ].map(projectUv)
+  // やねと ゆかに べつの もようを はれるよう、はこの めんの じゅん（+x・-x・+y・-y・+z・-z）を のこす。
+  const train = mergeGeometries(carriage)
+  carriage.forEach((part, i) => part.groups.forEach(group => train.addGroup(i * 36 + group.start, group.count, group.materialIndex)))
+  for (const part of carriage) part.dispose()
   for (const part of [...planes, ...steps, ...ladderParts]) part.dispose()
   const compost = COMPOST.map((_, level) => compostGeometry(level))
   const urn = potteryMesh()
   const fishShapes = new Map<string, THREE.BufferGeometry>(FISH_MATERIALS.map(fish => [fish, fishMesh(fish)]))
   return {
     box, cross, stairs,
-    forMaterial: MATERIAL_DEFS.map(m => fishShapes.get(m.id) ?? (m.ladder !== undefined ? ladder : m.compost !== undefined ? compost[m.compost] : m.id.endsWith('_urn') ? urn : m.cart ? cart : m.cross ? cross : m.stairs !== undefined ? stairs : box)) as readonly THREE.BufferGeometry[],
-    dispose() { box.dispose(); cross.dispose(); stairs.dispose(); ladder.dispose(); cart.dispose(); urn.dispose(); compost.forEach(shape => shape.dispose()); fishShapes.forEach(shape => shape.dispose()) },
+    forMaterial: MATERIAL_DEFS.map(m => fishShapes.get(m.id) ?? (m.ladder !== undefined ? ladder : m.compost !== undefined ? compost[m.compost] : m.id.endsWith('_urn') ? urn : m.id === 'train' ? train : m.cart ? cart : m.cross ? cross : m.stairs !== undefined ? stairs : box)) as readonly THREE.BufferGeometry[],
+    dispose() { box.dispose(); cross.dispose(); stairs.dispose(); ladder.dispose(); cart.dispose(); train.dispose(); urn.dispose(); compost.forEach(shape => shape.dispose()); fishShapes.forEach(shape => shape.dispose()) },
   }
 }
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as const

@@ -63,9 +63,28 @@ function panePieces(grid: World, x: number, y: number, z: number, draw: DrawBox)
   if (front) draw(x, y, z + (zMax + half) / 2, PANE_WIDTH, BLOCK_WIDTH, zMax - half)
 }
 
+const railNeighbor = [false, ...MATERIAL_DEFS.map(def => !!def.rail)]
+const gateDown = materialCode('crossing_gate_down')
+const GATE_POST = 0.14
+/**
+ * 踏切は柱と遮断かんで描く。となりのレールに沿って、かんを横にたおす（レールが見つからなければ東西むき）。
+ * あいている ときは、かんを柱の となりに 立てる。
+ */
+export function crossingPieces(grid: World, x: number, y: number, z: number, draw: DrawBox) {
+  const alongZ = railNeighbor[grid.codeAt(x - 1, y, z)] || railNeighbor[grid.codeAt(x + 1, y, z)]
+  const box = (along: number, cy: number, across: number, length: number, height: number, thickness: number) =>
+    alongZ ? draw(x + across, cy, z + along, thickness, height, length) : draw(x + along, cy, z + across, length, height, thickness)
+  const bottom = y - BLOCK_WIDTH / 2, post = -0.5 + GATE_POST / 2 + 0.03
+  box(post, bottom + 0.04, 0, 0.3, 0.08, 0.3)
+  box(post, bottom + 0.42, 0, GATE_POST, 0.76, GATE_POST)
+  box(post, bottom + 0.86, 0, 0.24, 0.16, 0.24)
+  if (grid.codeAt(x, y, z) === gateDown) box(0.07, bottom + 0.6, 0, 0.86, 0.09, 0.09)
+  else box(post + 0.13, bottom + 0.48, 0, 0.09, 0.86, 0.09)
+}
+
 /** 描画とタッチ判定で同じ接続形状を使う。 */
 export const connectedBoxes = [undefined, ...MATERIAL_DEFS.map((def, i) =>
-  def.glass === 'pane' ? panePieces : isWireCode(i + 1) ? wirePieces : undefined)]
+  def.glass === 'pane' ? panePieces : isWireCode(i + 1) ? wirePieces : def.id.startsWith('crossing_gate') ? crossingPieces : undefined)]
 
 const HALF = Math.fround(BLOCK_WIDTH / 2)
 const AXES = ['x', 'y', 'z'] as const

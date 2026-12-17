@@ -33,6 +33,12 @@ it('makes nothing from a partial, extra or unknown set', () => {
   // つくった ブロックも ざいりょうに なる
   expect(craftResult(['torch', 'honey'])).toBe('candle')
   expect(craftResult(['snow', 'snow'])).toBeNull()
+  // でんしゃと ふみきりは さいしょから ある ざいりょう 2つで できる
+  expect(craftResult(['glass', 'iron_block'])).toBe('train')
+  expect(craftResult(['lamp', 'iron_block'])).toBe('crossing_gate')
+  for (const made of ['train', 'crossing_gate'] as const) {
+    expect(RECIPES.find(r => r.result === made)!.ingredients.every(m => !isCrafted(m))).toBe(true)
+  }
 })
 
 it('starts the palette with the crafting table and keeps every crafted block in it', () => {

@@ -72,6 +72,7 @@ const SHOWN_EDITS: ReadonlySet<CraftSound> = new Set(['place', 'remove', 'paint'
 type HistoryEntry = { farm: Farm } & ({ changes: Changes; trip?: symbol } | { world: World })
 const OBSIDIAN = materialCode('obsidian')
 const WATER = materialCode('water')
+const GATE_DOWN = materialCode('crossing_gate_down')
 /** ばくだんに ひが ついてから はじけるまで [ms]。 */
 export const FUSE_MS = 1600
 /** できたことの おしらせを だしている じかん [ms]。 */
@@ -471,9 +472,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setCursor({ ...cart.at, y: 0 })
     setWalker(null)
     setFlight(false)
-    setToast('🛒 のったよ！「はしる」で しゅっぱつ')
+    setToast(world.materialAt(cart.at) === 'train' ? '🚃 でんしゃに のったよ！「はしる」で しゅっぱつ' : '🛒 のったよ！「はしる」で しゅっぱつ')
     playCraftSound('select')
-  }, [])
+  }, [world])
+  const onTrain = ride ? world.materialAt(ride.at) === 'train' : false
   const dismount = () => {
     if (!ride) return
     walkWithCats(settleWalker(world, ride.at))
@@ -481,7 +483,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setRide(null)
     playCraftSound('step')
   }
-  const toggleCart = () => setRide(previous => previous && { ...previous, running: !previous.running, trip: Symbol() })
+  const toggleCart = () => {
+    if (onTrain && !ride?.running) playCraftSound('horn')
+    setRide(previous => previous && { ...previous, running: !previous.running, trip: Symbol() })
+  }
   const reverseCart = () => setRide(previous => previous && { ...previous, direction: (previous.direction + 2) % 4, running: false, trip: Symbol() })
   const pauseCart = useCallback(() => setRide(previous => previous?.running ? { ...previous, running: false } : previous), [])
   useEffect(() => {
@@ -512,7 +517,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     setRide({ ...ride, at: next.at, direction: next.direction, running: !next.station })
     setCursor({ ...next.at, y: 0 })
     if (next.station) { setToast(next.transfer ? `📦 ${materialDef(next.transfer.crop).label}を ${Math.abs(next.transfer.delta)}こ ${next.transfer.delta > 0 ? 'つんだよ' : 'おろしたよ'}` : '🚉 えきに ついたよ'); playCraftSound('bell') }
-    else playCraftSound('step')
+    else if (next.changes.some(change => change.after === GATE_DOWN && change.before !== GATE_DOWN)) {
+      playCraftSound('crossing')
+      vibrate('tap')
+    } else playCraftSound('step')
   })
   const cartDelay = ride?.running ? cartStepTime(world, ride.at) : 0
   useEffect(() => {
@@ -1602,7 +1610,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     <GamePlaySurface>
       <div className={styles.stage}>
         <div className={styles.scene} ref={sceneRef} role="application" tabIndex={0} onKeyDown={onKeyDown} style={{ background: night ? undefined : WEATHER_INFO[weather].sky ?? land.sky }} data-weather={weather}
-          aria-label={ride ? 'トロッコ。スペースで はしる・とまる、したやじるしで むきを かえ、Enterで おりる' : walker
+          aria-label={ride ? `${onTrain ? 'でんしゃ' : 'トロッコ'}。スペースで はしる・とまる、したやじるしで むきを かえ、Enterで おりる` : walker
             ? 'ブロックの せかいを あるく。やじるしで すすむ・むきを かえ、PageUp・PageDownで のぼる・おりる、Enterで まんなかの ブロックを おく・こわす'
             : 'ブロックの せかい。やじるしで ばしょを えらび、Enterで おく・こわす。Shift＋Enterで その ブロックを えらぶ。PageUp・PageDownで みる たかさを かえる'} />
         {viewing && <div className={styles.scopeMask} aria-hidden="true" />}
@@ -1630,7 +1638,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
           </span>}
           <span className={styles.wheat} aria-label={`もっている こむぎ ${farm.wheat}こ`}>🌾 {farm.wheat}</span>
         </div>
-        {ride && <div className={styles.cartPad} role="group" aria-label="トロッコの そうさ">
+        {ride && <div className={styles.cartPad} role="group" aria-label={onTrain ? 'でんしゃの そうさ' : 'トロッコの そうさ'}>
           <button onClick={toggleCart}>{ride.running ? '⏹ とまる' : '▶ はしる'}</button>
           <button onClick={reverseCart}>↩ はんたい</button>
           {materialDef(world.materialAt(ride.at) ?? 'minecart').stock && <button onClick={() => { pauseCart(); setStoreAt(ride.at) }}>📦 にもつ</button>}
