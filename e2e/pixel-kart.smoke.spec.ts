@@ -108,18 +108,20 @@ test.describe('ドットカートのデスクトップ操作', () => {
   })
 
   test('操作しなくても2周してゴールでき、もう一度・次のコースとクリア記録が使える', async ({ page }) => {
-    test.setTimeout(180_000)
     const errors = capturePageErrors(page)
     await page.goto('/games/pixel-kart')
     const race = await startRace(page)
     const result = page.getByRole('dialog', { name: 'レースの けっか', exact: true })
-    // This first finish uses real animation frames and no steering or item input.
-    await expect(result).toBeVisible({ timeout: 65_000 })
+    // startRace() above already verifies real animation frames advance the race.
+    // Advance normal browser frames with Playwright clock so PR CI does not wait ~55s in real time.
+    await page.clock.install()
+    for (let elapsed = 0; elapsed < 65_000 && !await result.isVisible(); elapsed += 10_000) {
+      await page.clock.runFor(10_000)
+    }
+    await expect(result).toBeVisible()
     await expect(race).toHaveAttribute('data-phase', 'finished')
     await expect(result.getByText('2しゅう はしれたね', { exact: true })).toBeVisible()
 
-    // Keep the real completion proof above; advance normal browser frames for the replay.
-    await page.clock.install()
     await result.getByRole('button', { name: 'もういちど', exact: true }).click()
     await expect(race).toHaveAttribute('data-phase', 'countdown')
     await expect(race).toHaveAttribute('data-distance', '0')

@@ -46,6 +46,26 @@ jobs:
     if: needs.full-test-scope.outputs.required == 'true'
     uses: ./.github/workflows/gameplay-smoke.yml
 
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
   verify:
     runs-on: ubuntu-24.04
     permissions:
@@ -69,18 +89,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Lint
-        id: lint
-        shell: bash
-        run: |
-          start=$(date +%s)
-          set +e
-          npm run lint
-          status=$?
-          end=$(date +%s)
-          echo "duration=$((end - start))" >> "$GITHUB_OUTPUT"
-          exit "$status"
 
       - name: Test (quick)
         id: test
@@ -155,10 +163,9 @@ jobs:
         env:
           CI_TEST_MODE: QUICK CI
           CI_TEST_RESULTS_FILE: vitest-results.json
-          CI_LINT_DURATION: ${{ steps.lint.outputs.duration }}
           CI_TEST_DURATION: ${{ steps.test.outputs.duration }}
           CI_BUILD_DURATION: ${{ steps.build.outputs.duration }}
-          CI_LINT_OUTCOME: ${{ steps.lint.outcome }}
+          CI_LINT_OUTCOME: separate job
           CI_TEST_OUTCOME: ${{ steps.test.outcome }}
           CI_BUILD_OUTCOME: ${{ steps.build.outcome }}
           CI_NODE_VERSION: ${{ steps.setup-node.outputs.node-version }}
@@ -229,12 +236,13 @@ jobs:
   # Keep the existing required check context. A skipped dependency must not turn a
   # failed validation into an implicitly skipped (and mergeable) required check.
   build:
-    needs: [verify, full-test-scope, full-validation]
+    needs: [lint, verify, full-test-scope, full-validation]
     if: always()
     runs-on: ubuntu-24.04
     steps:
       - name: Check all applicable validations
         env:
+          LINT: ${{ needs.lint.result }}
           VERIFY: ${{ needs.verify.result }}
           EVENT: ${{ github.event_name }}
           SCOPE: ${{ needs.full-test-scope.result }}
@@ -242,6 +250,7 @@ jobs:
           FULL: ${{ needs.full-validation.result }}
         shell: bash
         run: |
+          [[ "$LINT" == success ]] || exit 1
           [[ "$VERIFY" == success ]] || exit 1
           if [[ "$EVENT" == pull_request ]]; then
             [[ "$SCOPE" == success ]] || exit 1
