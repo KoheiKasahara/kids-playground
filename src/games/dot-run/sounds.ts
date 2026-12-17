@@ -216,6 +216,17 @@ export function playLetGo() {
   slide(ctx, getSoundOutput(ctx), 900, 1600, t, .12, .05, 'sine')
 }
 
+/** いかだ・リフトに のった「ことん」（きの おと）。 */
+export function playRide() {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  const out = getSoundOutput(ctx)
+  tone(ctx, out, freq('G4'), t, .07, .2, 'triangle', .04)
+  tone(ctx, out, freq('D5'), t + .07, .09, .16, 'triangle', .05)
+  noise(ctx, out, t, .05, .05, 'bandpass', 900)
+}
+
 /** あなに おちた「ひゅ〜」。 */
 export function playFall() {
   const ctx = sfx()
@@ -313,6 +324,13 @@ const SONGS: Record<StageId, Song> = {
     melody: 'C5 E5 G5 E5 A5 - G5 - | F5 - A5 - G5 E5 C5 - | D5 F5 A5 F5 B5 - A5 - | G5 - - - . . G4 . | C5 E5 G5 E5 C6 - B5 A5 | G5 - E5 - F5 - D5 - | E5 G5 F5 D5 C5 - B4 - | C5 - - - . . . .',
     bass: ['C3', 'F2', 'D3', 'G2', 'C3', 'A2', 'F2', 'C3'],
     lead: 'pulse',
+    drums: 'pop',
+  },
+  jungle: {
+    bpm: 116,
+    melody: 'E5 - G5 E5 D5 - C5 - | D5 E5 G5 - A5 - G5 - | E5 - G5 E5 D5 - C5 A4 | C5 - - - . . G4 . | A4 C5 D5 - E5 - G5 - | A5 - G5 E5 D5 - C5 - | D5 - E5 D5 C5 - A4 - | C5 - - - . . . .',
+    bass: ['C3', 'G2', 'A2', 'C3', 'F2', 'C3', 'G2', 'C3'],
+    lead: 'triangle',
     drums: 'pop',
   },
   moon: {

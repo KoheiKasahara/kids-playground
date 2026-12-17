@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import DotRunPlay from './DotRunPlay'
-import { playBalloon, playGoal, playJump, startBgm } from './sounds'
+import { playBalloon, playGoal, playJump, playRide, startBgm } from './sounds'
 import { READY_FRAMES, type World } from './world'
 
 vi.mock('./sounds', async importOriginal => {
@@ -46,12 +46,13 @@ describe('dot-run play', () => {
   test('タイトルから ステージを えらんで あそび、もどれる', () => {
     render(<MemoryRouter><DotRunPlay /></MemoryRouter>)
     expect(screen.getByRole('heading', { name: 'ドットの ぴょんぴょんラン' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /^ステージ\d/ })).toHaveLength(8)
+    expect(screen.getAllByRole('button', { name: /^ステージ\d/ })).toHaveLength(9)
     expect(screen.getByRole('button', { name: /ステージ4 ごつごつ いわやま/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ5 きらきら ほしぞら/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ6 ぶくぶく うみのなか/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ7 ふわふわ おつきさま/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /ステージ8 あまい おかしの くに/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /ステージ9 ジャングルの かわ/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /ステージ1 はなの はらっぱ/ }))
     expect(screen.getByLabelText(/はなの はらっぱ。タップで ジャンプ/)).toBeInTheDocument()
     expect(startBgm).toHaveBeenCalledWith('meadow')
@@ -100,6 +101,16 @@ describe('dot-run play', () => {
     fireEvent.keyUp(window, { key: ' ' })
     expect(world().hero.balloon).not.toBeNull()
     expect(playBalloon).toHaveBeenCalled()
+  })
+
+  test('ジャングルの かわでは きしで まって いかだに のると ことんと おとが なる', () => {
+    openStage(9)
+    expect(startBgm).toHaveBeenCalledWith('jungle')
+    const raft = world().platforms.find(p => p.kind === 'raft')!
+    for (let i = 0; i < 60 * 30 && world().hero.ride !== raft.id; i++) advance(1)
+    expect(world().hero.ride).toBe(raft.id)
+    expect(playRide).toHaveBeenCalled()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   test('スペースキーでも ジャンプできる', () => {

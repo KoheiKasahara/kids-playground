@@ -764,3 +764,46 @@ export const BALLOON_PALS: Palette[] = [
   { o: '#5a3a00', w: '#ffffff', L: '#fff4b0', m: '#ffd23a', d: '#d89a10' },
   { o: '#0a2a5a', w: '#ffffff', L: '#c0f0ff', m: '#4ab8f4', d: '#2a7ac8' },
 ]
+
+// ---------------- ジャングルの かわ ----------------
+
+export const FROG_PAL: Palette = {
+  o: '#14320e', g: '#6ad04a', G: '#3a9a32', l: '#c8f08a', w: '#ffffff', e: '#101010', y: '#fff4b0', r: '#ff6a6a',
+}
+/** みどりの かえる（ぴょこっと はねながら あるく）。 */
+export const FROG = [
+  [
+    '................',
+    '................',
+    '...oo.....oo....',
+    '..owwo...owwo...',
+    '..oweoooooweo...',
+    '.olggggggggggo..',
+    '.oglgggggggggGo.',
+    'ogrggggggggggGo.',
+    'oyyyyyygggggGGo.',
+    '.oyyyyygggGGGo..',
+    'oGGoooGGoooGGGo.',
+    'ooo...ooo..oooo.',
+  ],
+  [
+    '...oo.....oo....',
+    '..owwo...owwo...',
+    '..oweoooooweo...',
+    '.olggggggggggo..',
+    '.oglgggggggggGo.',
+    'ogrggggggggggGo.',
+    'oyyyyyygggggGGo.',
+    '.oyyyyygggGGGo..',
+    '..ooGGoooGGGo...',
+    '.oGGo.oGGoGGGo..',
+    'oGGo...oGo.oGGo.',
+    'ooo.....o...ooo.',
+  ],
+]
+
+/** あかい おうむ（かもめの かたちで いろを かえる）。 */
+export const PARROT_PAL: Palette = {
+  o: '#3a0a0a', w: '#ff4a3a', W: '#d02a2a', g: '#2a8ae0', y: '#ffd23a', e: '#101010',
+}
+

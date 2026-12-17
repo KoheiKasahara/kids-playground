@@ -19,13 +19,15 @@ export type Theme = {
   topKind: 'grass' | 'sand' | 'snow' | 'rock' | 'cloud' | 'seabed' | 'moon' | 'frosting'
   platform: { top: string; light: string; main: string; dark: string; outline: string; kind: 'wood' | 'drift' | 'ice' | 'stone' | 'star' | 'coral' | 'metal' | 'biscuit' }
   rock: { o: string; L: string; l: string; m: string; d: string; cap: 'moss' | 'star' | 'snow' | 'weed' | 'crater' | 'none' }
-  far: { kind: 'mountains' | 'sea' | 'peaks' | 'mesas' | 'cloudsea' | 'reef' | 'lunar' | 'cakes'; colors: string[]; snow: string[] }
-  mid: { kind: 'hills' | 'palms' | 'pines' | 'spires' | 'puffs' | 'kelp' | 'craters' | 'lollipops'; colors: string[]; accent: string[] }
+  far: { kind: 'mountains' | 'sea' | 'peaks' | 'mesas' | 'cloudsea' | 'reef' | 'lunar' | 'cakes' | 'falls'; colors: string[]; snow: string[] }
+  mid: { kind: 'hills' | 'palms' | 'pines' | 'spires' | 'puffs' | 'kelp' | 'craters' | 'lollipops' | 'jungle'; colors: string[]; accent: string[] }
   near: { colors: string[] }
   cloud: [string, string, string] | null
-  weather: 'petals' | 'sparkle' | 'snow' | 'dust' | 'twinkle' | 'bubbles' | 'stardust' | 'sprinkles'
+  weather: 'petals' | 'sparkle' | 'snow' | 'dust' | 'twinkle' | 'bubbles' | 'stardust' | 'sprinkles' | 'leaves'
   deco: 'flowers' | 'shells' | 'snow' | 'pebbles' | 'stars' | 'reef' | 'moonrocks' | 'candies'
   prop: 'tree' | 'palm' | 'pine' | 'cactus' | 'seaweed' | 'space' | 'candycane' | 'none'
+  /** かわ（~）の みず（すいめんの ひかり・あかるい・ふつう・ふかい）。 */
+  water?: [string, string, string, string]
   /** HUD や タイトルの カードの 色あい。 */
   card: string
 }
@@ -200,5 +202,28 @@ export const THEMES: Record<StageId, Theme> = {
     deco: 'candies',
     prop: 'candycane',
     card: '#e05a9a',
+  },
+  jungle: {
+    // あさの ジャングル。たきの ある がけと、おおきな はっぱの き。
+    sky: ['#3aa8d4', '#4cb8da', '#62c6dc', '#7ad2dc', '#96dcd8', '#b6e8d4', '#d8f4d0'],
+    skyTop: -140,
+    horizon: 112,
+    celestial: 'sun',
+    top: ['#d4ff78', '#86d846', '#46a838', '#28782e'],
+    dirt: ['#a8743c', '#8a5c30', '#6e4826', '#54361c', '#3a2412'],
+    outline: '#20140a',
+    pebble: ['#d8b080', '#4a3018'],
+    topKind: 'grass',
+    platform: { top: '#e8c890', light: '#c89a5a', main: '#a0703a', dark: '#6a4422', outline: '#2a1608', kind: 'wood' },
+    rock: { o: '#1a2418', L: '#d8e4c8', l: '#a8bc98', m: '#7c9474', d: '#566c54', cap: 'moss' },
+    far: { kind: 'falls', colors: ['#82c0a0', '#66a68c', '#4e8c78', '#3c7466'], snow: ['#ffffff', '#d4f4ff', '#9adcf4'] },
+    mid: { kind: 'jungle', colors: ['#3e9e4a', '#2e8642', '#226e3a', '#185a32', '#104828'], accent: ['#ff5a5a', '#ffd23c', '#ff8ad0', '#6a4a2a'] },
+    near: { colors: ['#2e923c', '#227a36', '#18642e', '#105026'] },
+    cloud: ['#ffffff', '#e6f6f0', '#b4dcd0'],
+    weather: 'leaves',
+    deco: 'flowers',
+    prop: 'palm',
+    water: ['#e8fcff', '#6ad4e8', '#2ea4cc', '#1a6e9e'],
+    card: '#2a9a5a',
   },
 }
