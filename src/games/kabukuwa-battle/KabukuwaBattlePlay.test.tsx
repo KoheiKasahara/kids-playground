@@ -293,7 +293,7 @@ describe('カブクワ バトル', () => {
     fireEvent.click(screen.getByRole('button', { name: /^ノコギリクワガタ/ }))
     fireEvent.click(screen.getByRole('button', { name: 'ノコギリに けってい！' }))
     expect(screen.getByLabelText('ノコギリクワガタ たい コーカサスオオカブト')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     expect(battle()?.f.map(f => f.sp.id)).toEqual(['nokogiri', 'caucasus'])
   })
 
