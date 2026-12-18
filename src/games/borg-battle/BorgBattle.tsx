@@ -7,7 +7,7 @@ import { initializeRapier } from '../../physics/rapierLoader'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { vibrate } from '../../utils/haptics'
 import { arena, type Effects } from './arena'
-import { bugs, chargeLevel, createMatch, maxHp, step, timeLimit, type Hit, type Result, type Match } from './match'
+import { bugs, chargeLevel, createMatch, maxHp, opponent, step, timeLimit, type Hit, type Result, type Match } from './match'
 import { borgSound } from './sounds'
 import css from './BorgBattle.module.css'
 
@@ -436,7 +436,7 @@ export default function BorgBattle() {
               className={css.action}
               onClick={() => {
                 primeAudio()
-                setCpu((player + 1 + Math.floor(Math.random() * 2)) % 3)
+                setCpu(opponent(player, Math.random()))
               }}
             >
               これにする
