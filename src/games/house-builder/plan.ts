@@ -105,19 +105,38 @@ export function roomCenterCell(room: PlacedRoom): Cell {
   return { x: room.x + Math.floor((w - 1) / 2), y: room.y + Math.floor((h - 1) / 2) }
 }
 
-/** みため・おおきさ・むきを かえる。はいらない ときは null。 */
+/** みため・おおきさ・むき・しゅるいを かえる。はいらない ときは null。 */
 export function changeRoom(design: HouseDesign, id: number, patch: Partial<RoomPick>): HouseDesign | null {
   const room = design.rooms.find((r) => r.id === id)
   if (!room) return null
+  const typeChanged = patch.type !== undefined && patch.type !== room.type
   const next = { ...room, ...patch }
-  if (patch.type && patch.type !== room.type && !patch.style) next.style = findRoomType(patch.type).styles[0].id
-  const same = roomSize(next)
+  if (typeChanged && !patch.style) next.style = findRoomType(next.type).styles[0].id
   const before = roomSize(room)
-  let spot: Cell | null = { x: room.x, y: room.y }
-  if (same.w !== before.w || same.h !== before.h) spot = findSpot(design, room.floor, next, roomCenterCell(room), id)
-  if (!spot) return null
-  const placed = { ...next, ...spot }
-  return { ...design, rooms: design.rooms.map((r) => (r.id === id ? placed : r)) }
+  const center = roomCenterCell(room)
+
+  // しゅるいを かえる ときは、はいらなければ ちいさい おおきさや むきも ためす。
+  const sizes: readonly RoomSizeId[] = typeChanged && patch.size === undefined
+    ? ([next.size, 'm', 's', 'l'] as const).filter((s, i, list) => list.indexOf(s) === i)
+    : [next.size]
+  const turns: readonly boolean[] = typeChanged && patch.turned === undefined
+    ? [next.turned, !next.turned]
+    : [next.turned]
+
+  for (const size of sizes) {
+    for (const turned of turns) {
+      const candidate = { ...next, size, turned }
+      const same = roomSize(candidate)
+      const spot: Cell | null = same.w === before.w && same.h === before.h
+        ? { x: room.x, y: room.y }
+        : findSpot(design, room.floor, candidate, center, id)
+      if (spot) {
+        const placed = { ...candidate, ...spot }
+        return { ...design, rooms: design.rooms.map((r) => (r.id === id ? placed : r)) }
+      }
+    }
+  }
+  return null
 }
 
 /** へやを ひっぱって うごかす。to は へやの ひだりうえの マス。はみだす・かさなる ときは null。 */

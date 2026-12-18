@@ -4,7 +4,9 @@ import { DOORS, EXTRAS, ROOFS, ROOM_SIZES, ROOM_TYPES, SHAPES, WALLS, type Exter
 import { CELL, ROOM_WALL_H, footprintRects, yardLayout, type Box2 } from '../layout3d'
 import { addRoom, createDesign, floorCount, roomSize, type HouseDesign, type PlacedRoom, type RoomPick } from '../plan'
 import { buildExterior } from './exterior'
+import { buildFloor } from './floorScene'
 import { buildRoom } from './rooms'
+import { applyPlanTemplate } from '../templates'
 import { Kit, disposeObject } from './kit'
 import { openingPanel } from './openings'
 
@@ -167,6 +169,36 @@ describe('house-builder 3D rooms', () => {
     const disposedMats = new Set(mat.mock.contexts)
     for (const g of used.geos) expect(disposedGeos.has(g)).toBe(true)
     for (const m of used.mats) expect(disposedMats.has(m)).toBe(true)
+  })
+
+  test('フロアぜんたいの 3D は すべての かたちで へや・ろうか・かべを つくり、すてると ぜんぶ かいほうする', () => {
+    const geo = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose')
+    const mat = vi.spyOn(THREE.Material.prototype, 'dispose')
+    for (const shape of SHAPES) {
+      const design = applyPlanTemplate(createDesign('nikai', shape.id), 'balanced')
+      const built = buildFloor(design, 0)
+      expect(built.root.name, shape.id).toBe('floor-view-0')
+      expect(built.root.getObjectByName('corridor-floor'), shape.id).toBeDefined()
+      expect(built.root.getObjectByName('interior-partitions'), shape.id).toBeDefined()
+      expect(built.cutaways.length, shape.id).toBeGreaterThanOrEqual(4)
+      for (const room of design.rooms.filter((r) => r.floor === 0)) {
+        const obj = built.root.getObjectByName(`floor-room-${room.id}`)
+        expect(obj, `${shape.id}/${room.type}`).toBeDefined()
+        expect(obj?.userData.spot).toEqual({ kind: 'floor-room', roomId: room.id })
+      }
+      const usedGeos = new Set<THREE.BufferGeometry>()
+      const usedMats = new Set<THREE.Material>()
+      built.root.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.geometry) usedGeos.add(m.geometry)
+        if (m.material) usedMats.add(m.material as THREE.Material)
+      })
+      built.dispose()
+      const disposedGeos = new Set(geo.mock.contexts)
+      const disposedMats = new Set(mat.mock.contexts)
+      for (const g of usedGeos) expect(disposedGeos.has(g), shape.id).toBe(true)
+      for (const m of usedMats) expect(disposedMats.has(m), shape.id).toBe(true)
+    }
   })
 })
 

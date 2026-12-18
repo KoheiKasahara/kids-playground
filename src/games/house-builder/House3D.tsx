@@ -50,8 +50,12 @@ export default function House3D({ design, view, label, onSpot, onStatus }: Props
       ArrowDown: () => scene.zoom(-1),
       '+': () => scene.zoom(1),
       '-': () => scene.zoom(-1),
-      Enter: () => onSpot(view.kind === 'outside' ? 'door' : 'room'),
-      ' ': () => onSpot(view.kind === 'outside' ? 'door' : 'room'),
+      Enter: () => {
+        if (view.kind !== 'floor') onSpot(view.kind === 'outside' ? 'door' : 'room')
+      },
+      ' ': () => {
+        if (view.kind !== 'floor') onSpot(view.kind === 'outside' ? 'door' : 'room')
+      },
     }
     const action = actions[event.key]
     if (!action) return
@@ -65,7 +69,7 @@ export default function House3D({ design, view, label, onSpot, onStatus }: Props
         ref={host}
         className={styles.canvas3d}
         role="group"
-        aria-label={`${label}。ゆびで うごかすと まわるよ${view.kind === 'outside' ? '。2ほんゆびで ずらせるよ' : ''}`}
+        aria-label={`${label}。ゆびで うごかすと まわるよ${view.kind === 'outside' || view.kind === 'floor' ? '。2ほんゆびで ずらせるよ' : ''}`}
         tabIndex={0}
         onKeyDown={onKeyDown}
       />

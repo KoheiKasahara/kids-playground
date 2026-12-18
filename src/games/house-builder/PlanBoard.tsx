@@ -215,7 +215,12 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
     <div className={styles.board} style={boardStyle} ref={boardRef} role="group" aria-label={label} data-dragging={dragRoom ? true : undefined} onKeyDown={handleKey} onPointerLeave={() => onHover?.(null)}>
       <svg className={styles.boardArt} viewBox={`0 0 ${shape.width * CELL} ${shape.height * CELL}`} aria-hidden="true" focusable="false">
         {shape.mask.map((row, y) => row.map((on, x) => (on
-          ? <rect key={`${x}-${y}`} x={x * CELL} y={y * CELL} width={CELL} height={CELL} fill="#f7fbff" stroke="#c9dcf0" strokeWidth={2} strokeDasharray="6 6" />
+          ? (
+            <g key={`${x}-${y}`}>
+              <rect x={x * CELL} y={y * CELL} width={CELL} height={CELL} fill="#f3e2c3" stroke="#d8bd94" strokeWidth={2} strokeDasharray="6 6" />
+              <path d={`M${x * CELL + 6} ${y * CELL + 25}h${CELL - 12}M${x * CELL + 6} ${y * CELL + 50}h${CELL - 12}M${x * CELL + 6} ${y * CELL + 75}h${CELL - 12}`} stroke="#e4cba4" strokeWidth={2} />
+            </g>
+          )
           : <GardenCell key={`${x}-${y}`} x={x} y={y} />)))}
         {rooms.map((room) => {
           const { w, h } = roomSize(room)
