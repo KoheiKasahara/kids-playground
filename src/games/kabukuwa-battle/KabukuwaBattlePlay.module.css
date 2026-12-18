@@ -973,6 +973,13 @@ button.window:focus-visible,
   background: rgb(10 10 20 / 80%);
 }
 
+/* 枝と丸太では勝者の足元と実況の間に収める。 */
+.battle:is([data-stage='branch'], [data-stage='log']) .bannerEnd {
+  top: 79%;
+  padding-block: 3px;
+  font-size: clamp(20px, 7vmin, 48px);
+}
+
 @keyframes pop {
   0% { transform: translate(-50%, -50%) scale(.4); }
   70% { transform: translate(-50%, -50%) scale(1.12); }

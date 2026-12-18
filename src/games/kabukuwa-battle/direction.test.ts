@@ -94,3 +94,13 @@ test('威嚇のあごと勝利の羽を絵に反映し、動きを減らす設�
   expect(scene.shake).toBe(0)
   expect(fx.parts).toEqual([])
 })
+
+test.each(['branch', 'log'] as const)('%s: 丸太に限り着地で落ち葉と音を一度だけ出す', id => {
+  const b = createBattle(SPECIES[0], SPECIES[1], id, 1)
+  const scene = new Direction(), fx = createFx(), play = vi.fn()
+  b.f[1].state = 'out'
+  scene.step(b, fx, play)
+  scene.step(b, fx, play)
+  expect(play).toHaveBeenCalledTimes(id === 'log' ? 1 : 0)
+  expect(fx.parts.some(p => p.kind === 'leaf')).toBe(id === 'log')
+})

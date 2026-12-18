@@ -126,6 +126,18 @@ function techniqueTrail(fx: Fx, e: Extract<BattleEvent, { type: 'hit' }>, battle
 /** たたかいの できごとに あわせて つぶを だす。 */
 export function spawnFx(fx: Fx, e: BattleEvent, battle: Battle) {
   const stage: StageId = battle.stage
+  if (!fx.calm && (e.type === 'clash' || (e.type === 'hit' && e.big))) {
+    if (stage === 'branch') {
+      for (const p of fx.parts) {
+        if (p.kind !== 'glow' || Math.abs(p.u - e.u) > 90) continue
+        p.vu = p.u < e.u ? -32 : 32
+        p.vz = 16
+      }
+      burst(fx, 'glow', e.u, 35, 12, 6, ['#d8ff8a'], 46, 1.2, 10)
+    } else if (stage === 'log' && e.type === 'clash') {
+      burst(fx, 'leaf', e.u, e.v, 0, 6, LEAF, 39, .8, 12)
+    }
+  }
   switch (e.type) {
     case 'windup': {
       const f = battle.f[e.side]
