@@ -124,6 +124,29 @@
 .stat i[data-on='true'] {
   background: linear-gradient(#fff981, #ffb400);
 }
+.rival {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 0;
+  color: #9eefff;
+}
+.rival select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 16px;
+  color: white;
+  background: #061539;
+  border: 2px solid #50eaff;
+  border-radius: 12px;
+}
+.rival select:focus-visible {
+  outline: 3px solid #ffdc35;
+  outline-offset: 2px;
+}
 .action {
   width: 100%;
   font-size: clamp(20px, 3.4vh, 27px);

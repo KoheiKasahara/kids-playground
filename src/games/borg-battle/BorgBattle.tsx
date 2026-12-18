@@ -384,6 +384,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
 
 export default function BorgBattle() {
   const [player, pick] = useState(0)
+  const [rival, setRival] = useState<number>()
   const [cpu, setCpu] = useState<number>()
   const [result, finish] = useState<Result>()
   useGameIntroPlaying(cpu !== undefined)
@@ -393,7 +394,9 @@ export default function BorgBattle() {
     finish(undefined)
   }
   function cycle(n: number) {
-    pick((player + n + bugs.length) % bugs.length)
+    const next = (player + n + bugs.length) % bugs.length
+    if (next === rival) setRival(undefined)
+    pick(next)
     borgSound('charge')
   }
   return (
@@ -432,11 +435,26 @@ export default function BorgBattle() {
                 </span>
               </div>
             ))}
+            <label className={css.rival}>
+              あいて
+              <select
+                value={rival ?? ''}
+                onChange={(e) => {
+                  setRival(e.target.value === '' ? undefined : Number(e.target.value))
+                  borgSound('charge')
+                }}
+              >
+                <option value="">おまかせ</option>
+                {bugs.map((other, id) =>
+                  id === player ? null : <option key={id} value={id}>{other.name}</option>,
+                )}
+              </select>
+            </label>
             <button
               className={css.action}
               onClick={() => {
                 primeAudio()
-                setCpu(opponent(player, Math.random()))
+                setCpu(rival ?? opponent(player, Math.random()))
               }}
             >
               これにする
