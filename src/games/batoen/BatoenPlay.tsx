@@ -7,7 +7,7 @@ import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { CHARACTER_ART } from './art'
 import { chooseTarget, cpuTool, createBattle, nextTurn, resolveRoll, startRoll, targetsFor, type Battle, type BattleEffect, type Fighter, type Seat, type Tool } from './battle'
-import { CHARACTERS, ERASER_KINDS, ERASERS, faceLabel, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, type CharacterId, type EraserKind, type PickableCharacter } from './characters'
+import { CHARACTERS, ERASER_KINDS, ERASERS, faceLabel, PICKABLE_CHARACTERS, RECOMMENDED_ERASER, type CharacterId, type EraserKind, type Mark, type Move, type PickableCharacter } from './characters'
 import { lacquer } from './pencilColors'
 import PencilRollDialog from './PencilRollDialog'
 import { playBatoenSound, type BatoenSound } from './sounds'
@@ -32,10 +32,10 @@ function subscribeMotion(listener: () => void) {
 const seatLabel = (seat: Seat) => seat === 0 ? 'きみ' : `CPU ${seat}`
 const turnLabel = (seat: Seat) => `${seatLabel(seat)}の ばん`
 
-function CpuModePicker({ mode, onChange }: { mode: CpuMode; onChange: (mode: CpuMode) => void }) {
+function CpuModePicker({ mode, onChange, compact = false }: { mode: CpuMode; onChange: (mode: CpuMode) => void; compact?: boolean }) {
   return (
-    <div className={styles.cpuMode} role="group" aria-labelledby="batoen-cpu-mode">
-      <span id="batoen-cpu-mode">CPUの すすみかた</span>
+    <div className={styles.cpuMode} data-compact={compact} role="group" aria-labelledby="batoen-cpu-mode">
+      <span id="batoen-cpu-mode">{compact ? 'CPU' : 'CPUの すすみかた'}</span>
       <div className={styles.cpuModeButtons}>
         <button type="button" aria-pressed={mode === 'auto'} onClick={() => onChange('auto')}>オート</button>
         <button type="button" aria-pressed={mode === 'tap'} onClick={() => onChange('tap')}>タップ</button>
@@ -44,9 +44,9 @@ function CpuModePicker({ mode, onChange }: { mode: CpuMode; onChange: (mode: Cpu
   )
 }
 
-function SpeedPicker({ speed, onChange }: { speed: Speed; onChange: (speed: Speed) => void }) {
+function SpeedPicker({ speed, onChange, compact = false }: { speed: Speed; onChange: (speed: Speed) => void; compact?: boolean }) {
   return (
-    <div className={styles.cpuMode} role="group" aria-label="はやさ">
+    <div className={styles.cpuMode} data-compact={compact} role="group" aria-label="はやさ">
       <span>はやさ</span>
       <div className={styles.cpuModeButtons}>
         <button type="button" aria-pressed={speed === 'slow'} onClick={() => onChange('slow')}>ゆっくり</button>
@@ -331,6 +331,7 @@ function Arena({ battle, onTarget }: { battle: Battle; onTarget: (seat: Seat) =>
             <img src={CHARACTER_ART[fighter.character]} width="140" height="140" alt="" draggable={false} />
             <span className={styles.turnBase} aria-hidden="true" />
             {current && <span className={styles.turnTag}>いまの ばん</span>}
+            {target && <span className={styles.targetTag} aria-hidden="true">えらぶ</span>}
             {effect?.move.kind === 'attack' && impact && <span className={styles.attackFlash} data-blocked={impact.delta === 0} aria-hidden="true" />}
             <FighterStatus fighter={fighter} />
             {impact && (impact.delta !== 0 || impact.blocked > 0 || impact.reflected) && (
@@ -377,13 +378,89 @@ function moveSounds({ move, impacts, critical, status, standing }: BattleEffect)
   }
 }
 
-type Inspection = { id: CharacterId; eraser: EraserKind }
+type Inspection = {
+  id: CharacterId
+  eraser: EraserKind
+  fighters?: readonly Fighter[]
+  seat?: Seat
+}
 
-function FacesDialog({ id, eraser: eraserKind, onClose }: Inspection & { onClose: () => void }) {
+type MoveVisual = {
+  tone: 'attack' | 'heal' | 'guard' | 'reflect' | 'charge' | 'special' | 'tempo' | 'miss'
+  icon: string
+  badge?: string
+  mark?: Mark
+  effectTag?: { key: string; text: string }
+}
+
+const EFFECT_TAGS = {
+  poison: { key: 'poison', text: 'どく' },
+  sleep: { key: 'sleep', text: 'ねむり' },
+  drain: { key: 'drain', text: 'HPすう' },
+  critical: { key: 'critical', text: 'かいしん' },
+  recoil: { key: 'recoil', text: 'はんどう' },
+} as const
+
+function moveVisual(move: Move): MoveVisual {
+  switch (move.kind) {
+    case 'attack':
+      return {
+        tone: 'attack',
+        icon: move.target === 'all' ? '✦' : '⚔',
+        badge: move.power > 0 ? `${move.power}` : undefined,
+        mark: move.target === '○' || move.target === '△' || move.target === '■' ? move.target : undefined,
+        effectTag: move.effect ? EFFECT_TAGS[move.effect] : undefined,
+      }
+    case 'heal': return { tone: 'heal', icon: '♥', badge: `+${move.power}` }
+    case 'guard': return { tone: 'guard', icon: '◇', badge: `◇${move.power}` }
+    case 'reflect': return { tone: 'reflect', icon: '↩' }
+    case 'charge': return { tone: 'charge', icon: '×2' }
+    case 'transform': return { tone: 'special', icon: '★' }
+    case 'mimic': return { tone: 'special', icon: '◎' }
+    case 'again': return { tone: 'tempo', icon: '↻' }
+    case 'reverse': return { tone: 'tempo', icon: '↺' }
+    case 'miss': return { tone: 'miss', icon: '×' }
+  }
+}
+
+function MoveList({ faces, compact = false }: { faces: readonly Move[]; compact?: boolean }) {
+  return (
+    <ol className={styles.moveList} data-compact={compact}>
+      {faces.map((face, index) => {
+        const visual = moveVisual(face)
+        return (
+          <li key={index} className={styles.moveCard} data-tone={visual.tone}>
+            <span className={styles.moveIndex} aria-hidden="true">{index + 1}</span>
+            <span className={styles.moveIcon} aria-hidden="true">{visual.icon}</span>
+            <span className={styles.moveContent}>
+              <span className={styles.moveTitleRow}>
+                <strong>{face.name}</strong>
+                {visual.mark && <span className={styles.mark} data-mark={visual.mark} aria-hidden="true">{visual.mark}</span>}
+                {visual.effectTag && (
+                  <span className={styles.moveTag} data-effect={visual.effectTag.key} aria-hidden="true">
+                    {visual.effectTag.text}
+                  </span>
+                )}
+              </span>
+              <span className={styles.moveDesc}>{faceLabel(face)}</span>
+            </span>
+            {visual.badge && <span className={styles.movePower} aria-hidden="true">{visual.badge}</span>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function FacesDialog({ id, eraser: initialEraser, fighters, seat: initialSeat, onClose }: Inspection & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [form, setForm] = useState(id)
+  const [selectedSeat, setSelectedSeat] = useState<Seat | undefined>(initialSeat)
+  const activeFighter = fighters && selectedSeat !== undefined ? fighters[selectedSeat] : undefined
+  const baseId = activeFighter ? activeFighter.character : id
+  const eraserKind = activeFighter ? activeFighter.eraserKind : initialEraser
+  const [form, setForm] = useState<CharacterId>(baseId)
   const [eraser, setEraser] = useState(false)
-  const base = CHARACTERS[id]
+  const base = CHARACTERS[baseId]
   const character = CHARACTERS[form]
   const transformation = base.faces.find(move => move.kind === 'transform')
   const faces = eraser ? ERASERS[eraserKind].faces : character.faces
@@ -394,6 +471,11 @@ function FacesDialog({ id, eraser: eraserKind, onClose }: Inspection & { onClose
     return () => element?.close()
   }, [])
 
+  function selectFighter(fighter: Fighter) {
+    setSelectedSeat(fighter.seat)
+    setForm(fighter.character)
+  }
+
   return (
     <dialog
       ref={dialog} className={styles.facesDialog} aria-labelledby="batoen-faces-title"
@@ -403,20 +485,37 @@ function FacesDialog({ id, eraser: eraserKind, onClose }: Inspection & { onClose
         <h2 id="batoen-faces-title">{eraser ? `${ERASERS[eraserKind].name}の 6つのわざ` : `${character.name}の 6つのわざ`}</h2>
         <span>{eraser ? '1かいだけ つかえる' : `${character.mark} HP ${character.maxHp}`}</span>
       </header>
+      {fighters && (
+        <div className={styles.fighterTabs} role="group" aria-label="みる キャラを えらぶ">
+          {fighters.map(fighter => (
+            <button
+              key={fighter.seat}
+              type="button"
+              className={styles.fighterTab}
+              aria-pressed={fighter.seat === selectedSeat}
+              data-defeated={fighter.hp === 0}
+              onClick={() => selectFighter(fighter)}
+            >
+              <span>{seatLabel(fighter.seat)}</span>
+              <small>{CHARACTERS[fighter.character].name}</small>
+            </button>
+          ))}
+        </div>
+      )}
       <div className={styles.facesBody}>
-        {eraser ? <span className={styles.eraserPicture} data-kind={eraserKind} aria-hidden="true" />
-          : <img src={CHARACTER_ART[form]} width="140" height="140" alt="" />}
-        <ol>{faces.map((face, index) => (
-          <li key={index}><strong>{face.name}</strong><br />{faceLabel(face)}</li>
-        ))}</ol>
+        <div className={styles.facesArt}>
+          {eraser ? <span className={styles.eraserPicture} data-kind={eraserKind} aria-hidden="true" />
+            : <img src={CHARACTER_ART[form]} width="140" height="140" alt="" />}
+        </div>
+        <MoveList faces={faces} />
       </div>
       <footer className={styles.facesFooter}>
         <button type="button" className={styles.secondary} aria-pressed={eraser} onClick={() => setEraser(!eraser)}>
           けしごむ
         </button>
         {transformation && !eraser && (
-          <button type="button" className={styles.secondary} onClick={() => setForm(form === id ? transformation.form : id)}>
-            {form === id ? 'へんしんの あと' : 'へんしんの まえ'}
+          <button type="button" className={styles.secondary} onClick={() => setForm(form === baseId ? transformation.form : baseId)}>
+            {form === baseId ? 'へんしんの あと' : 'へんしんの まえ'}
           </button>
         )}
         <button type="button" className={styles.secondary} onClick={onClose} autoFocus>とじる</button>
@@ -518,36 +617,53 @@ export default function BatoenPlay() {
     }
   }, [canRoll, phase?.kind])
 
+  const pickedCharacter = CHARACTERS[picked]
+  const pickedHasTransform = pickedCharacter.faces.some(move => move.kind === 'transform')
+
   const battleScreen = battle && (
     <section className={styles.battle} aria-label="4人たいせん">
+      {phase?.kind !== 'finished' && (
+        <div className={styles.battleSettings}>
+          <CpuModePicker mode={cpuMode} onChange={setCpuMode} compact />
+          <SpeedPicker speed={speed} onChange={setSpeed} compact />
+        </div>
+      )}
       <Arena battle={battle} onTarget={selectTarget} />
-      <div className={styles.dock}>
+      <div className={styles.dock} data-finished={phase?.kind === 'finished'} data-targeting={phase?.kind === 'targeting'}>
         {phase?.kind === 'finished' ? (
-          <>
+          <div className={styles.dockFinished}>
             <button type="button" className={styles.primary} onClick={begin}>もういちど</button>
             <button type="button" className={styles.secondary} onClick={showSelection}>キャラを えらぶ</button>
-          </>
+          </div>
         ) : (
           <>
-            <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
-            <SpeedPicker speed={speed} onChange={setSpeed} />
-            <button type="button" ref={rollButton} className={styles.primary}
-              onClick={() => roll()} disabled={!canRoll} aria-describedby="batoen-turn">
-              {playerTurn ? 'えんぴつを ふる' : cpuMode === 'tap' ? 'つぎへ' : 'オートで すすむ'}
-            </button>
-            {battle.fighters[0].eraser && (
-              <button type="button" className={styles.eraserButton} aria-label={`${ERASERS[battle.fighters[0].eraserKind].name}を ふる 1かいだけ`}
-                onClick={() => roll('eraser')} disabled={!canRoll || !playerTurn}>
-                <span className={styles.eraserChip} data-kind={battle.fighters[0].eraserKind} aria-hidden="true" />
-                けしごむを ふる<small>{ERASERS[battle.fighters[0].eraserKind].short} ・ 1かいだけ</small>
-              </button>
+            {phase?.kind === 'targeting' && (
+              <p className={styles.targetGuide}>あいてを タップして えらぼう</p>
             )}
-            <button type="button" className={styles.secondary} onClick={() => {
-              const fighter = battle.fighters[battle.turn]
-              setInspecting({ id: fighter.character, eraser: fighter.eraserKind })
-            }}>
-              6つのわざ
-            </button>
+            <div className={styles.dockPrimary}>
+              <button type="button" ref={rollButton} className={styles.primary}
+                onClick={() => roll()} disabled={!canRoll} aria-describedby="batoen-turn">
+                {playerTurn ? 'えんぴつを ふる' : cpuMode === 'tap' ? 'つぎへ' : 'オートで すすむ'}
+              </button>
+            </div>
+            <div className={styles.dockSub} data-has-eraser={battle.fighters[0].eraser}>
+              {battle.fighters[0].eraser && (
+                <button type="button" className={styles.eraserButton} aria-label={`${ERASERS[battle.fighters[0].eraserKind].name}を ふる 1かいだけ`}
+                  onClick={() => roll('eraser')} disabled={!canRoll || !playerTurn}>
+                  <span className={styles.eraserChip} data-kind={battle.fighters[0].eraserKind} aria-hidden="true" />
+                  <span className={styles.eraserButtonText}>
+                    <span>けしごむを ふる</span>
+                    <small>{ERASERS[battle.fighters[0].eraserKind].short} ・ 1かいだけ</small>
+                  </span>
+                </button>
+              )}
+              <button type="button" className={styles.secondary} onClick={() => {
+                const fighter = battle.fighters[battle.turn]
+                setInspecting({ id: fighter.character, eraser: fighter.eraserKind, fighters: battle.fighters, seat: battle.turn })
+              }}>
+                6つのわざ
+              </button>
+            </div>
           </>
         )}
       </div>
@@ -565,35 +681,65 @@ export default function BatoenPlay() {
       </header>
       {battle ? ongoing ? <GamePlaySurface>{battleScreen}</GamePlaySurface> : battleScreen : (
         <section className={styles.selection} aria-label="キャラえらび">
-          <h2>きみの キャラ</h2>
-          <div className={styles.roster}>
-            {PICKABLE_CHARACTERS.map(id => {
-              const character = CHARACTERS[id]
-              return (
-                <button
-                  key={id} type="button" className={styles.card} aria-pressed={id === picked}
-                  onClick={() => { setPicked(id); setEraser(RECOMMENDED_ERASER[id]); playBatoenSound('pick') }}
-                >
-                  <span className={styles.pencilSample} aria-hidden="true" style={{
-                    '--barrel': lacquer[id][0], '--cap': lacquer[id][1],
-                  } as CSSProperties}>
-                    <i>{character.mark}</i>
-                    <img src={CHARACTER_ART[id]} alt="" />
-                    <b>{character.name}</b><small>HP {character.maxHp}</small>
-                  </span>
-                  <strong>{character.name}</strong>
-                  <span><b className={styles.mark} data-mark={character.mark}>{character.mark}</b> HP {character.maxHp}</span>
-                </button>
-              )
-            })}
+          <div className={styles.selectionMain}>
+            <h2>きみの キャラ</h2>
+            <div className={styles.roster}>
+              {PICKABLE_CHARACTERS.map(id => {
+                const character = CHARACTERS[id]
+                return (
+                  <button
+                    key={id} type="button" className={styles.card} aria-pressed={id === picked}
+                    onClick={() => { setPicked(id); setEraser(RECOMMENDED_ERASER[id]); playBatoenSound('pick') }}
+                  >
+                    <span className={styles.cardVisual} aria-hidden="true">
+                      <span className={styles.pencilSample} style={{
+                        '--barrel': lacquer[id][0], '--cap': lacquer[id][1],
+                      } as CSSProperties}>
+                        <i>{character.mark}</i>
+                        <span className={styles.pencilBody} />
+                        <b>{character.name}</b>
+                        <small>{character.maxHp}</small>
+                      </span>
+                      <img className={styles.cardPortrait} src={CHARACTER_ART[id]} width="140" height="140" alt="" />
+                    </span>
+                    <strong className={styles.cardName}>{character.name}</strong>
+                    <span className={styles.cardMeta}><b className={styles.mark} data-mark={character.mark}>{character.mark}</b> HP {character.maxHp}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className={styles.selectionSetup}>
+              <EraserPicker kind={eraser} recommended={RECOMMENDED_ERASER[picked]} onChange={kind => { setEraser(kind); playBatoenSound('pick') }} />
+              <div className={styles.selectionSettings}>
+                <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
+                <SpeedPicker speed={speed} onChange={setSpeed} />
+              </div>
+            </div>
           </div>
-          <EraserPicker kind={eraser} recommended={RECOMMENDED_ERASER[picked]} onChange={kind => { setEraser(kind); playBatoenSound('pick') }} />
-          <div className={styles.selectionActions}>
-            <CpuModePicker mode={cpuMode} onChange={setCpuMode} />
-            <SpeedPicker speed={speed} onChange={setSpeed} />
-            <button type="button" className={styles.secondary} onClick={() => setInspecting({ id: picked, eraser })}>6つのわざ</button>
-            <button type="button" className={styles.primary} onClick={begin}>4人たいせん</button>
-          </div>
+          <aside className={styles.selectionAside} aria-label="えらんだ キャラの しょうさい">
+            <div className={styles.selectionPreview}>
+              <div className={styles.previewHead}>
+                <img src={CHARACTER_ART[picked]} width="96" height="96" alt="" />
+                <div>
+                  <h3>{pickedCharacter.name}</h3>
+                  <p>
+                    <b className={styles.mark} data-mark={pickedCharacter.mark}>{pickedCharacter.mark}</b>
+                    <span>HP {pickedCharacter.maxHp}</span>
+                    {pickedHasTransform && <span className={styles.previewBadge}>★ へんしんあり</span>}
+                  </p>
+                </div>
+              </div>
+              <MoveList faces={pickedCharacter.faces} compact />
+            </div>
+            <div className={styles.selectionActions}>
+              <div className={styles.pickedSummary}>
+                <strong>{pickedCharacter.name}</strong>
+                <span><b className={styles.mark} data-mark={pickedCharacter.mark}>{pickedCharacter.mark}</b> HP {pickedCharacter.maxHp}</span>
+              </div>
+              <button type="button" className={styles.secondary} onClick={() => setInspecting({ id: picked, eraser })}>6つのわざ</button>
+              <button type="button" className={styles.primary} onClick={begin}>4人たいせん</button>
+            </div>
+          </aside>
         </section>
       )}
       {inspecting && <FacesDialog {...inspecting} onClose={() => setInspecting(null)} />}
