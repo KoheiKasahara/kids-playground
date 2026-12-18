@@ -1,11 +1,11 @@
 import R from '@dimforge/rapier3d-compat'
 
 export const bugs = [
-  { name: 'ブレイズカブト', weapon: 'fork', color: '#ff2444', power: 4, speed: 3, weight: 4 },
-  { name: 'アクアクワガタ', weapon: 'jaws', color: '#167aff', power: 3, speed: 5, weight: 2 },
-  { name: 'ゴールドヘラクレス', weapon: 'pincer', color: '#ffad13', power: 3, speed: 2, weight: 5 },
-  { name: 'リーフカマキリ', weapon: 'scythes', color: '#16cf79', power: 3, speed: 4, weight: 3 },
-  { name: 'シャドウアトラス', weapon: 'trident', color: '#9945ff', power: 5, speed: 1, weight: 4 },
+  { name: 'ブレイズカブト', weapon: 'fork', angle: 0.42, color: '#ff2444', power: 4, speed: 3, weight: 4 },
+  { name: 'アクアクワガタ', weapon: 'jaws', angle: 0.58, color: '#167aff', power: 3, speed: 5, weight: 2 },
+  { name: 'ゴールドヘラクレス', weapon: 'pincer', angle: 0.72, color: '#ffad13', power: 3, speed: 2, weight: 5 },
+  { name: 'リーフカマキリ', weapon: 'scythes', angle: 0.52, color: '#16cf79', power: 3, speed: 4, weight: 3 },
+  { name: 'シャドウアトラス', weapon: 'trident', angle: 0.64, color: '#9945ff', power: 5, speed: 1, weight: 4 },
 ] as const
 export type Weapon = (typeof bugs)[number]['weapon']
 

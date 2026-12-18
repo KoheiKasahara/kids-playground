@@ -158,7 +158,7 @@ export function arena(canvas: HTMLCanvasElement, ids: number[], showcase: boolea
     light.position.set(x, 6, z)
     scene.add(light)
   }
-  const angle = [0.42, 0.58, 0.72][ids[0]]
+  const angle = bugs[ids[0]].angle
   const r = showcase ? 1.94 : radius
   part(scene, new T.CylinderGeometry(r, r * 0.97, 0.44, 80), '#233765', 0, -0.23, 0)
   function ring(
