@@ -176,7 +176,7 @@ describe('カブクワ バトル', () => {
     expect(screen.getByLabelText('ノコギリクワガタ たい ミヤマクワガタ')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'よるの き の えだ（よこから みる）' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'もりの まるた（ななめから みる）' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'もどる' }))
     expect(screen.getByRole('heading', { name: 'ミヤマクワガタ' })).toBeInTheDocument()
@@ -198,7 +198,7 @@ describe('カブクワ バトル', () => {
     fireEvent.click(screen.getByRole('button', { name: /^タランドゥスオオツヤクワガタ/ }))
     fireEvent.click(screen.getByRole('button', { name: 'タランドゥスと たたかう！' }))
     expect(screen.getByLabelText('ケンタウルスオオカブト たい タランドゥスオオツヤクワガタ')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     expect(screen.getByRole('meter', { name: 'ケンタウルスの げんき' })).toBeInTheDocument()
     expect(screen.getByRole('meter', { name: 'タランドゥスの げんき' })).toBeInTheDocument()
     advance(2.4)
@@ -217,7 +217,7 @@ describe('カブクワ バトル', () => {
   test('ばしょを えらぶと みているだけで たたかいが すすみ、しょうぶが つくと けっかが でる', () => {
     renderGame()
     chooseHerculesVsCaucasus()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     expect(screen.getByRole('status')).toHaveTextContent('はっけよい')
     expect(playReady).toHaveBeenCalled()
     expect(screen.getByRole('meter', { name: 'ヘラクレスの げんき' })).toHaveAttribute('aria-valuenow', '100')
@@ -293,7 +293,7 @@ describe('カブクワ バトル', () => {
     fireEvent.click(screen.getByRole('button', { name: /^ノコギリクワガタ/ }))
     fireEvent.click(screen.getByRole('button', { name: 'ノコギリに けってい！' }))
     expect(screen.getByLabelText('ノコギリクワガタ たい コーカサスオオカブト')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     expect(battle()?.f.map(f => f.sp.id)).toEqual(['nokogiri', 'caucasus'])
   })
 
@@ -317,7 +317,7 @@ describe('カブクワ バトル', () => {
     expect(cancelAnimationFrame).toHaveBeenCalled()
     expect(battle()).toBeUndefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     advance(1)
     unmount()
     expect(vi.getTimerCount()).toBe(0)
@@ -326,7 +326,7 @@ describe('カブクワ バトル', () => {
   test('じぶんの むしが れっせいから ぎゃくてんした ときだけ カットインが はいり、たたかいが とまる', () => {
     renderGame()
     chooseHerculesVsCaucasus()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     advance(2.4)
     // げんきで おおきく まけていた ことに して、あいてを つかれきらせる。
     act(() => { battle()!.lowest[0] = .3; battle()!.behind[0] = .4; battle()!.f[1].st = 0 })
@@ -422,7 +422,7 @@ describe('カブクワ バトル', () => {
   test('せっせんで かった ときは「せっせん！」、あっしょうの ときは カットインを ださない', () => {
     renderGame()
     chooseHerculesVsCaucasus()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     advance(2.4)
     act(() => { battle()!.lowest[0] = .5; battle()!.f[1].st = 0 })
     advance(.5)
@@ -436,7 +436,7 @@ describe('カブクワ バトル', () => {
     renderGame()
     chooseHerculesVsCaucasus()
     expect(startBgm).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     expect(startBgm).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'おとを けす' }))
