@@ -60,3 +60,26 @@ test('選択・発進・ダメージ表示・決着・再戦・選び直しと�
   expect(dispose).toHaveBeenCalledTimes(6)
   expect(cancel).toHaveBeenCalledWith(42)
 })
+
+test('自分以外の相手を指名でき、同じ機体に切り替えるとおまかせに戻る', async () => {
+  await initializeRapier()
+  render(
+    <MemoryRouter>
+      <BorgBattle />
+    </MemoryRouter>,
+  )
+  const rival = () => screen.getByRole('combobox', { name: 'あいて' })
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  expect(rival()).toHaveDisplayValue('おまかせ')
+  expect(screen.queryByRole('option', { name: 'ブレイズカブト' })).not.toBeInTheDocument()
+  click('つぎの ボーグ')
+  fireEvent.change(rival(), { target: { value: '0' } })
+  await act(async () => {
+    click('これにする')
+  })
+  expect(screen.getByText('あいて ブレイズカブト')).toBeInTheDocument()
+  click('もどる')
+  expect(rival()).toHaveDisplayValue('ブレイズカブト')
+  click('まえの ボーグ')
+  expect(rival()).toHaveDisplayValue('おまかせ')
+})
