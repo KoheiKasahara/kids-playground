@@ -115,9 +115,12 @@ export class Direction {
         if (!fx.calm) this.shake = Math.max(this.shake, .35)
       }
       if (f.state === 'win' && f.t >= .14 && f.t < .14 + DT) play('wings', f)
-      if (f.state === 'out' && !this.landed && b.stage === 'stump') {
+      if (f.state === 'out' && !this.landed && b.stage !== 'branch') {
         this.landed = true
-        if (!fx.calm) this.grass = 1
+        if (!fx.calm) {
+          this.grass = 1
+          if (b.stage === 'log') burst(fx, 'leaf', f.u, f.v, f.z, 12, ['#779638', '#c99539'], 50, .9, 24)
+        }
         play('rustle', f)
       }
       const slipping = b.state === 'fight' && f.state === 'clash' && pressure(b, f) < -.15
