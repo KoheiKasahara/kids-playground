@@ -6,6 +6,7 @@ import { primeAudio } from '../../audio/sound'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import { vibrate } from '../../utils/haptics'
 import { createBattle, drainEvents, DT, planCutIn, stepBattle, type Battle, type BattleEvent, type CutInKind, type EndReason } from './battle'
+import { BattleClock } from './direction'
 import { ambient, createFx, spawnFx, updateFx } from './fx'
 import { makeCanvas } from './pixel'
 import { leagueMatches, playMatch, rankTable, type RankRow } from './ranking'
@@ -422,12 +423,16 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
     window.addEventListener('resize', measure)
     sound.playReady()
     /** わざが きまった ときの ひとやすみ（ヒットストップ）と、しょうぶが ついた ときの スロー。 */
-    let stop = 0, slow = 0, popId = 0
+    const clock = new BattleClock(still)
+    let popId = 0
     const pop = (text: string, u: number, v: number, z: number, big: boolean, tone: Pop['tone']) => {
       const at = scene.toScreen(u, v, z)
       if (!at) return
       const id = ++popId
-      setPops(list => [...list.slice(-3), { id, text, x: Math.max(8, Math.min(92, at[0] * 100)), y: Math.max(14, Math.min(90, at[1] * 100)), big, tone }])
+      // 大きなかけ声は投げの軌道と上端のゲージを避けて左右へ。
+      const x = big ? (at[0] < .5 ? 25 : 75) : Math.max(16, Math.min(84, at[0] * 100))
+      const y = Math.max(big ? 43 : 36, Math.min(80, at[1] * 100))
+      setPops(list => [...list.slice(-3), { id, text, x, y, big, tone }])
       timers.push(setTimeout(() => setPops(list => list.filter(p => p.id !== id)), 900))
     }
     const at = (side: 0 | 1, up = 30) => [battle.f[side].u, battle.f[side].v, battle.f[side].z + up] as const
@@ -436,11 +441,9 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
     const showCutIn = (winner: 0 | 1, kind: CutInKind, move: Technique | null = null) => {
       const variant = cutInStyle(move)
       cutInShown = true
-      stop = CUT_IN_SECONDS
-      // スローは カットインの あいだ（とまって いる あいだ）も へるので、そのぶん ながく する。
-      if (!still) slow = CUT_IN_SECONDS + 1.2
+      clock.emphasize(CUT_IN_SECONDS, 1.2, true)
       sound.playCutIn()
-      sound.bgmCutIn(CUT_IN_SECONDS)
+      sound.bgmCutIn(CUT_IN_SECONDS, kind === 'comeback')
       vibrate('impact')
       setCutIn({ side: winner, kind, variant })
       setMessage(kind === 'comeback' ? `${name(winner)}の ぎゃくてん！ ${CUT_IN_STYLES[variant].shout}` : `${name(winner)}が せっせんを せいした！ ${CUT_IN_STYLES[variant].shout}`)
@@ -449,6 +452,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
 
     const onEvent = (e: BattleEvent) => {
       spawnFx(fx, e, battle)
+      const force = scene.direction.impact(battle, e, fx, clock)
       switch (e.type) {
         case 'go': sound.playGo(); setBanner('go'); setMessage('のこった！'); timers.push(setTimeout(() => setBanner(b => (b === 'go' ? null : b)), 900)); break
         case 'clash': sound.playClash(); vibrate('tap'); setMessage('ガシッ！ くみあった！'); pop('ガシッ！', e.u, e.v, 34, false, 'clash'); break
@@ -473,12 +477,14 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
             : e.move === 'charge' ? 'を ふっとばした！' : 'を なげた！'
           setMessage(special ? 'うっちゃり！ ぎゃくてんの なげ！' : `${technique.name}！ ${def}${action}`)
           pop(technique.cue, e.u, e.v, 40, e.big || special, special ? 'special' : 'hit')
-          if ((e.big || special) && !still) stop = .16
+          const attacker = battle.f[e.side]
+          if (attacker.sp.id === 'caucasus') sound.playCue('step', attacker)
+          if (attacker.sp.id === 'miyama') sound.playCue('snap', attacker)
           break
         }
         case 'block': sound.playBlock(); setMessage(`${name(e.side)}は ふんばった！`); pop('ガッ！', ...at(e.side), false, 'soft'); break
         case 'dodge': sound.playBlock(); setMessage(`${name(e.side)}は ひらりと かわした！`); pop('ひらり', ...at(e.side), false, 'soft'); break
-        case 'land': sound.playLand(); if (e.flipped) { setMessage(`${name(e.side)}が ひっくりかえった！`); pop('ドサッ！', e.u, e.v, 20, false, 'soft') } break
+        case 'land': sound.playLand(force); if (e.flipped) { setMessage(`${name(e.side)}が ひっくりかえった！`); pop('ドサッ！', e.u, e.v, 20, false, 'soft') } break
         case 'recover': setMessage(`${name(e.side)}は おきあがった！`); break
         case 'cling': sound.playCling(); setMessage(`${name(e.side)}は えだに しがみついた！`); pop('ぎゅっ！', ...at(e.side, -10), false, 'soft'); break
         case 'climb': setMessage(`${name(e.side)}は えだに もどった！`); break
@@ -493,7 +499,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
           const late = e.cutIn !== null && !cutInShown
           if (late) showCutIn(e.winner, e.cutIn!)
           const lag = late ? CUT_IN_SECONDS * 1000 : 0
-          if (!still) slow = Math.max(slow, lag / 1000 + 1.2)
+          clock.emphasize(0, 1.2)
           setResult({ winner: e.winner, reason: e.reason })
           setActiveMoves([null, null])
           if (late) timers.push(setTimeout(() => setBanner('end'), lag))
@@ -516,27 +522,27 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       previous = now
       if (typeof document !== 'undefined' && document.hidden) return
       time += dt
-      if (stop > 0) stop -= dt
-      else acc += dt * (slow > 0 ? .35 : 1)
-      slow = Math.max(0, slow - dt)
+      // 光と集中線は停止中も実時間で消す。技の停止を重ねても画面を白く覆い続けない。
+      ambient(fx, stage.id, dt, scene.camU)
+      updateFx(fx, dt)
+      acc += clock.advance(dt)
       let steps = 0
       while (acc >= DT && steps < 6) {
         stepBattle(battle)
+        scene.direction.step(battle, fx, sound.playCue)
         acc -= DT
         steps++
-        // きめての ところで とめて、とんで いく まえに カットインを みせる。
-        if (++count === plan?.step) { acc = 0; break }
+        count++
+        const events = drainEvents(battle)
+        for (const e of events) onEvent(e)
+        if (plan && count === plan.step && !cutInShown && events.some(e =>
+          (e.type === 'hit' && e.side === plan.winner) || (e.type === 'fall' && e.side !== plan.winner) || e.type === 'end')) {
+          const hit = events.find(e => e.type === 'hit' && e.side === plan.winner)
+          showCutIn(plan.winner, plan.kind, hit?.type === 'hit' ? hit.move : null)
+        }
+        if (clock.stop > 0) { acc = 0; break }
       }
       if (steps === 6) acc = 0
-      const events = drainEvents(battle)
-      for (const e of events) onEvent(e)
-      if (plan && count === plan.step && !cutInShown && events.some(e =>
-        (e.type === 'hit' && e.side === plan.winner) || (e.type === 'fall' && e.side !== plan.winner) || e.type === 'end')) {
-        const hit = events.find(e => e.type === 'hit' && e.side === plan.winner)
-        showCutIn(plan.winner, plan.kind, hit?.type === 'hit' ? hit.move : null)
-      }
-      if (!still) ambient(fx, stage.id, dt, scene.camU)
-      updateFx(fx, dt)
       const pct = (side: 0 | 1) => Math.max(0, Math.round(battle.f[side].st / battle.f[side].maxSt * 100))
       setHud(prev => (prev.st[0] === pct(0) && prev.st[1] === pct(1) ? prev : { st: [pct(0), pct(1)] }))
       if (!ctx) return

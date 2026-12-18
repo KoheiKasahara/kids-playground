@@ -337,7 +337,7 @@ describe('カブクワ バトル', () => {
     expect(playCutIn).toHaveBeenCalledTimes(1)
     // BGM も カットインの あいだ こもらせて、あけたら もりあげる。
     expect(bgmCutIn).toHaveBeenCalledTimes(1)
-    expect(bgmCutIn).toHaveBeenCalledWith(1.8)
+    expect(bgmCutIn).toHaveBeenCalledWith(1.8, true)
     // カットインの あいだは とまって いる。
     const t = battle()!.stateT
     advance(1)

@@ -23,7 +23,10 @@ export class StumpCamera {
 
   update(b: Battle, dt: number, w: number, h: number, calm: boolean) {
     const [a, c] = b.f
-    const winner = b.winner === null ? null : b.f[b.winner]
+    // 手前へ転落するときは草に着くまで両者を入れてから勝者に寄る。
+    const falling = !calm && b.f.find(f => (f.state === 'fall' || (f.state === 'out' && f.t < .24))
+      && f.u * Math.sin(this.axis) + f.v * Math.cos(this.axis) < 0)
+    const winner = b.winner === null || falling ? null : b.f[b.winner]
     const ready = b.state === 'ready'
     const edge = b.f.some(f => Math.hypot(f.u, f.v) > STUMP_RADIUS - 24)
     const throwing = b.f.some(f => f.state === 'thrown' ||
@@ -52,13 +55,13 @@ export class StumpCamera {
     const follow = 1 - Math.exp(-dt * 6)
     this.u += ((winner?.u ?? (a.u + c.u) / 2) - this.u) * follow
     this.v += ((winner?.v ?? (a.v + c.v) / 2) - this.v) * follow
-    this.height += ((winner ? 0 : Math.max(0, a.z, c.z) / 2) - this.height) * follow
+    this.height += ((winner ? 0 : falling ? falling.z / 2 : Math.max(0, a.z, c.z) / 2) - this.height) * follow
 
     // 飛び上がったときも、両者と目印が入る倍率に制限する。落下後は勝者へ寄る。
     let fit = 1.2
     const ca = Math.cos(this.axis), sa = Math.sin(this.axis)
     for (const f of b.f) {
-      if (winner || f.state === 'out' || f.state === 'fall') continue
+      if (winner || (f !== falling && (f.state === 'out' || f.state === 'fall'))) continue
       const u = f.u - this.u, v = f.v - this.v
       const x = u * ca - v * sa
       const y = (u * sa + v * ca) * Math.sin(this.elevation) + (f.z - this.height) * Math.cos(this.elevation)

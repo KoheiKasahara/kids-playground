@@ -45,6 +45,7 @@ function materialsOf(sp: Species): Record<MatKey, Mat> {
     leg: { ramp: rampRgb(look.leg), gloss: .3 },
     belly: { ramp: rampRgb(look.leg), gloss: .2 },
     eye: { ramp: rampRgb(EYE), gloss: 1 },
+    wing: { ramp: rampRgb(['#765736', '#a87b45', '#d4b174', '#f9daa0', '#fff7dc']), gloss: .4 },
     hair: { ramp: rampRgb(look.hair ?? HAIR), gloss: 0 },
   }
 }
@@ -201,7 +202,7 @@ export function yawBucket(yaw: number) {
   return ((Math.round(yaw / step) % YAW_STEPS) + YAW_STEPS) % YAW_STEPS
 }
 
-export type PoseKey = { leg: number; lift: number; jaw: number; flipped: boolean }
+export type PoseKey = Pose
 
 /** ポーズを だんかいに まるめる（あし 4コマ・ツノ 3だん・あご 2だん）。 */
 export function quantizePose(pose: Pose): PoseKey {
@@ -210,6 +211,8 @@ export function quantizePose(pose: Pose): PoseKey {
     lift: Math.max(0, Math.min(2, Math.round(pose.lift * 2))),
     jaw: pose.jaw > .4 ? 1 : 0,
     flipped: pose.flipped,
+    ...(pose.stance && { stance: pose.stance }),
+    ...(pose.wing && { wing: pose.wing }),
   }
 }
 
@@ -221,11 +224,11 @@ let budget = Infinity
 export function setSpriteBudget(count: number) { budget = count }
 
 function keyOf(sp: Species, q: PoseKey, bucket: number, elevation: number, px: number) {
-  return `${sp.id}|${bucket}|${Math.round(elevation * 100)}|${q.leg}${q.lift}${q.jaw}${q.flipped ? 1 : 0}|${Math.round(px * 10)}`
+  return `${sp.id}|${bucket}|${Math.round(elevation * 100)}|${q.leg}${q.lift}${q.jaw}${q.flipped ? 1 : 0}${q.stance ?? ''}${q.wing ?? ''}|${Math.round(px * 10)}`
 }
 
 function renderKey(sp: Species, q: PoseKey, bucket: number, elevation: number, px?: number) {
-  const pose: Pose = { leg: q.leg / 4, lift: q.lift / 2, jaw: q.jaw, flipped: q.flipped }
+  const pose: Pose = { ...q, leg: q.leg / 4, lift: q.lift / 2 }
   const model = buildBeetle(sp, pose, px)
   return renderModel(sp, model.prims, { yaw: bucket * Math.PI * 2 / YAW_STEPS, elevation })
 }
