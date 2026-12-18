@@ -299,4 +299,29 @@ describe('バトエンの画面', () => {
     expect(screen.getByText('CPU 3の ばん')).toBeVisible()
     expect(screen.getByText('↺ はんたいまわり')).toBeVisible()
   })
+
+  it('対戦中の6つのわざで4人を切り替えられ、盤面タップとターゲット案内で迷わず進められる', () => {
+    openGame()
+    click('はやい')
+    click('4人たいせん')
+
+    click('6つのわざ')
+    const details = screen.getByRole('dialog', { name: '月喰いの幼竜の 6つのわざ' })
+    const switcher = within(details).getByRole('group', { name: 'みる キャラを えらぶ' })
+    expect(within(switcher).getByRole('button', { name: /きみ/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(switcher).getByRole('button', { name: /CPU 1/ }))
+    expect(within(details).getByRole('heading', { name: '燈騎士の 6つのわざ' })).toBeVisible()
+    expect(within(details).getAllByRole('listitem')).toHaveLength(6)
+    click('とじる')
+
+    vi.mocked(Math.random).mockReturnValueOnce(.24)
+    click('えんぴつを ふる')
+    const rollDialog = screen.getByRole('dialog')
+    const canvas = rollDialog.querySelector('canvas')!
+    fireEvent.click(canvas)
+    expect(within(rollDialog).getByRole('heading', { name: 'でた わざ' })).toBeVisible()
+    fireEvent.click(canvas)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('あいてを タップして えらぼう')).toBeVisible()
+  })
 })

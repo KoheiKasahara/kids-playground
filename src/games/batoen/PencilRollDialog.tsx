@@ -109,7 +109,12 @@ export default function PencilRollDialog({ characterId, tool, faceIndex, critica
           <span>{character.name}</span>
         </span>
       </header>
-      <div className={styles.rollTable} data-revealed={revealed} data-standing={standing && revealed}>
+      <div
+        className={styles.rollTable}
+        data-revealed={revealed}
+        data-standing={standing && revealed}
+        onClick={advance}
+      >
         <canvas ref={canvas} aria-hidden="true" />
         {revealed && critical && <strong className={styles.criticalBadge} aria-hidden="true">かいしん！</strong>}
         {revealed && standing && <strong className={styles.criticalBadge} data-standing="true" aria-hidden="true">えんぴつが たった！</strong>}
@@ -118,6 +123,9 @@ export default function PencilRollDialog({ characterId, tool, faceIndex, critica
         </output>
       </div>
       <footer className={styles.rollFooter}>
+        <span className={styles.rollHint} aria-hidden="true">
+          {revealed ? 'タップで つぎへ' : 'タップで スキップ'}
+        </span>
         <button type="button" className={styles.secondary} onClick={advance} autoFocus>
           {revealed ? 'たいせんへ' : 'スキップ'}
         </button>
