@@ -1,10 +1,12 @@
+import { createBattle } from './battle'
+import { SPECIES } from './species'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSoundOutput, setSoundEnabled } from '../../audio/sound'
 import { FakeAudioBufferSourceNode, FakeAudioContext, FakeOscillatorNode, type FakeAudioNode, type FakeAudioScheduledSourceNode } from '../../test/audio/fakeAudioContext'
 import { measureLoudness } from '../../test/audio/loudness'
 import { renderMono } from '../../test/audio/offlineRender'
 import { installFakeAudio } from '../../test/audio/soundMeter'
-import { bgmCutIn, bgmHit, bgmWindup, freq, startBgm } from './sounds'
+import { bgmCutIn, bgmHit, bgmWindup, freq, playCue, startBgm } from './sounds'
 
 /** BGM の 8ぶおんぷ ひとつぶん（152 BPM）。 */
 const STEP = 60 / 152 / 2
@@ -153,4 +155,28 @@ describe('カブクワ バトルの BGM と たたかいの うごき', () => {
     expect(ctx.startedSources).toHaveLength(count)
     expect(vi.getTimerCount()).toBe(0)
   })
+})
+
+it('新しい効果音は消音に従い、鳴らした後にタイマーを残さない', () => {
+  const f = createBattle(SPECIES[0], SPECIES[1], 'stump', 42).f[0]
+  for (const cue of ['step', 'snap', 'creak', 'pulse', 'wings', 'rustle'] as const) {
+    const count = ctx.startedSources.length
+    setSoundEnabled(false)
+    playCue(cue, f)
+    expect(ctx.startedSources).toHaveLength(count)
+    setSoundEnabled(true)
+    playCue(cue, f)
+    expect(ctx.startedSources.length).toBeGreaterThan(count)
+  }
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('逆転カットインでは接戦よりもBGMが深く静まる', () => {
+  const cut = (comeback: boolean) => record(() => {
+    advance(500)
+    bgmCutIn(1.8, comeback)
+    advance(2000)
+  })
+  const close = cut(false), comeback = cut(true)
+  expect(levelOf(comeback, 1, 2)).toBeLessThan(levelOf(close, 1, 2) - 6)
 })

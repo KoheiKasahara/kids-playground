@@ -69,3 +69,23 @@ describe('きりかぶのカメラ', () => {
     expect(extent).toBeLessThan(.5)
   })
 })
+
+test('手前の草むらに着くまで追い、着いた後に勝者へ寄る', () => {
+  const b = battle()
+  b.state = 'over'
+  b.winner = 0
+  const cam = new StumpCamera(stage)
+  const f = b.f[1]
+  f.state = 'fall'
+  f.u = 108
+  f.v = -20
+  f.z = -58
+  for (let i = 0; i < 25; i++) cam.update(b, 1 / 60, 200, 132, false)
+  expect(cam.height).toBeLessThan(-18)
+  expect(cam.u).toBeGreaterThan(0)
+  f.state = 'out'
+  f.t = .3
+  for (let i = 0; i < 120; i++) cam.update(b, 1 / 60, 200, 132, false)
+  expect(cam.u).toBeCloseTo(b.f[0].u)
+  expect(cam.height).toBeCloseTo(0)
+})

@@ -4,7 +4,7 @@
 import type { Battle, BattleEvent } from './battle'
 import type { StageId } from './stages'
 
-export type ParticleKind = 'spark' | 'dust' | 'leaf' | 'star' | 'confetti' | 'ring' | 'drop' | 'glow' | 'burst' | 'lines' | 'flash'
+export type ParticleKind = 'chip' | 'sap' | 'spark' | 'dust' | 'leaf' | 'star' | 'confetti' | 'ring' | 'drop' | 'glow' | 'burst' | 'lines' | 'flash'
 
 export type Particle = {
   kind: ParticleKind
@@ -35,7 +35,7 @@ export function createFx(seed = 1, calm = false): Fx {
   }
 }
 
-function add(fx: Fx, p: Omit<Particle, 'max'>) {
+export function add(fx: Fx, p: Omit<Particle, 'max'>) {
   if (fx.calm && (p.kind === 'flash' || p.kind === 'lines' || p.kind === 'burst' || p.kind === 'ring')) return
   if (fx.parts.length >= 260) fx.parts.shift()
   fx.parts.push({ ...p, ...(fx.calm ? { vu: 0, vv: 0, vz: 0 } : {}), max: p.life })
@@ -214,7 +214,7 @@ export function updateFx(fx: Fx, dt: number) {
       case 'dust': p.vu *= .9; p.vv *= .9; p.vz = 6; break
       case 'leaf': p.vz = Math.max(p.vz - 40 * dt, -18); p.vu = Math.sin(p.life * 3) * 14; break
       case 'confetti': p.vz = Math.max(p.vz - 120 * dt, -30); p.vu *= .97; p.vv *= .97; break
-      case 'drop': p.vz -= 200 * dt; break
+      case 'chip': case 'sap': case 'drop': p.vz -= 200 * dt; break
       default: break
     }
   }

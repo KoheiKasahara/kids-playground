@@ -1,3 +1,5 @@
+import type { Cue } from './direction'
+import type { Fighter } from './battle'
 import { getSharedAudioContext, getSoundOutput, isSoundEnabled } from '../../audio/sound'
 
 // 音声ファイルを つかわず、Web Audio で むかしの ゲーム機 ふうの こうかおんを その場で つくる。
@@ -65,7 +67,12 @@ function noise(ctx: AudioContext, start: number, dur: number, vol: number, filte
   if (!buffer) {
     buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .6), ctx.sampleRate)
     const data = buffer.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    // 効果音の波形とピークを端末の起動ごとに変えない。
+    let seed = 1
+    for (let i = 0; i < data.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      data[i] = seed / 2147483648 - 1
+    }
     noiseCache.set(ctx, buffer)
   }
   const src = ctx.createBufferSource()
@@ -156,7 +163,8 @@ export function playClash() {
   const ctx = sfx()
   if (!ctx) return
   const t = ctx.currentTime
-  noise(ctx, t, .07, .4, 'highpass', 2200)
+  noise(ctx, t, .07, .32, 'highpass', 2200)
+  slide(ctx, 155, 48, t, .16, .23, 'triangle')
   tone(ctx, 1900, t, .04, .1, 'square')
   slide(ctx, 520, 180, t, .1, .2, 'square')
 }
@@ -191,12 +199,12 @@ export function playBlock() {
 }
 
 /** ちゃくち「ドサッ」。 */
-export function playLand() {
+export function playLand(force = .6) {
   const ctx = sfx()
   if (!ctx) return
   const t = ctx.currentTime
-  slide(ctx, 120, 45, t, .2, .4, 'sine')
-  noise(ctx, t, .14, .25, 'lowpass', 700)
+  slide(ctx, 120, 45, t, .2, .22 + .3 * force, 'sine')
+  noise(ctx, t, .14, .15 + force * .16, 'lowpass', 500 + 400 * force)
 }
 
 /** おちていく「ひゅ〜」。 */
@@ -363,7 +371,7 @@ function snare(ctx: AudioContext, dest: AudioNode, start: number, vol: number) {
 type BgmControl = {
   windup: (seconds: number) => void
   hit: (big: boolean) => void
-  cutIn: (seconds: number) => void
+  cutIn: (seconds: number, comeback: boolean) => void
 }
 
 /** いま ながれて いる BGM（ながれて いなければ null）。 */
@@ -383,8 +391,8 @@ export function bgmHit(big: boolean) {
  * カットインの あいだは じかんが とまった ように BGM を こもらせて ちいさく し、
  * あけたら「ジャーン！」と もりあがる ところから、てんちょうして はやい きざみで つづける。
  */
-export function bgmCutIn(seconds: number) {
-  currentBgm?.cutIn(seconds)
+export function bgmCutIn(seconds: number, comeback = false) {
+  currentBgm?.cutIn(seconds, comeback)
 }
 
 /** たたかい ちゅうの BGM を ながす。とめる かんすうを かえす。 */
@@ -498,15 +506,15 @@ export function startBgm(): () => void {
       duckTo(big ? .35 : .55, big ? .12 : .05, .45)
       if (big) crash(ctx, accent, ctx.currentTime + .03, .1)
     },
-    cutIn(seconds) {
+    cutIn(seconds, comeback) {
       const t = ctx.currentTime
       const end = t + Math.max(.3, seconds)
       climaxAt = end
       const g = duck.gain
       g.cancelScheduledValues(t)
       g.setValueAtTime(g.value, t)
-      g.linearRampToValueAtTime(.5, t + .1)
-      g.setValueAtTime(.5, end - .12)
+      g.linearRampToValueAtTime(comeback ? .06 : .5, t + .1)
+      g.setValueAtTime(comeback ? .06 : .5, end - .12)
       g.linearRampToValueAtTime(1, end)
       const f = muffle.frequency
       f.cancelScheduledValues(t)
@@ -535,5 +543,36 @@ export function startBgm(): () => void {
     } catch {
       // とめられなくても たたかいは つづく。
     }
+  }
+}
+
+// 短い音だけを固定ステップから鳴らす。場面を離れた後に繰り返すタイマーは作らない。
+export function playCue(cue: Cue, f: Fighter) {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  const pitch = f.sp.voice
+  switch (cue) {
+    case 'step':
+      slide(ctx, pitch * .7, 55, t, .13, f.sp.id === 'caucasus' ? .32 : .17, 'triangle')
+      noise(ctx, t, .08, .13, 'lowpass', 850)
+      break
+    case 'snap':
+      noise(ctx, t, .045, .23, 'highpass', 1900)
+      tone(ctx, pitch * 3, t, .04, .07, 'square')
+      break
+    case 'pulse':
+      for (const delay of [0, .13]) slide(ctx, 135, 55, t + delay, .1, .23, 'sine')
+      break
+    case 'creak':
+      noise(ctx, t, .17, .13, 'bandpass', 1500, 600)
+      slide(ctx, 340, 490, t, .13, .035, 'pulse')
+      break
+    case 'wings':
+      for (let i = 0; i < 6; i++) slide(ctx, pitch * .62, pitch * .42, t + i * .045, .045, .09, 'pulse')
+      break
+    case 'rustle':
+      noise(ctx, t, .22, .21, 'bandpass', 2400, 550)
+      break
   }
 }

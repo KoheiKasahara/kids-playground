@@ -8,7 +8,7 @@ import type { Limb, Look, Species, V3 } from './species'
 
 /** 3x3 の 回転行列（行優先）。ローカル → もけい。 */
 export type M3 = readonly number[]
-export type MatKey = 'elytra' | 'pron' | 'horn' | 'leg' | 'belly' | 'eye' | 'hair'
+export type MatKey = 'elytra' | 'pron' | 'horn' | 'leg' | 'belly' | 'eye' | 'hair' | 'wing'
 
 export type Prim = {
   c: V3
@@ -20,6 +20,8 @@ export type Prim = {
 }
 
 export type Pose = {
+  stance?: 'brace' | 'edge' | 'cheer'
+  wing?: 1 | 2
   /** あしの うごき（0〜1 で 1しゅう）。 */
   leg: number
   /** ツノを あげる（0〜1）。 */
@@ -214,7 +216,7 @@ function limb(spec: Limb, anchor: V3, side: 1 | -1, mat: MatKey, out: Prim[], sc
   }
 }
 
-function legs(look: Look, kuwagata: boolean, phase: number, flipped: boolean, out: Prim[]) {
+function legs(look: Look, kuwagata: boolean, { leg: phase, flipped, stance }: Pose, out: Prim[]) {
   const W = look.width
   const xs = kuwagata ? [.14, -.03, -.19] : [.17, .0, -.15]
   const reach = kuwagata ? [.22, .02, -.16] : [.16, .01, -.15]
@@ -223,9 +225,13 @@ function legs(look: Look, kuwagata: boolean, phase: number, flipped: boolean, ou
       const group = (k + (s > 0 ? 0 : 1)) % 2
       const ph = (phase + group * .5) * Math.PI * 2
       const swing = Math.sin(ph) * (flipped ? .09 : .06)
-      const up = flipped ? Math.cos(ph) * .06 : Math.max(0, Math.cos(ph)) * .035
+      const raised = (stance === 'cheer' && k === 0) || (stance === 'edge' && k === 2)
+      const planted = stance === 'brace' || stance === 'edge'
+      const step = flipped ? Math.cos(ph) * .06 : Math.max(0, Math.cos(ph)) * .035
+      const up = raised ? .25 + .05 * Math.sin(ph) : planted ? 0 : step
       const hip: V3 = [xs[k], s * W * .2, LEG_H + .03]
-      const footX = xs[k] + reach[k] + swing
+      const footX = xs[k] + reach[k] + (stance === 'edge' && k === 0 ? .09 : swing)
+        + (stance === 'brace' ? (1 - k) * .055 : 0)
       const knee: V3 = [xs[k] + reach[k] * .45 + swing * .4, s * W * (kuwagata && k === 0 ? .46 : .44), LEG_H + .09 + up * .5]
       const foot: V3 = [footX, s * W * (k === 1 ? .7 : .62), up]
       out.push(segment(hip, knee, .024, 'leg'))
@@ -297,7 +303,18 @@ function buildUnit(sp: Species, pose: Pose): Prim[] {
     frontGroup = frontGroup.map(p => transform(p, bodyRot, frame.liftPivot))
   }
   const all: Prim[] = [...frame.base, ...frontGroup, ...headGroup]
-  legs(look, kuwagata, pose.leg, pose.flipped, all)
+  if (pose.wing) {
+    // 胸の後ろを支点に、左右の上ばねを開き、その下の薄い羽を羽ばたかせる。
+    const pivot: V3 = [0, 0, LEG_H + look.height * .65]
+    const shell = all.splice(all.findIndex(part => part.mat === 'elytra'), 1)[0]
+    for (const side of [-1, 1]) {
+      const half: Prim = { ...shell, c: [-.24, side * look.width * .22, pivot[2]], r: [.29, look.width * .24, look.height * .19] }
+      all.push(transform(half, mulM(rotZ(-side * .82), rotY(.65)), pivot))
+      const wing: Prim = { c: [-.37, 0, pivot[2]], r: [.4, .115, .012], m: I3, mat: 'wing' }
+      all.push(transform(wing, mulM(rotZ(-side * .6), rotY(pose.wing === 1 ? .08 : .44)), pivot))
+    }
+  }
+  legs(look, kuwagata, pose, all)
   return all
 }
 
