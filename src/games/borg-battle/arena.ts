@@ -1,6 +1,9 @@
 import * as T from 'three'
 import { blades } from './blades'
-import { bugs, radius, type Match } from './match'
+import { bugs, chargeLevel, radius, type Hit, type Match } from './match'
+
+// 1回の当たりの見せ方。spark は残り時間、hurt は機体ごとの白く光る残り時間。
+export type Effects = { spark: number; power: Hit['power']; hurt: number[]; shake: number; x: number; z: number }
 
 function part(
   parent: T.Object3D,
@@ -98,6 +101,17 @@ function beetle(id: number) {
   return root
 }
 
+function glowing(color: string, opacity: number) {
+  return new T.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+  })
+}
+
 // スタジオの白い照明と青い地平線を装甲に映し込む。
 function studio() {
   const canvas = document.createElement('canvas')
@@ -167,21 +181,33 @@ export function arena(canvas: HTMLCanvasElement, ids: number[], showcase: boolea
   }
   const models = ids.map((id, i) => {
     const bug = beetle(id)
+    const armor: T.MeshStandardMaterial[] = []
+    bug.traverse((obj) => {
+      if (obj instanceof T.Mesh && obj.material instanceof T.MeshStandardMaterial) armor.push(obj.material)
+    })
     scene.add(bug)
     const glow = ring(bug, 1, 0.065, i ? '#ff804c' : cyan, 0.035)
     const jet = part(bug, new T.ConeGeometry(0.25, 1.4, 10), yellow, 0, 0.37, 1.35, true)
     jet.rotation.x = Math.PI / 2
     const shadow = part(bug, new T.CircleGeometry(0.9, 36), '#0d1837', 0, 0.015, 0, true)
     shadow.rotation.x = -Math.PI / 2
-    return { bug, glow, jet }
+    // ためている間に立ちのぼる光の柱。段階で色と大きさが変わる。
+    const aura = new T.Mesh(new T.CylinderGeometry(1.05, 1.25, 1.6, 32, 1, true), glowing(cyan, 0.3))
+    aura.position.y = 0.8
+    scene.add(aura)
+    return { bug, glow, jet, aura, armor }
   })
+  const wave = new T.Mesh(new T.RingGeometry(0.7, 1, 48), glowing('#ffffff', 1))
+  wave.rotation.x = -Math.PI / 2
+  wave.position.y = 0.1
+  scene.add(wave)
   const sparks = new T.Group()
   scene.add(sparks)
-  for (let i = 0; i < 10; i++) {
-    const angle = (i * Math.PI) / 5
+  for (let i = 0; i < 14; i++) {
+    const angle = (i * Math.PI * 2) / 14
     const ray = part(
       sparks,
-      new T.ConeGeometry(0.09, 0.72, 5),
+      new T.ConeGeometry(0.09, 0.72 + (i % 2) * 0.4, 5),
       i % 2 ? yellow : '#ffffff',
       0.62 * Math.sin(angle),
       0,
@@ -190,9 +216,12 @@ export function arena(canvas: HTMLCanvasElement, ids: number[], showcase: boolea
     )
     ray.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), ray.position.clone().normalize())
   }
+  const levelColor = ['#48eeff', '#48eeff', '#ffdc38']
+  const focus = new T.Vector3(0, showcase ? 0.52 : 0, 0)
+  const home = camera.position.clone()
   let w = 0,
     h = 0
-  function draw(match: Match | undefined, charge: number, t: number, flash = 0) {
+  function draw(match: Match | undefined, charge: number, t: number, fx?: Effects) {
     if (canvas.clientWidth !== w || canvas.clientHeight !== h) {
       w = Math.max(1, canvas.clientWidth)
       h = Math.max(1, canvas.clientHeight)
@@ -204,23 +233,59 @@ export function arena(canvas: HTMLCanvasElement, ids: number[], showcase: boolea
       camera.right = (span * w) / h
       camera.updateProjectionMatrix()
     }
-    models.forEach(({ bug, glow, jet }, i) => {
+    models.forEach(({ bug, glow, jet, aura, armor }, i) => {
       const car = match?.cars[i]
       const p = car?.body.translation()
-      bug.position.set(p?.x ?? 0, Math.abs(Math.sin(car?.tilt ?? 0)) * 0.63, p?.z ?? 0)
+      // ためるほど エンジンを ふかしたように こきざみに ゆれる。
+      const power = i ? (car?.charge ?? 0) : charge
+      const rev = power * 0.07 * Math.sin(t * 90 + i)
+      bug.position.set((p?.x ?? 0) + rev, Math.abs(Math.sin(car?.tilt ?? 0)) * 0.63, p?.z ?? 0)
       bug.rotation.set(car?.tilt ?? 0, car?.heading ?? Math.PI - angle + Math.sin(t) * 0.14, 0)
+      const special = !!car?.special
       jet.visible = !!car && car.burst > 0.16
-      jet.scale.y = car?.burst ?? 0
-      glow.material.color.set(!i && charge >= 1 ? yellow : i ? '#ff804c' : cyan)
-      glow.scale.setScalar(i ? 1 : 1 + charge * 0.23)
+      jet.scale.set(special ? 2.2 : 1, (car?.burst ?? 0) * (special ? 2.2 : 1), special ? 2.2 : 1)
+      jet.material.color.setHSL(special ? (t * 3) % 1 : 0.14, 1, 0.6)
+      const level = chargeLevel(power)
+      const rainbow = !i && level === 3
+      if (i) glow.material.color.set(power > 0 ? (Math.sin(t * 30) > 0 ? '#ff2020' : '#ffffff') : '#ff804c')
+      else if (rainbow) glow.material.color.setHSL((t * 2) % 1, 1, 0.6)
+      else glow.material.color.set(levelColor[level])
+      glow.scale.setScalar(1 + power * 0.35 + (rainbow ? 0.08 * Math.sin(t * 20) : 0))
+      aura.visible = !!car && power > 0
+      aura.position.x = bug.position.x
+      aura.position.z = bug.position.z
+      aura.scale.set(0.8 + power * 0.4, 0.4 + power * (rainbow ? 1.6 : 0.9), 0.8 + power * 0.4)
+      if (i) aura.material.color.set('#ff3030')
+      else if (rainbow) aura.material.color.setHSL((t * 2) % 1, 1, 0.55)
+      else aura.material.color.set(levelColor[level])
+      aura.material.opacity = 0.18 + power * 0.25
+      const hurt = fx?.hurt[i] ?? 0
+      for (const m of armor) {
+        m.emissive.set(hurt > 0 && Math.floor(hurt * 30) % 2 ? '#ffffff' : '#000000')
+      }
     })
-    sparks.visible = flash > 0 && models.length === 2
-    if (sparks.visible) {
-      sparks.position.lerpVectors(models[0].bug.position, models[1].bug.position, 0.5)
-      sparks.position.y = 1.15
-      sparks.scale.setScalar(1.45 - flash * 5)
+    const big = fx?.power === 'super' ? 2 : fx?.power === 'good' ? 1.35 : 0.8
+    sparks.visible = !!fx && fx.spark > 0 && models.length === 2
+    wave.visible = sparks.visible
+    if (fx && sparks.visible) {
+      sparks.position.set(fx.x, 1.15, fx.z)
+      sparks.scale.setScalar(big * (1.6 - fx.spark * 2.5))
+      sparks.rotation.y = fx.spark * 6
+      wave.position.x = fx.x
+      wave.position.z = fx.z
+      wave.scale.setScalar(big * (1 + (0.4 - fx.spark) * 9))
+      wave.material.opacity = Math.min(1, fx.spark * 3)
+      wave.material.color.set(fx.power === 'super' ? yellow : '#ffffff')
     }
+    const shake = fx?.shake ?? 0
+    camera.position.set(home.x + Math.sin(t * 97) * shake, home.y, home.z + Math.cos(t * 83) * shake)
+    camera.lookAt(focus.x + Math.sin(t * 97) * shake, focus.y, focus.z + Math.cos(t * 83) * shake)
     renderer.render(scene, camera)
+  }
+  // 3Dの位置を、キャンバス左上からの CSS ピクセルへ変える。文字の演出を重ねるのに使う。
+  function toScreen(x: number, y: number, z: number) {
+    const v = new T.Vector3(x, y, z).project(camera)
+    return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h }
   }
   function dispose() {
     scene.traverse((obj) => {
@@ -232,5 +297,5 @@ export function arena(canvas: HTMLCanvasElement, ids: number[], showcase: boolea
     scene.environment?.dispose()
     renderer.dispose()
   }
-  return { draw, dispose }
+  return { draw, dispose, toScreen }
 }

@@ -5,10 +5,10 @@ import BorgBattle from './BorgBattle'
 import { initializeRapier } from '../../physics/rapierLoader'
 
 const dispose = vi.fn()
-vi.mock('./arena', () => ({ arena: () => ({ draw: vi.fn(), dispose }) }))
+vi.mock('./arena', () => ({ arena: () => ({ draw: vi.fn(), dispose, toScreen: () => ({ x: 10, y: 20 }) }) }))
 afterEach(() => vi.unstubAllGlobals())
 
-test('選択・発進・決着・再戦・選び直しと退出で描画を解放する', async () => {
+test('選択・発進・ダメージ表示・決着・再戦・選び直しと退出で描画を解放する', async () => {
   await initializeRapier()
   let frame: FrameRequestCallback = () => {}
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
@@ -30,21 +30,30 @@ test('選択・発進・決着・再戦・選び直しと退出で描画を解�
   })
   const tire = screen.getByRole('button', { name: 'タイヤを こする' })
   fireEvent.keyDown(tire, { key: 'ArrowRight' })
-  expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '13')
+  expect(screen.getByRole('meter', { name: 'チャージ' })).toHaveAttribute('aria-valuenow', '7')
   fireEvent.blur(window)
   fireEvent.focus(window)
-  expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '0')
+  expect(screen.getByRole('meter', { name: 'チャージ' })).toHaveAttribute('aria-valuenow', '0')
   fireEvent.keyDown(tire, { key: 'ArrowLeft' })
   fireEvent.keyUp(tire, { key: 'ArrowLeft' })
   act(() => frame(100))
-  expect(screen.getByText('また ためよう！')).toBeInTheDocument()
+  expect(screen.getByText('また こすって ためよう！')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('ゴー！')
+  const life = screen.getByRole('meter', { name: 'きみの たいりょく' })
+  expect(life).toHaveAttribute('aria-valuenow', '100')
+  // 何もしないと あいての突進を受けて体力が減り、当たった文字とダメージが出る。
+  let n = 2
+  while (life.getAttribute('aria-valuenow') === '100' && n < 400) act(() => frame(n++ * 100))
+  expect(Number(life.getAttribute('aria-valuenow'))).toBeLessThan(100)
+  expect(screen.getAllByText(/^-\d+$/)[0]).toBeInTheDocument()
   act(() => {
-    for (let n = 2; n < 625; n++) frame(n * 100)
+    for (; n < 700; n++) frame(n * 100)
   })
+  expect(screen.getByRole('status')).toHaveTextContent('あいての かち！')
   await act(async () => {
     click('もういちど')
   })
-  expect(screen.getByText('タイヤを こすってね')).toBeInTheDocument()
+  expect(screen.getByText('タイヤを こすって パワーを ためよう！')).toBeInTheDocument()
   click('もどる')
   expect(screen.getByText('アクアクワガタ')).toBeInTheDocument()
   view.unmount()
