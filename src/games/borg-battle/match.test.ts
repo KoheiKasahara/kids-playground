@@ -1,14 +1,56 @@
 import { beforeAll, expect, test } from 'vitest'
 import { initializeRapier } from '../../physics/rapierLoader'
-import { createMatch, verdict } from './match'
+import { chargeLevel, createMatch, verdict, type Hit } from './match'
 
 beforeAll(initializeRapier)
 
-test('場外、転倒、同時決着と時間切れ', () => {
-  expect(verdict([false, true], [false, false], 1)).toEqual({ outcome: 'win', reason: 'out' })
-  expect(verdict([false, false], [true, false], 1)).toEqual({ outcome: 'loss', reason: 'flip' })
-  expect(verdict([true, true], [false, false], 1)?.outcome).toBe('draw')
-  expect(verdict([false, false], [false, false], 60)?.reason).toBe('time')
+test('場外、転倒、ノックアウト、同時決着と時間切れの体力判定', () => {
+  const full = [100, 100]
+  expect(verdict([false, true], [false, false], full, 1)).toEqual({ outcome: 'win', reason: 'out' })
+  expect(verdict([false, false], [true, false], full, 1)).toEqual({ outcome: 'loss', reason: 'flip' })
+  expect(verdict([false, false], [false, false], [40, 0], 1)).toEqual({ outcome: 'win', reason: 'ko' })
+  expect(verdict([true, true], [false, false], full, 1)?.outcome).toBe('draw')
+  expect(verdict([false, false], [false, false], full, 59)).toBeUndefined()
+  expect(verdict([false, false], [false, false], [30, 50], 60)).toEqual({ outcome: 'loss', reason: 'time' })
+  expect(verdict([false, false], [false, false], full, 60)).toEqual({ outcome: 'draw', reason: 'time' })
+})
+
+test('ためる段階は1・2・ひっさつの3つ', () => {
+  expect([0, 0.2, 0.5, 0.99, 1].map(chargeLevel)).toEqual([0, 1, 2, 2, 3])
+})
+
+test('あいては とっしん前に ためて見せ、ひっさつは ふつうより大きく 体力を けずる', () => {
+  const first = (amount: number) => {
+    const match = createMatch([0, 1])
+    try {
+      match.dash(amount)
+      for (let i = 0; i < 600; i++) {
+        const hit = match.tick()
+        if (hit) return { hit, hp: match.cars[1].hp }
+      }
+    } finally {
+      match.free()
+    }
+  }
+  const normal = first(0.9)!
+  const special = first(1)!
+  expect(normal.hit).toMatchObject<Partial<Hit>>({ target: 1 })
+  expect(special.hit).toMatchObject<Partial<Hit>>({ target: 1, power: 'super' })
+  expect(special.hit.damage).toBeGreaterThan(normal.hit.damage * 2)
+  expect(special.hp).toBe(100 - special.hit.damage)
+  // 最初の当たりはプレイヤーの突進が先。あいての予告は1回目の突進の前から出る。
+  const match = createMatch([0, 1])
+  try {
+    let warnedAt = -1
+    for (let i = 0; i < 200 && warnedAt < 0; i++) {
+      match.tick()
+      if (match.cars[1].charge > 0) warnedAt = match.time()
+    }
+    expect(warnedAt).toBeGreaterThan(0.5)
+    expect(match.cars[1].burst).toBe(0)
+  } finally {
+    match.free()
+  }
 })
 
 test('再チャージで押し返せる。全機体が操作なしでも決着する', () => {

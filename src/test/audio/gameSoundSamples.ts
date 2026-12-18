@@ -284,7 +284,11 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   'borg-battle': [
     sample('チャージ', () => borgSound('charge')),
     sample('とっしん', () => borgSound('dash')),
+    sample('こする', () => borgSound('rev', 0.5)),
+    sample('ひっさつ', () => borgSound('special')),
     sample('しょうとつ', () => borgSound('hit')),
+    sample('つよい しょうとつ', () => borgSound('smash')),
+    sample('けっちゃく', () => borgSound('ko')),
     sample('かち', () => borgSound('win')),
   ],
   'eclipse-drift': [...QUIZ_ANSWER, sample('旋回', quiz.playPanelOpenSound)],

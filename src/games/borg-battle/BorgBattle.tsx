@@ -6,8 +6,8 @@ import { primeAudio } from '../../audio/sound'
 import { initializeRapier } from '../../physics/rapierLoader'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { vibrate } from '../../utils/haptics'
-import { arena } from './arena'
-import { bugs, createMatch, step, type Result, type Match } from './match'
+import { arena, type Effects } from './arena'
+import { bugs, chargeLevel, createMatch, maxHp, step, timeLimit, type Hit, type Result, type Match } from './match'
 import { borgSound } from './sounds'
 import css from './BorgBattle.module.css'
 
@@ -45,57 +45,133 @@ function Showcase({ id }: { id: number }) {
   )
 }
 
+const popWords = [
+  { weak: 'いてっ！', good: 'うわっ！', super: 'うわああ！' },
+  { weak: 'ガツン！', good: 'ドカッ！', super: 'ドッカーン！' },
+]
+const reasonWords = { out: 'リングアウト！', flip: 'てんとう！', ko: 'ノックアウト！', time: 'タイムアップ！' }
+const chargeWords = [
+  'タイヤを こすって パワーを ためよう！',
+  'もっと こすって！',
+  'いいぞ！ はなすと とっしん！',
+  'ひっさつ OK！ はなせ！',
+]
+type Pop = { id: number; x: number; y: number; text: string; damage: number; power: Hit['power']; target: number }
+type Banner = { id: number; text: string; kind: 'go' | 'special' | 'end' }
+
 function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (r: Result) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const control = useRef({ charge: 0, release: false, pointer: -1, x: 0, key: '' })
+  const warn = useRef<HTMLDivElement>(null)
+  const control = useRef({ charge: 0, release: false, pointer: -1, x: 0, key: '', rev: 0 })
   const [phase, setPhase] = useState<'loading' | 'ready' | 'running' | 'error'>('loading')
   const [charge, setCharge] = useState(0)
-  const [energy, setEnergy] = useState([100, 100])
+  const [roll, setRoll] = useState(0)
+  const [hp, setHp] = useState([maxHp, maxHp])
+  const [left, setLeft] = useState(timeLimit)
+  const [pops, setPops] = useState<Pop[]>([])
+  const [banner, setBanner] = useState<Banner>()
   useEffect(() => {
     const input = control.current
+    const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     let disposed = false
     let view: ReturnType<typeof arena> | undefined
     let match: Match | undefined
     let raf = 0,
       prev = 0,
       elapsed = 0,
-      flash = 0,
-      delay = 0
+      freeze = 0,
+      delay = 0,
+      ids = 0
     let active = false,
-      started = false
+      started = false,
+      ended = false
+    const fx: Effects = { spark: 0, power: 'weak', hurt: [0, 0], shake: 0, x: 0, z: 0 }
+    function show(text: string, kind: Banner['kind']) {
+      setBanner({ id: ++ids, text, kind })
+    }
     function frame(now: number) {
       if (!match || !view) return
       elapsed += prev ? Math.min(0.1, (now - prev) / 1000) : 0
       prev = now
       if (input.release && !match.result()) {
+        const special = input.charge >= 1
         match.dash(input.charge)
         input.charge = 0
         input.release = false
         setCharge(0)
-        borgSound('dash')
-        vibrate('tap')
+        if (special) {
+          borgSound('special')
+          vibrate('impact')
+          show('ひっさつ とっしん！', 'special')
+        } else {
+          borgSound('dash')
+          vibrate('tap')
+          if (!started) show('ゴー！', 'go')
+        }
         started = true
         setPhase('running')
       }
       while (elapsed >= step) {
         elapsed -= step
+        fx.spark = Math.max(0, fx.spark - step)
+        fx.shake = Math.max(0, fx.shake - step * 1.6)
+        fx.hurt = fx.hurt.map((v) => Math.max(0, v - step))
         if (!started) continue
         if (match.result()) {
           delay += step
           continue
         }
-        if (match.tick()) {
-          flash = 0.14
-          borgSound('hit')
-          vibrate('impact')
+        // あたった しゅんかんに すこし止めて、ちからの つよさを感じさせる。
+        if (freeze > 0) {
+          freeze -= step
+          continue
         }
-        flash -= step
-        const levels = match.cars.map((c) => Math.ceil(c.energy * 20) * 5)
-        setEnergy((old) => (old[0] === levels[0] && old[1] === levels[1] ? old : levels))
+        const hit = match.tick()
+        if (hit) {
+          const strong = hit.power !== 'weak'
+          Object.assign(fx, {
+            spark: 0.4,
+            power: hit.power,
+            x: hit.x,
+            z: hit.z,
+            shake: still ? 0 : hit.power === 'super' ? 0.55 : strong ? 0.28 : 0.1,
+          })
+          fx.hurt[hit.target] = 0.45
+          freeze = hit.power === 'super' ? 0.22 : strong ? 0.1 : 0.04
+          borgSound(strong ? 'smash' : 'hit')
+          vibrate(strong ? 'impact' : 'tap')
+          const at = view.toScreen(hit.x, 1.7, hit.z)
+          const pop = {
+            id: ++ids,
+            ...at,
+            text: popWords[hit.target][hit.power],
+            damage: hit.damage,
+            power: hit.power,
+            target: hit.target,
+          }
+          setPops((old) => [...old.slice(-3), pop])
+        }
+        const levels = match.cars.map((c) => c.hp)
+        setHp((old) => (old[0] === levels[0] && old[1] === levels[1] ? old : levels))
+        setLeft(Math.max(0, Math.ceil(timeLimit - match.time())))
       }
-      view.draw(match, input.charge, now / 1000, flash)
+      const enemy = match.cars[1]
+      if (warn.current) {
+        warn.current.hidden = !(enemy.charge > 0) || !!match.result()
+        const p = enemy.body.translation()
+        const at = view.toScreen(p.x, 2.3, p.z)
+        // 上の端でも 見切れないよう、マークは ステージの中に おさめる。
+        warn.current.style.transform = `translate(${at.x}px, ${Math.max(70, at.y)}px)`
+      }
+      view.draw(match, input.charge, now / 1000, fx)
       const result = match.result()
-      if (result && delay > 0.72) {
+      if (result && !ended) {
+        ended = true
+        borgSound('ko')
+        vibrate('impact')
+        show(reasonWords[result.reason], 'end')
+      }
+      if (result && delay > 1.6) {
         borgSound(result.outcome === 'win' ? 'win' : 'end')
         if (result.outcome === 'win') vibrate('celebrate')
         finish(result)
@@ -136,13 +212,23 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
     }
   }, [player, cpu, finish])
 
-  function add(distance: number) {
+  function add(distance: number, direction: number) {
     const c = control.current
     if (c.release) return
-    const prior = c.charge
-    c.charge = Math.min(1, c.charge + distance / 520)
-    if (Math.floor(prior * 4) !== Math.floor(c.charge * 4)) borgSound('charge')
+    const prior = chargeLevel(c.charge)
+    c.charge = Math.min(1, c.charge + distance / 900)
+    const level = chargeLevel(c.charge)
+    // こするたびに エンジン音、段が上がったら ファンファーレ。
+    c.rev += distance
+    if (level > prior && level >= 2) {
+      borgSound(level === 3 ? 'level' : 'charge')
+      vibrate('tap')
+    } else if (c.rev >= 60) {
+      c.rev = 0
+      borgSound('rev', c.charge)
+    }
     setCharge(c.charge)
+    setRoll((r) => r + distance * direction)
   }
   function release() {
     const c = control.current
@@ -158,6 +244,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
     c.release = false
     setCharge(0)
   }
+  const level = chargeLevel(charge)
 
   return (
     <GamePlaySurface>
@@ -165,32 +252,67 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
         <div className={css.field}>
           <div className={css.hud}>
             {[player, cpu].map((id, i) => (
-              <div key={id}>
-                {i ? 'あいて' : 'きみ'} {bugs[id].name}
-                <div className={css.meter}>
-                  <span style={{ background: bugs[id].color, width: energy[i] + '%' }} />
+              <div key={id} data-low={hp[i] <= 30}>
+                <span key={hp[i]} className={css.name}>
+                  {i ? 'あいて' : 'きみ'} {bugs[id].name}
+                </span>
+                <div
+                  className={css.life}
+                  role="meter"
+                  aria-label={(i ? 'あいて' : 'きみ') + 'の たいりょく'}
+                  aria-valuenow={hp[i]}
+                  aria-valuemin={0}
+                  aria-valuemax={maxHp}
+                >
+                  <span className={css.trail} style={{ width: hp[i] + '%' }} />
+                  <span style={{ background: bugs[id].color, width: hp[i] + '%' }} />
+                  <b>{hp[i]}</b>
                 </div>
               </div>
             ))}
+            <div className={css.clock} aria-label={`のこり ${left} びょう`}>
+              {left}
+            </div>
           </div>
-          <canvas ref={canvas} aria-label="たいせん リング" />
+          <div className={css.stage}>
+            <canvas ref={canvas} aria-label="たいせん リング" />
+            <div ref={warn} className={css.warn} hidden aria-hidden>
+              <b>!</b>
+              くるぞ！
+            </div>
+            {pops.map((p) => (
+              <div
+                key={p.id}
+                className={css.pop}
+                data-power={p.power}
+                data-target={p.target}
+                style={{ left: p.x, top: p.y }}
+                aria-hidden
+              >
+                {p.text}
+                <small>-{p.damage}</small>
+              </div>
+            ))}
+            {banner && (
+              <div key={banner.id} className={css.banner} data-kind={banner.kind} role="status">
+                {banner.text}
+              </div>
+            )}
+          </div>
         </div>
         <div className={css.pad}>
-          <strong aria-live="polite">
+          <strong aria-live="polite" data-level={level}>
             {phase === 'error'
               ? '3Dを よみこめなかったよ。もどってね'
               : phase === 'loading'
                 ? 'じゅんびちゅう…'
-                : charge === 1
-                  ? 'まんタン！ はなそう！'
-                  : charge
-                    ? 'はなして とっしん！'
-                    : phase === 'ready'
-                      ? 'タイヤを こすってね'
-                      : 'また ためよう！'}
+                : phase === 'running' && !charge
+                  ? 'また こすって ためよう！'
+                  : chargeWords[level]}
           </strong>
           <div
-            className={css.meter}
+            className={css.charge}
+            data-level={level}
             role="meter"
             aria-label="チャージ"
             aria-valuenow={Math.round(charge * 100)}
@@ -198,12 +320,16 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
             aria-valuemax={100}
           >
             <span style={{ width: charge * 100 + '%' }} />
+            <i>1</i>
+            <i>2</i>
+            <b>{level === 3 ? 'ひっさつ！' : '★'}</b>
           </div>
           <button
             className={css.tire}
+            data-level={level}
             aria-label="タイヤを こする"
             disabled={phase === 'loading' || phase === 'error'}
-            style={{ backgroundPositionX: charge * 220 + 'px' }}
+            style={{ backgroundPositionX: roll + 'px' }}
             onPointerDown={(e) => {
               const c = control.current
               if (c.pointer !== -1 || c.key || e.button !== 0) return
@@ -215,7 +341,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
             onPointerMove={(e) => {
               const c = control.current
               if (c.pointer !== e.pointerId) return
-              add(Math.abs(e.clientX - c.x))
+              add(Math.abs(e.clientX - c.x), Math.sign(e.clientX - c.x))
               c.x = e.clientX
             }}
             onPointerUp={(e) => {
@@ -233,7 +359,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
                 return
               e.preventDefault()
               control.current.key = e.key
-              add(65)
+              add(65, e.key === 'ArrowLeft' ? -1 : 1)
             }}
             onKeyUp={(e) => {
               if (control.current.key === e.key) release()
@@ -243,8 +369,13 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
             }}
           >
             ←&emsp;→
+            {phase === 'ready' && !charge && (
+              <span className={css.hand} aria-hidden>
+                👆
+              </span>
+            )}
           </button>
-          <small>よこに こする ・ ← → キー</small>
+          <small>よこに ゴシゴシ → はなすと とっしん！ ・ ← → キー</small>
         </div>
       </div>
     </GamePlaySurface>
@@ -314,16 +445,14 @@ export default function BorgBattle() {
         </div>
       ) : result ? (
         <div className={css.panel}>
-          <div className={css.preview}>
+          <div className={css.preview} data-outcome={result.outcome}>
             <Showcase id={result.outcome === 'loss' ? cpu : player} />
           </div>
           <div className={css.info}>
             <h2 role="status">
               {{ win: 'きみの かち！', loss: 'あいての かち！', draw: 'ひきわけ！' }[result.outcome]}
             </h2>
-            <strong>
-              {{ out: 'リングアウト！', flip: 'てんとう！', time: 'じかんぎれ' }[result.reason]}
-            </strong>
+            <strong>{reasonWords[result.reason]}</strong>
             <button className={css.action} onClick={() => finish(undefined)}>
               もういちど
             </button>
