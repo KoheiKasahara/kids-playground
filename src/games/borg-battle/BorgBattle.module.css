@@ -127,7 +127,8 @@
 .rival {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
+  font-size: 16px;
   margin: 8px 0 0;
   color: #9eefff;
 }
@@ -135,7 +136,7 @@
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 4px;
   font: inherit;
   font-size: 16px;
   color: white;
