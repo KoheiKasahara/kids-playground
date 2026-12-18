@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from 'vitest'
 import { initializeRapier } from '../../physics/rapierLoader'
-import { chargeLevel, createMatch, verdict, type Hit } from './match'
+import { bugs, chargeLevel, createMatch, opponent, verdict, type Hit } from './match'
 
 beforeAll(initializeRapier)
 
@@ -53,24 +53,32 @@ test('あいては とっしん前に ためて見せ、ひっさつは ふつ�
   }
 })
 
-test('再チャージで押し返せる。全機体が操作なしでも決着する', () => {
-  for (const [player, cpu] of [
-    [0, 1],
-    [1, 2],
-    [2, 0],
-  ]) {
-    for (const recharge of [false, true]) {
-      const match = createMatch([player, cpu])
-      try {
-        match.dash(1)
-        for (let i = 1; i <= 3602 && !match.result(); i++) {
-          if (recharge && i % 120 === 0) match.dash(1)
-          match.tick()
-        }
-        expect(match.result()?.outcome).toBe(recharge ? 'win' : 'loss')
-      } finally {
-        match.free()
-      }
-    }
+test('どの機体でも自分以外の全機体が対戦相手になる', () => {
+  const ids = bugs.map((_, i) => i)
+  for (const player of ids) {
+    const others = ids.filter((id) => id !== player)
+    const opponents = others.map((_, i) => opponent(player, (i + 0.5) / others.length))
+    expect(opponents.sort((a, b) => a - b)).toEqual(others)
   }
 })
+
+for (const player of bugs.keys()) {
+  for (const cpu of bugs.keys()) {
+    if (player === cpu) continue
+    test(`${bugs[player].name} 対 ${bugs[cpu].name} は再チャージで押し返せ、放置すると負ける`, () => {
+      for (const recharge of [false, true]) {
+        const match = createMatch([player, cpu])
+        try {
+          match.dash(1)
+          for (let i = 1; i <= 3602 && !match.result(); i++) {
+            if (recharge && i % 120 === 0) match.dash(1)
+            match.tick()
+          }
+          expect(match.result()?.outcome).toBe(recharge ? 'win' : 'loss')
+        } finally {
+          match.free()
+        }
+      }
+    })
+  }
+}

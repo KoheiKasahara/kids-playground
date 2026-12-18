@@ -35,7 +35,9 @@ const yellow = '#ffdc38'
 
 function beetle(id: number) {
   const root = new T.Group()
-  const color = bugs[id].color
+  const { color, weapon } = bugs[id]
+  const sideMounts = weapon === 'jaws' || weapon === 'scythes'
+  const light = sideMounts ? cyan : yellow
   const oval = (c: string, x: number, y: number, z: number, w: number, h: number, d: number, lit = false) => {
     const mesh = part(root, new T.SphereGeometry(1, 24, 16), c, x, y, z, lit)
     mesh.scale.set(w, h, d)
@@ -45,17 +47,17 @@ function beetle(id: number) {
   oval(color, 0, 0.51, -0.48, 0.69, 0.38, 0.51)
   oval(dark, 0, 0.48, -0.76, 0.62, 0.2, 0.29)
   oval(dark, 0, 0.62, 0.32, 0.145, 0.48, 0.68)
-  oval(id === 1 ? cyan : yellow, 0, 0.64, 0.32, 0.047, 0.47, 0.63, true)
-  if (id !== 1) {
+  oval(light, 0, 0.64, 0.32, 0.047, 0.47, 0.63, true)
+  if (!sideMounts) {
     const mount = part(
       root,
       new T.CylinderGeometry(0.235, 0.29, 0.145, 12),
       dark,
       0,
       0.84,
-      id === 2 ? -0.3 : -0.87,
+      weapon === 'pincer' ? -0.3 : -0.87,
     )
-    mount.rotation.x = id === 2 ? -0.56 : -0.93
+    mount.rotation.x = weapon === 'pincer' ? -0.56 : -0.93
   }
   for (const side of [-1, 1]) {
     const wing = oval(color, side * 0.32, 0.61, 0.32, 0.4, 0.46, 0.69)
@@ -67,12 +69,12 @@ function beetle(id: number) {
       const vent = new T.SphereGeometry(1.013, 14, 2, start, arc, 1.3 + i * 0.16, 0.078)
       part(wing, vent, dark, 0, 0, 0).rotation.x = Math.PI / 2
     }
-    if (id === 1) {
+    if (sideMounts) {
       part(root, new T.CylinderGeometry(0.155, 0.18, 0.24, 12), dark, side * 0.53, 0.55, -0.84)
       part(root, new T.CylinderGeometry(0.095, 0.095, 0.04, 8), steel, side * 0.53, 0.68, -0.84)
     }
     oval(dark, side * 0.31, 0.55, -0.95, 0.24, 0.115, 0.105).rotation.z = side * 0.32
-    oval(id === 1 ? cyan : yellow, side * 0.3, 0.56, -1.005, 0.18, 0.062, 0.075, true).rotation.z =
+    oval(light, side * 0.3, 0.56, -1.005, 0.18, 0.062, 0.075, true).rotation.z =
       side * 0.28
     for (const z of [-0.44, 0.52]) {
       const x = side * 0.7
@@ -89,10 +91,10 @@ function beetle(id: number) {
       }
     }
   }
-  for (const shape of blades(id)) {
+  for (const shape of blades(weapon)) {
     const material = new T.MeshStandardMaterial({
       vertexColors: true,
-      color: id === 2 ? '#8395b6' : '#e4f6ff',
+      color: weapon === 'pincer' ? '#8395b6' : '#e4f6ff',
       metalness: 0.56,
       roughness: 0.2,
     })

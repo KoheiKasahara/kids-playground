@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Weapon } from './match'
 
 // 中心、刃の半幅、厚み。進行方向に沿って断面を回し、稜線を残してつなぐ。
 type Section = [x: number, y: number, z: number, width: number, depth: number]
@@ -55,9 +56,9 @@ function blade(sections: Section[], horizontal = false) {
   return shape
 }
 
-export function blades(id: number) {
+export function blades(weapon: Weapon) {
   const parts: T.BufferGeometry[] = []
-  if (id === 1) {
+  if (weapon === 'jaws') {
     for (const s of [-1, 1]) {
       parts.push(
         blade(
@@ -88,7 +89,7 @@ export function blades(id: number) {
         )
       }
     }
-  } else if (id === 2) {
+  } else if (weapon === 'pincer') {
     parts.push(
       blade([
         [0, 0.78, -0.25, 0.22, 0.18],
@@ -110,6 +111,42 @@ export function blades(id: number) {
         blade([
           [0, 1.36, z, 0.08, 0.1],
           [0, 1.1, z + 0.07, 0.004, 0.004],
+        ]),
+      )
+    }
+  } else if (weapon === 'scythes') {
+    // 両腕を外へ振り上げ、幅広の鎌を内側へ折り返す。
+    for (const s of [-1, 1]) {
+      parts.push(
+        blade([
+          [0.53 * s, 0.55, -0.84, 0.12, 0.11],
+          [0.77 * s, 0.9, -0.93, 0.1, 0.1],
+          [0.94 * s, 1.28, -1.04, 0.16, 0.15],
+          [0.91 * s, 1.36, -1.27, 0.13, 0.17],
+          [0.75 * s, 1.16, -1.51, 0.1, 0.21],
+          [0.52 * s, 0.82, -1.68, 0.07, 0.12],
+          [0.24 * s, 0.55, -1.74, 0.004, 0.004],
+        ]),
+      )
+    }
+  } else if (weapon === 'trident') {
+    // 低い中央の角と、肩から前へ張り出す左右の角。
+    parts.push(
+      blade([
+        [0, 0.77, -0.76, 0.19, 0.15],
+        [0, 0.82, -1.2, 0.16, 0.12],
+        [0, 0.92, -1.58, 0.11, 0.1],
+        [0, 1.15, -1.9, 0.004, 0.004],
+      ]),
+    )
+    for (const s of [-1, 1]) {
+      parts.push(
+        blade([
+          [0.38 * s, 0.67, -0.39, 0.17, 0.16],
+          [0.62 * s, 1.03, -0.67, 0.18, 0.18],
+          [0.68 * s, 1.22, -1.08, 0.135, 0.14],
+          [0.57 * s, 1.28, -1.43, 0.09, 0.09],
+          [0.36 * s, 1.45, -1.72, 0.004, 0.004],
         ]),
       )
     }

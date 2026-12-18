@@ -1,10 +1,18 @@
 import R from '@dimforge/rapier3d-compat'
 
 export const bugs = [
-  { name: 'ブレイズカブト', color: '#ff2444', power: 4, speed: 3, weight: 4 },
-  { name: 'アクアクワガタ', color: '#167aff', power: 3, speed: 5, weight: 2 },
-  { name: 'ゴールドヘラクレス', color: '#ffad13', power: 3, speed: 2, weight: 5 },
-]
+  { name: 'ブレイズカブト', weapon: 'fork', color: '#ff2444', power: 4, speed: 3, weight: 4 },
+  { name: 'アクアクワガタ', weapon: 'jaws', color: '#167aff', power: 3, speed: 5, weight: 2 },
+  { name: 'ゴールドヘラクレス', weapon: 'pincer', color: '#ffad13', power: 3, speed: 2, weight: 5 },
+  { name: 'リーフカマキリ', weapon: 'scythes', color: '#16cf79', power: 3, speed: 4, weight: 3 },
+  { name: 'シャドウアトラス', weapon: 'trident', color: '#9945ff', power: 5, speed: 1, weight: 4 },
+] as const
+export type Weapon = (typeof bugs)[number]['weapon']
+
+export function opponent(player: number, roll: number) {
+  return (player + 1 + Math.floor(roll * (bugs.length - 1))) % bugs.length
+}
+
 export const radius = 5
 export const step = 1 / 60
 export const maxHp = 100
