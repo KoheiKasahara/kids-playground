@@ -86,6 +86,20 @@ describe('house-builder plan', () => {
     expect(changeRoom(design, 999, { style: 'log' })).toBeNull()
   })
 
+  test('へやの しゅるいを かえる ときは、はいらなければ むきや ちいさい おおきさで おさめる', () => {
+    let design = createDesign('hiraya', 'square') // 6×6
+    const bath = place(design, 0, { type: 'bath', style: 'hinoki', size: 'l', turned: false }, 0, 0) // 3×3
+    design = place(bath.design, 0, toilet, 3, 0).design // (3,0)〜(3,1)
+    // よこむき（4×3）は はいらないが、たてむき（3×4）なら l の まま おさまる。
+    const rotated = changeRoom(design, bath.room.id, { type: 'living' })!
+    expect(rotated.rooms.find((r) => r.id === bath.room.id)).toMatchObject({ type: 'living', size: 'l', turned: true, x: 0, y: 0 })
+
+    // したも ふさいでおくと、m（3×3）へ じどうで そろえて おさまる。
+    design = place(design, 0, { ...toilet, size: 's' }, 0, 3).design
+    const shrunk = changeRoom(design, bath.room.id, { type: 'living' })!
+    expect(shrunk.rooms.find((r) => r.id === bath.room.id)).toMatchObject({ type: 'living', size: 'm', x: 0, y: 0 })
+  })
+
   test('けす・かいを からっぽに する・かずを かぞえる', () => {
     let design = createDesign('nikai', 'square')
     const a = place(design, 0, toilet, 0, 0)

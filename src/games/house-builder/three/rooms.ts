@@ -914,10 +914,12 @@ function obstruction(clearance: THREE.Box3, boxes: THREE.Box3[]) {
   }, 0)
 }
 
+type ArrangedDoor = RoomPanel & { cellCenter: number }
+
 function arrangeRoom(
   k: Kit, design: HouseDesign, room: PlacedRoom, furniture: THREE.Group,
   W: number, D: number, exterior: RoomPanel[], frontDoor: RoomPanel | undefined,
-): RoomPanel | undefined {
+): ArrangedDoor | undefined {
   const doorPanel = innerDoorPanel(k, room.type === 'washitsu')
   // Leave room for trim at both ends of even a single-cell wall.
   if (room.type === 'washitsu') doorPanel.scale.x = .83
@@ -934,7 +936,7 @@ function arrangeRoom(
       doorPanel.position.x = alongWall(side, room, W, D, center)
       const entry = { side, panel: doorPanel }
       return {
-        side, x: doorPanel.position.x, priority,
+        side, x: doorPanel.position.x, cellCenter: center, priority,
         face: panelClearance(entry, W, D, .15),
         landing: panelClearance(entry, W, D, .75),
       }
@@ -967,7 +969,38 @@ function arrangeRoom(
   if (!bestDoor) return undefined
   doorPanel.name = 'interior-door'
   doorPanel.position.set(bestDoor.x, 0, .005)
-  return { side: bestDoor.side, panel: doorPanel }
+  return { side: bestDoor.side, panel: doorPanel, cellCenter: bestDoor.cellCenter }
+}
+
+/** へやの かぐと なかの ドアの いちを つくる（フロアぜんたい ひょうじ からも つかう）。 */
+export function furnishPlacedRoom(
+  k: Kit,
+  parent: THREE.Object3D,
+  design: HouseDesign,
+  room: PlacedRoom,
+  ticks: Tick[],
+): { furniture: THREE.Group; door: { side: Side; cellCenter: number } | undefined } {
+  const { w, h } = roomSize(room)
+  const W = w * CELL
+  const D = h * CELL
+  const s = findRoomStyle(room.type, room.style)
+  const furniture = group(parent)
+  furniture.name = 'furniture'
+  FURNISH[room.type]({ k, g: furniture, W, D, s, ticks })
+
+  const look = { window: design.exterior.window, door: design.exterior.door, inside: true }
+  let frontDoor: RoomPanel | undefined
+  const exterior = roomOpenings(design, room).map((o) => {
+    const edge = roomEdge(room, o.side)
+    const width = Math.min(o.center - edge.from, edge.to - o.center) * CELL * 2 - .2
+    const panel = openingPanel(k, o.kind, o.span, look, width)
+    panel.position.set(alongWall(o.side, room, W, D, o.center), 0, .005)
+    const entry = { side: o.side, panel }
+    if (o.kind === 'door') frontDoor = entry
+    return entry
+  })
+  const door = arrangeRoom(k, design, room, furniture, W, D, exterior, frontDoor)
+  return { furniture, door: door ? { side: door.side, cellCenter: door.cellCenter } : undefined }
 }
 
 /** へやを ひとつ 3D に する。まわりの かべは カメラに ちかい がわを ひくく して なかを みせる。 */

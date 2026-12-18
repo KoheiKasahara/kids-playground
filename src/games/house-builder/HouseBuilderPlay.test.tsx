@@ -22,7 +22,7 @@ const scene = vi.hoisted(() => ({
   zoom: vi.fn(),
   dispose: vi.fn(),
   status: 'ready' as 'ready' | 'error',
-  callbacks: null as null | { status: (status: 'ready' | 'error') => void; spot: (spot: 'door' | 'dog' | 'car' | 'room') => void },
+  callbacks: null as null | { status: (status: 'ready' | 'error') => void; spot: (spot: 'door' | 'dog' | 'car' | 'room' | { kind: 'floor-room'; roomId: number }) => void },
 }))
 
 vi.mock('./three/houseScene', () => ({
@@ -59,7 +59,7 @@ function renderGame() {
   return render(<MemoryRouter><HouseBuilderPlay /></MemoryRouter>)
 }
 
-const spot = (kind: 'door' | 'dog' | 'car' | 'room') => act(() => scene.callbacks!.spot(kind))
+const spot = (kind: 'door' | 'dog' | 'car' | 'room' | { kind: 'floor-room'; roomId: number }) => act(() => scene.callbacks!.spot(kind))
 
 /** ほぞんした おうちから かんせい がめんへ すすむ。 */
 function openDone(design: object) {
@@ -342,12 +342,18 @@ describe('house-builder play', () => {
     click('はなれる')
     expect(scene.zoom).toHaveBeenLastCalledWith(-1)
 
-    // なか: 1かいから じゅんに へやを ひとつずつ 3D で みる。
+    // なか: まず 1かいの フロアぜんたいを 3D で みせ、へやを タップすると アップで みられる。
     const ids = Object.fromEntries(saved().rooms.map((r: { type: string; id: number }) => [r.type, r.id]))
     click('なかを みる')
+    expect(scene.show).toHaveBeenLastCalledWith(expect.anything(), { kind: 'floor', floor: 0 })
+    expect(screen.getByRole('group', { name: /^1かいの なか（3D）/ })).toBe(stage)
+    // 2かいの フロアぜんたいへ きりかえられる。
+    fireEvent.click(within(screen.getByRole('group', { name: 'みる かい' })).getByRole('button', { name: /^2かい/ }))
+    expect(scene.show).toHaveBeenLastCalledWith(expect.anything(), { kind: 'floor', floor: 1 })
+    // フロアの へやを タップすると セリフを いいながら その へやへ アップする。
+    spot({ kind: 'floor-room', roomId: ids.toilet })
     expect(scene.show).toHaveBeenLastCalledWith(expect.anything(), { kind: 'room', roomId: ids.toilet })
     expect(screen.getByRole('group', { name: /^1かいの おはなの トイレ（3D）/ })).toBe(stage)
-    spot('room')
     expect(screen.getByText('おはなの トイレ「じゃー！ すっきり」')).toBeInTheDocument()
     expect(sounds()).toContain('flush')
     click('つぎの へや')
@@ -355,12 +361,15 @@ describe('house-builder play', () => {
     spot('room')
     expect(screen.getByText('いしだたみの げんかん「ただいま！」')).toBeInTheDocument()
     const picker = screen.getByRole('group', { name: 'みる へや' })
-    expect(within(picker).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+    expect(within(picker).getAllByRole('button').filter((b) => !b.getAttribute('aria-label')?.includes('ぜんたい')).map((b) => b.getAttribute('aria-label'))).toEqual([
       '1かいの おはなの トイレ', '1かいの いしだたみの げんかん', '2かいの うちゅうの こどもべや',
     ])
     fireEvent.click(within(picker).getByRole('button', { name: '2かいの うちゅうの こどもべや' }))
     expect(scene.show).toHaveBeenLastCalledWith(expect.anything(), { kind: 'room', roomId: ids.kids })
     expect(within(picker).getByRole('button', { name: '2かいの うちゅうの こどもべや' })).toHaveAttribute('aria-pressed', 'true')
+    click(/2かい ぜんたい$/)
+    expect(scene.show).toHaveBeenLastCalledWith(expect.anything(), { kind: 'floor', floor: 1 })
+    fireEvent.click(within(picker).getByRole('button', { name: '2かいの うちゅうの こどもべや' }))
     click('つぎの へや')
     expect(scene.show).toHaveBeenLastCalledWith(expect.anything(), { kind: 'room', roomId: ids.toilet })
     click('まえの へや')
@@ -505,9 +514,31 @@ describe('house-builder play', () => {
 
     scene.status = 'ready'
     click('もういちど 3Dで みる')
-    expect(await screen.findByRole('group', { name: /^1かいの おはなの トイレ（3D）/ })).toBeInTheDocument()
-    expect(scene.create).toHaveBeenLastCalledWith(expect.anything(), { kind: 'room', roomId: 1 })
+    expect(await screen.findByRole('group', { name: /^1かいの なか（3D）/ })).toBeInTheDocument()
+    expect(scene.create).toHaveBeenLastCalledWith(expect.anything(), { kind: 'floor', floor: 0 })
     expect(screen.queryByText('3Dで みられない ので、えで みせているよ')).not.toBeInTheDocument()
+  })
+
+  test('おてほん まどりを いれて、おいた へやの しゅるいを かえられる', () => {
+    startHouse(/^2かいだて/, /^しかく/)
+    // からっぽの ときは かくにん なしで すぐ おてほんが はいる。
+    fireEvent.click(within(screen.getByRole('group', { name: 'おてほん まどり' })).getByRole('button', { name: 'バランス' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(saved().rooms.length).toBeGreaterThanOrEqual(4)
+    expect(saved().rooms.some((r: { floor: number; type: string }) => r.floor === 0 && r.type === 'entrance')).toBe(true)
+
+    // すでに へやが ある ときは かくにん ダイアログが でる。
+    fireEvent.click(within(screen.getByRole('group', { name: 'おてほん まどり' })).getByRole('button', { name: 'おたのしみ' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('おてほんに する？')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'おてほんに する' }))
+    expect(saved().rooms.some((r: { type: string }) => r.type === 'playroom')).toBe(true)
+
+    // おいた へやを えらんで、しゅるいを そのまま かえられる。
+    const firstRoom = saved().rooms.find((r: { floor: number; type: string }) => r.floor === 0 && r.type === 'living')
+    expect(firstRoom).toBeDefined()
+    click(`おいた ${findRoomType('living').styles.find((s) => s.id === firstRoom.style)!.name}`)
+    fireEvent.click(within(screen.getByRole('list', { name: 'へやを かえる' })).getByRole('button', { name: 'おんがくのへや' }))
+    expect(saved().rooms.find((r: { id: number }) => r.id === firstRoom.id)).toMatchObject({ type: 'music' })
   })
 
   test('へやが ない おうちの なかは まどりを なおすように おしえる', async () => {

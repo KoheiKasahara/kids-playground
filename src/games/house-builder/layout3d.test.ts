@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { EXTRAS, OUTDOOR_EXTRAS, SHAPES, findShape, type ShapeId } from './data'
-import { CELL, footprintRects, innerDoorRuns, isOutsideEdge, roomOpenings, sideOpenings, wallRuns, yardLayout, type Box2 } from './layout3d'
+import { CELL, footprintRects, innerDoorRuns, interiorWallRuns, isOutsideEdge, roomOpenings, sideOpenings, wallRuns, yardLayout, type Box2 } from './layout3d'
 import { addRoom, createDesign, facadeOpenings, type HouseDesign, type RoomPick } from './plan'
 
 function place(design: HouseDesign, floor: number, pick: RoomPick, x: number, y: number) {
@@ -100,6 +100,21 @@ describe('house-builder 3D layout', () => {
       { side: 'left', line: 3, from: 5, to: 7 },
       { side: 'left', line: 3, from: 3, to: 4 },
     ])
+  })
+
+  test('フロアぜんたいの うちかべは へやの さかいに たち、ろうかと あきマスの あいだは つなげる', () => {
+    let design = createDesign('hiraya', 'square') // 6×6
+    const living = place(design, 0, pick('living', 's'), 0, 0) // 3×2 at (0,0)
+    design = living.design
+    const hall = place(design, 0, pick('hall', 's'), 3, 0) // 1×2 at (3,0)
+    design = hall.design
+    const walls = interiorWallRuns(design, 0)
+    // リビングと ろうかの さかい（x=3, y=0..2）と、リビングと あきマスの さかい（y=2, x=0..3）が たつ。
+    expect(walls).toContainEqual({ axis: 'z', line: 3, from: 0, to: 2, negRoomId: living.room.id, posRoomId: hall.room.id })
+    expect(walls).toContainEqual({ axis: 'x', line: 2, from: 0, to: 3, negRoomId: living.room.id, posRoomId: null })
+    // ろうか（x=3, y=0..2）と あきマス（x=4, y=0..2 や y=2, x=3）の あいだには かべを たてない。
+    expect(walls.some((w) => w.negRoomId === hall.room.id && w.posRoomId === null)).toBe(false)
+    expect(walls.some((w) => w.posRoomId === hall.room.id && w.negRoomId === null)).toBe(false)
   })
 
   test('にわの ものは いえ・こみち・ほかの もの と かさならず、しばふの なかに おさまる', () => {
