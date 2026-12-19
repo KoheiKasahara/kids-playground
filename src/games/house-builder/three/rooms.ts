@@ -3,8 +3,10 @@
 
 import * as THREE from 'three'
 import { findRoomStyle, type RoomStyle, type RoomTypeId } from '../data'
-import { CELL, ROOM_WALL_H, SIDES, innerDoorRuns, roomEdge, roomOpenings, type Side } from '../layout3d'
-import { roomSize, type HouseDesign, type PlacedRoom } from '../plan'
+import {
+  CELL, OPPOSITE, ROOM_WALL_H, SIDES, floorDoorLinks, roomEdge, roomNode, roomOpenings, type DoorNode, type Side,
+} from '../layout3d'
+import { roomSize, roomsOn, type HouseDesign, type PlacedRoom } from '../plan'
 import { Kit, ball, block, disposeObject, group, mesh, mix, tube, type Built, type Cutaway, type Tick, type V3 } from './kit'
 import { innerDoorPanel, openingPanel } from './openings'
 import { floorTexture } from './textures'
@@ -914,62 +916,171 @@ function obstruction(clearance: THREE.Box3, boxes: THREE.Box3[]) {
   }, 0)
 }
 
-type ArrangedDoor = RoomPanel & { cellCenter: number }
+/** そとがわの かべの まど・おもての ドア。 */
+function exteriorPanels(k: Kit, design: HouseDesign, room: PlacedRoom, W: number, D: number) {
+  const look = { window: design.exterior.window, door: design.exterior.door, inside: true }
+  let frontDoor: RoomPanel | undefined
+  const entries = roomOpenings(design, room).map((o) => {
+    const edge = roomEdge(room, o.side)
+    const width = Math.min(o.center - edge.from, edge.to - o.center) * CELL * 2 - .2
+    const panel = openingPanel(k, o.kind, o.span, look, width)
+    panel.position.set(alongWall(o.side, room, W, D, o.center), 0, .005)
+    const entry = { side: o.side, panel }
+    if (o.kind === 'door') frontDoor = entry
+    return entry
+  })
+  return { entries, frontDoor }
+}
 
-function arrangeRoom(
-  k: Kit, design: HouseDesign, room: PlacedRoom, furniture: THREE.Group,
-  W: number, D: number, exterior: RoomPanel[], frontDoor: RoomPanel | undefined,
-): ArrangedDoor | undefined {
-  const doorPanel = innerDoorPanel(k, room.type === 'washitsu')
+function innerDoor(k: Kit, japanese: boolean) {
+  const panel = innerDoorPanel(k, japanese)
   // Leave room for trim at both ends of even a single-cell wall.
-  if (room.type === 'washitsu') doorPanel.scale.x = .83
-  const doors = innerDoorRuns(design, room).flatMap(({ side, from, to }, priority) => {
-    const centers = new Set([(from + to) / 2])
-    for (let j = from; j < to; j++) {
+  if (japanese) panel.scale.x = .83
+  return panel
+}
+
+/** なかの ドア。other は ドアの むこう（となりの へや か あいた ゆか）。 */
+type RoomDoor = { side: Side; center: number; other: DoorNode }
+type RoomPlan = { angle: number; doors: RoomDoor[] }
+
+/** ドアを きめる あいだの へや。score は かぐの むき ごとの [おもての いりぐち, ドアの まえ, ドアの まえの あしば, まど]。 */
+type Planning = {
+  room: PlacedRoom
+  W: number
+  D: number
+  japanese: boolean
+  panel: THREE.Group
+  angles: number[]
+  boxes: THREE.Box3[][]
+  score: number[][]
+  /** かべ ごとの ふさがった はんい（かべの なかの x）。 */
+  occupied: Record<Side, [number, number][]>
+  doors: RoomDoor[]
+}
+
+const lexLess = (a: readonly number[], b: readonly number[]) => {
+  const i = a.findIndex((v, n) => Math.abs(v - b[n]) > .0001)
+  return i >= 0 && a[i] < b[i]
+}
+
+/** いちばん よい かぐの むき（ばんごう）。 */
+function bestAngle(scores: readonly number[][]) {
+  let best = 0
+  scores.forEach((score, i) => { if (lexLess(score, scores[best])) best = i })
+  return best
+}
+
+function doorCost(p: Planning, side: Side, center: number) {
+  p.panel.position.x = alongWall(side, p.room, p.W, p.D, center)
+  const entry = { side, panel: p.panel }
+  const face = panelClearance(entry, p.W, p.D, .15)
+  const landing = panelClearance(entry, p.W, p.D, .75)
+  return {
+    x: p.panel.position.x,
+    face: p.boxes.map((boxes) => obstruction(face, boxes)),
+    landing: p.boxes.map((boxes) => obstruction(landing, boxes)),
+  }
+}
+
+const withDoor = (p: Planning, cost: ReturnType<typeof doorCost>) =>
+  p.score.map(([entry, face, landing, windows], i) => [entry, face + cost.face[i], landing + cost.landing[i], windows])
+
+/** かぐの むきを えらべる として、いちばん よい ときの ふさがりぐあい。 */
+function weight(scores: readonly number[][]) {
+  const [entry, face, landing, windows] = scores[bestAngle(scores)]
+  return entry * 1000 + face * 100 + landing * 10 + windows
+}
+
+/**
+ * その かいの なかの ドアの いちと、へやごとの かぐの むき。となりの へやと おなじ ばしょに ドアを あけ、
+ * りょうがわで かぐが ドアの まえを ふさがない いちを えらぶ。
+ */
+function planFloor(design: HouseDesign, floor: number): Map<number, RoomPlan> {
+  const k = new Kit()
+  const temp: THREE.Object3D[] = []
+  const rooms = new Map<DoorNode, Planning>()
+  for (const room of roomsOn(design, floor)) {
+    const { w, h } = roomSize(room)
+    const W = w * CELL
+    const D = h * CELL
+    const furniture = new THREE.Group()
+    FURNISH[room.type]({ k, g: furniture, W, D, s: findRoomStyle(room.type, room.style), ticks: [] })
+    const angles = W === D ? [0, Math.PI, Math.PI / 2, -Math.PI / 2] : [0, Math.PI]
+    const boxes = angles.map((angle) => {
+      furniture.rotation.y = angle
+      return furnitureBoxes(furniture)
+    })
+    const { entries, frontDoor } = exteriorPanels(k, design, room, W, D)
+    const entry = frontDoor && panelClearance(frontDoor, W, D, .75)
+    const windows = entries.filter((e) => e !== frontDoor).map((e) => panelClearance(e, W, D, .12))
+    const occupied: Planning['occupied'] = { front: [], back: [], left: [], right: [] }
+    for (const e of entries) {
+      const box = new THREE.Box3().setFromObject(e.panel)
+      occupied[e.side].push([box.min.x, box.max.x])
+    }
+    const japanese = room.type === 'washitsu'
+    const panel = innerDoor(k, japanese)
+    temp.push(furniture, panel, ...entries.map((e) => e.panel))
+    rooms.set(roomNode(room.id), {
+      room, W, D, japanese, panel, angles, boxes, occupied, doors: [],
+      score: boxes.map((b) => [entry ? obstruction(entry, b) : 0, 0, 0, windows.reduce((t, box) => t + obstruction(box, b), 0)]),
+    })
+  }
+
+  for (const link of floorDoorLinks(design, floor)) {
+    const ends = ([[link.a, link.side, link.b], [link.b, OPPOSITE[link.side], link.a]] as const)
+      .flatMap(([id, side, other]) => {
+        const p = rooms.get(id)
+        return p ? [{ p, side, other }] : []
+      })
+    if (ends.length === 0) continue
+    const japanese = ends.some(({ p }) => p.japanese)
+    const half = japanese ? .8 : .5
+    const centers = new Set([(link.from + link.to) / 2])
+    for (let j = link.from; j < link.to; j++) {
       centers.add(j + .5)
-      if (room.type !== 'washitsu') {
+      if (!japanese) {
         centers.add(j + .35)
         centers.add(j + .65)
       }
     }
-    return Array.from(centers, (center) => {
-      doorPanel.position.x = alongWall(side, room, W, D, center)
-      const entry = { side, panel: doorPanel }
-      return {
-        side, x: doorPanel.position.x, cellCenter: center, priority,
-        face: panelClearance(entry, W, D, .15),
-        landing: panelClearance(entry, W, D, .75),
-      }
-    })
-  })
-  const windows = exterior.filter((entry) => entry !== frontDoor).map((entry) => panelClearance(entry, W, D, .12))
-  const entry = frontDoor && panelClearance(frontDoor, W, D, .75)
-  const angles = W === D ? [0, Math.PI, Math.PI / 2, -Math.PI / 2] : [0, Math.PI]
-  let bestScore: number[] | undefined
-  let bestAngle = 0
-  let bestDoor: typeof doors[number] | undefined
-  for (const angle of angles) {
-    furniture.rotation.y = angle
-    const boxes = furnitureBoxes(furniture)
-    const entryObstruction = entry ? obstruction(entry, boxes) : 0
-    const windowObstruction = windows.reduce((total, window) => total + obstruction(window, boxes), 0)
-    for (const door of doors.length ? doors : [undefined]) {
-      const face = door ? obstruction(door.face, boxes) : 0
-      const landing = door ? obstruction(door.landing, boxes) : 0
-      // Prefer a clear threshold and landing before considering the neighboring room.
-      const score = [entryObstruction, face, landing, door?.priority ?? 0, windowObstruction]
-      const difference = score.findIndex((value, i) => !bestScore || Math.abs(value - bestScore[i]) > .0001)
-      if (difference < 0 || (bestScore && score[difference] > bestScore[difference])) continue
-      bestScore = score
-      bestAngle = angle
-      bestDoor = door
+    let best: { center: number; costs: ReturnType<typeof doorCost>[]; score: number[] } | undefined
+    for (const center of centers) {
+      let blocked = 0
+      let total = 0
+      const costs = ends.map(({ p, side }) => {
+        const cost = doorCost(p, side, center)
+        if (p.occupied[side].some(([lo, hi]) => cost.x + half > lo && cost.x - half < hi)) blocked = 1
+        total += weight(withDoor(p, cost))
+        return cost
+      })
+      const score = [blocked, total]
+      if (!best || lexLess(score, best.score)) best = { center, costs, score }
     }
+    ends.forEach(({ p, side, other }, i) => {
+      const cost = best!.costs[i]
+      p.occupied[side].push([cost.x - half, cost.x + half])
+      p.score = withDoor(p, cost)
+      p.doors.push({ side, center: best!.center, other })
+    })
   }
-  furniture.rotation.y = bestAngle
-  if (!bestDoor) return undefined
-  doorPanel.name = 'interior-door'
-  doorPanel.position.set(bestDoor.x, 0, .005)
-  return { side: bestDoor.side, panel: doorPanel, cellCenter: bestDoor.cellCenter }
+
+  const plans = new Map<number, RoomPlan>()
+  for (const p of rooms.values()) plans.set(p.room.id, { angle: p.angles[bestAngle(p.score)], doors: p.doors })
+  temp.forEach(disposeObject)
+  k.dispose()
+  return plans
+}
+
+const PLANS = new WeakMap<HouseDesign, Map<number, Map<number, RoomPlan>>>()
+
+/** へやの なかの ドアと かぐの むき。おなじ まどりでは かいごとに 1かいだけ きめる。 */
+function roomPlan(design: HouseDesign, room: PlacedRoom): RoomPlan {
+  let floors = PLANS.get(design)
+  if (!floors) PLANS.set(design, floors = new Map())
+  let plans = floors.get(room.floor)
+  if (!plans) floors.set(room.floor, plans = planFloor(design, room.floor))
+  return plans.get(room.id) ?? { angle: 0, doors: [] }
 }
 
 /** へやの かぐと なかの ドアの いちを つくる（フロアぜんたい ひょうじ からも つかう）。 */
@@ -979,28 +1090,14 @@ export function furnishPlacedRoom(
   design: HouseDesign,
   room: PlacedRoom,
   ticks: Tick[],
-): { furniture: THREE.Group; door: { side: Side; cellCenter: number } | undefined } {
+): { furniture: THREE.Group; doors: { side: Side; cellCenter: number }[] } {
   const { w, h } = roomSize(room)
-  const W = w * CELL
-  const D = h * CELL
-  const s = findRoomStyle(room.type, room.style)
   const furniture = group(parent)
   furniture.name = 'furniture'
-  FURNISH[room.type]({ k, g: furniture, W, D, s, ticks })
-
-  const look = { window: design.exterior.window, door: design.exterior.door, inside: true }
-  let frontDoor: RoomPanel | undefined
-  const exterior = roomOpenings(design, room).map((o) => {
-    const edge = roomEdge(room, o.side)
-    const width = Math.min(o.center - edge.from, edge.to - o.center) * CELL * 2 - .2
-    const panel = openingPanel(k, o.kind, o.span, look, width)
-    panel.position.set(alongWall(o.side, room, W, D, o.center), 0, .005)
-    const entry = { side: o.side, panel }
-    if (o.kind === 'door') frontDoor = entry
-    return entry
-  })
-  const door = arrangeRoom(k, design, room, furniture, W, D, exterior, frontDoor)
-  return { furniture, door: door ? { side: door.side, cellCenter: door.cellCenter } : undefined }
+  FURNISH[room.type]({ k, g: furniture, W: w * CELL, D: h * CELL, s: findRoomStyle(room.type, room.style), ticks })
+  const plan = roomPlan(design, room)
+  furniture.rotation.y = plan.angle
+  return { furniture, doors: plan.doors.map(({ side, center }) => ({ side, cellCenter: center })) }
 }
 
 /** へやを ひとつ 3D に する。まわりの かべは カメラに ちかい がわを ひくく して なかを みせる。 */
@@ -1030,19 +1127,18 @@ export function buildRoom(design: HouseDesign, room: PlacedRoom): Built {
   furniture.name = 'furniture'
   FURNISH[room.type]({ k, g: furniture, W, D, s, ticks })
 
-  const look = { window: design.exterior.window, door: design.exterior.door, inside: true }
-  let frontDoor: RoomPanel | undefined
-  const exterior = roomOpenings(design, room).map((o) => {
-    const edge = roomEdge(room, o.side)
-    const width = Math.min(o.center - edge.from, edge.to - o.center) * CELL * 2 - .2
-    const panel = openingPanel(k, o.kind, o.span, look, width)
-    panel.position.set(alongWall(o.side, room, W, D, o.center), 0, .005)
-    const entry = { side: o.side, panel }
-    if (o.kind === 'door') frontDoor = entry
-    return entry
+  const { entries: exterior, frontDoor } = exteriorPanels(k, design, room, W, D)
+  const plan = roomPlan(design, room)
+  furniture.rotation.y = plan.angle
+  const doors = plan.doors.map(({ side, center, other }) => {
+    const panel = innerDoor(k, japanese)
+    panel.name = 'interior-door'
+    panel.userData.other = other
+    panel.userData.center = center
+    panel.position.set(alongWall(side, room, W, D, center), 0, .005)
+    return { side, panel }
   })
-  const door = arrangeRoom(k, design, room, furniture, W, D, exterior, frontDoor)
-  const panels = door ? [...exterior, door] : exterior
+  const panels = [...exterior, ...doors]
   for (const side of SIDES) {
     const place = wallPlace(side, W, D)
     const length = place.length + T * 2
@@ -1067,7 +1163,7 @@ export function buildRoom(design: HouseDesign, room: PlacedRoom): Built {
   }
 
   // Keep the main door on a full-height wall in the initial view.
-  const doorSide = (frontDoor ?? door)?.side
+  const doorSide = (frontDoor ?? doors[0])?.side
   const yaw = doorSide === 'front' ? Math.PI - .62 : doorSide === 'right' ? -.62 : undefined
   return {
     root,

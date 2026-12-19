@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import * as THREE from 'three'
 import { DOORS, EXTRAS, ROOFS, ROOM_SIZES, ROOM_TYPES, SHAPES, WALLS, type Exterior } from '../data'
-import { CELL, ROOM_WALL_H, footprintRects, yardLayout, type Box2 } from '../layout3d'
+import { CELL, OPPOSITE, ROOM_WALL_H, floorDoorLinks, footprintRects, roomDoorLinks, roomNode, yardLayout, type Box2, type Side } from '../layout3d'
 import { addRoom, createDesign, floorCount, roomSize, type HouseDesign, type PlacedRoom, type RoomPick } from '../plan'
+import { randomDesign } from '../random'
 import { buildExterior } from './exterior'
 import { buildFloor } from './floorScene'
 import { buildRoom } from './rooms'
@@ -31,6 +32,18 @@ const spots = (root: THREE.Object3D) => {
   const list: string[] = []
   root.traverse((o) => { if (o.userData.spot) list.push(o.userData.spot as string) })
   return list
+}
+
+/** おなじ たねから おなじ じゅんばんの かずを だす。 */
+function seeded(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
 
 afterEach(() => {
@@ -151,6 +164,31 @@ describe('house-builder 3D rooms', () => {
       if (object instanceof THREE.Mesh) expect(boxOf(object).intersectsBox(landing)).toBe(false)
     })
     built.dispose()
+  })
+
+  test('となりの へやへの ドアは、むこうの へやからも おなじ ばしょに みえる', () => {
+    for (const seed of [3, 11, 27, 42]) {
+      const design = randomDesign(seeded(seed))
+      const doors = new Map<string, { side: Side; center: number; other: string }[]>()
+      for (const room of design.rooms) {
+        const built = buildRoom(design, room)
+        const list: { side: Side; center: number; other: string }[] = []
+        for (const side of ['front', 'back', 'left', 'right'] as const) {
+          built.root.getObjectByName(`wall-${side}`)!.traverse((o) => {
+            if (o.name === 'interior-door') list.push({ side, center: o.userData.center as number, other: o.userData.other as string })
+          })
+        }
+        built.dispose()
+        doors.set(roomNode(room.id), list)
+        expect(list.length, `seed ${seed} room ${room.id}`).toBe(roomDoorLinks(floorDoorLinks(design, room.floor), room).length)
+      }
+      for (const [id, list] of doors) {
+        for (const door of list) {
+          if (door.other.startsWith('space-')) continue
+          expect(doors.get(door.other), `seed ${seed} ${id}→${door.other}`).toContainEqual({ side: OPPOSITE[door.side], center: door.center, other: id })
+        }
+      }
+    }
   })
 
   test('すてると つかった かたち・ざいりょうを ぜんぶ かいほうする', () => {

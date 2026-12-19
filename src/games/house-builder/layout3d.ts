@@ -164,32 +164,141 @@ export function roomOpenings(design: HouseDesign, room: PlacedRoom): Opening3D[]
   })
 }
 
-/** ドアが おさまる かべの はんい。となりの へやが かわる ところで わける。 */
-export function innerDoorRuns(design: HouseDesign, room: PlacedRoom): WallRun[] {
+// ---------------- なかの ドア ----------------
+
+/** へや（room-id）か、へやの ない ゆかの まとまり（space-n。ろうかと おなじに あつかう）。 */
+export type DoorNode = string
+export const roomNode = (id: number): DoorNode => `room-${id}`
+
+/** a と b の あいだの ドア。side と line は a から みた かべ、from〜to は ドアを おける はんい（マス）。 */
+export type DoorLink = { a: DoorNode; b: DoorNode; side: Side; line: number; from: number; to: number }
+
+export const OPPOSITE: Readonly<Record<Side, Side>> = { front: 'back', back: 'front', left: 'right', right: 'left' }
+
+/** とおりぬけたくない へや。ほかに みちが ない ときだけ とおる。 */
+const DEAD_END = new Set(['bath', 'toilet', 'closet'])
+/** ドアを あつめる へや。ちいさいほど さきに つなぐ。 */
+const hubRank = (type: string) => (type === 'hall' || type === 'entrance' || type === 'stairs' ? 0 : type === 'space' ? 1 : 2)
+
+/** マスごとの ノードと、ノードの しゅるい（へやの しゅるい か 'space'）。 */
+function floorNodes(design: HouseDesign, floor: number) {
   const shape = findShape(design.shape)
-  const runs: (WallRun & { priority: number })[] = []
-  for (const side of ['back', 'left', 'right', 'front'] as const) {
-    const { line, from, to } = roomEdge(room, side)
-    const step = STEP[side]
-    let start = from
-    let neighbor: PlacedRoom | null | undefined
-    for (let j = from; j <= to; j++) {
-      const x = isAcross(side) ? j : line - (side === 'right' ? 1 : 0)
-      const y = isAcross(side) ? line - (side === 'front' ? 1 : 0) : j
-      const next = j < to && isFloorCell(shape, x + step.dx, y + step.dy)
-        ? roomAt(design, room.floor, x + step.dx, y + step.dy) ?? null
-        : undefined
-      if (next === neighbor) continue
-      if (neighbor !== undefined) {
-        const priority = neighbor?.type === 'hall' || neighbor?.type === 'entrance' ? 0 : neighbor === null ? 1 : 2
-        runs.push({ side, line, from: start, to: j, priority })
-      }
-      start = j
-      neighbor = next
+  const cells: (DoorNode | undefined)[][] = Array.from({ length: shape.height }, () => Array<DoorNode | undefined>(shape.width))
+  const types = new Map<DoorNode, string>()
+  for (const room of roomsOn(design, floor)) {
+    const { w, h } = roomSize(room)
+    types.set(roomNode(room.id), room.type)
+    for (let y = room.y; y < room.y + h; y++) for (let x = room.x; x < room.x + w; x++) {
+      if (isFloorCell(shape, x, y)) cells[y][x] = roomNode(room.id)
     }
   }
-  return runs.sort((a, b) => a.priority - b.priority || (b.to - b.from) - (a.to - a.from))
-    .map(({ side, line, from, to }) => ({ side, line, from, to }))
+  let spaces = 0
+  for (let y = 0; y < shape.height; y++) for (let x = 0; x < shape.width; x++) {
+    if (!isFloorCell(shape, x, y) || cells[y][x]) continue
+    const id = `space-${spaces++}`
+    types.set(id, 'space')
+    const stack = [[x, y]]
+    cells[y][x] = id
+    while (stack.length) {
+      const [cx, cy] = stack.pop()!
+      for (const { dx, dy } of Object.values(STEP)) {
+        const nx = cx + dx
+        const ny = cy + dy
+        if (!isFloorCell(shape, nx, ny) || cells[ny][nx]) continue
+        cells[ny][nx] = id
+        stack.push([nx, ny])
+      }
+    }
+  }
+  return { shape, cells, types }
+}
+
+/** となりあう ノードの くみ ごとに、いちばん ながく つづいた さかいめ。 */
+function sharedEdges(cells: (DoorNode | undefined)[][], shape: Shape): DoorLink[] {
+  const units = new Map<string, { a: DoorNode; b: DoorNode; side: Side; line: number; at: number[] }>()
+  const add = (a: DoorNode, b: DoorNode, side: Side, line: number, at: number) => {
+    if (a > b) [a, b, side] = [b, a, OPPOSITE[side]]
+    const key = `${a}|${b}|${side}|${line}`
+    const unit = units.get(key) ?? { a, b, side, line, at: [] }
+    unit.at.push(at)
+    units.set(key, unit)
+  }
+  for (let y = 0; y < shape.height; y++) for (let x = 0; x < shape.width; x++) {
+    const here = cells[y][x]
+    if (!here) continue
+    const right = cells[y][x + 1]
+    if (right && right !== here) add(here, right, 'right', x + 1, y)
+    const below = cells[y + 1]?.[x]
+    if (below && below !== here) add(here, below, 'front', y + 1, x)
+  }
+  const best = new Map<string, DoorLink>()
+  for (const { a, b, side, line, at } of units.values()) {
+    at.sort((p, q) => p - q)
+    for (let i = 0; i < at.length;) {
+      let j = i + 1
+      while (j < at.length && at[j] === at[j - 1] + 1) j++
+      const link = { a, b, side, line, from: at[i], to: at[j - 1] + 1 }
+      const key = `${a}|${b}`
+      const old = best.get(key)
+      if (!old || link.to - link.from > old.to - old.from) best.set(key, link)
+      i = j
+    }
+  }
+  return [...best.values()]
+}
+
+/** ドアを たどる はじまり。1かいは おもての ドア、うえの かいは かいだん。 */
+function rootNode(design: HouseDesign, floor: number, cells: (DoorNode | undefined)[][], types: Map<DoorNode, string>): DoorNode | undefined {
+  if (floor === 0) {
+    const door = sideOpenings(design, 0).find((o) => o.kind === 'door')
+    if (door?.roomId !== undefined) return roomNode(door.roomId)
+    const inside = door && cells[door.line - 1]?.[Math.floor(door.center)]
+    if (inside) return inside
+  }
+  const rooms = [...roomsOn(design, floor)].sort((p, q) => p.y - q.y || p.x - q.x)
+  for (const type of ['stairs', 'hall', 'entrance']) {
+    const room = rooms.find((r) => r.type === type)
+    if (room) return roomNode(room.id)
+  }
+  return rooms[0] ? roomNode(rooms[0].id) : [...types.keys()][0]
+}
+
+/**
+ * その かいの なかの ドア。どの へやからも ドアを たどって はじまりまで いける いちばん すくない ドアに する。
+ * ろうか・げんかんに ドアを あつめ、おふろ・トイレは なるべく いきどまりに する。
+ */
+export function floorDoorLinks(design: HouseDesign, floor: number): DoorLink[] {
+  const { shape, cells, types } = floorNodes(design, floor)
+  const root = rootNode(design, floor, cells, types)
+  if (!root) return []
+  const edges = sharedEdges(cells, shape)
+  const reached = new Set([root])
+  const links: DoorLink[] = []
+  for (;;) {
+    let best: { link: DoorLink; cost: number[]; key: string } | undefined
+    for (const edge of edges) {
+      if (reached.has(edge.a) === reached.has(edge.b)) continue
+      const link = reached.has(edge.a) ? edge : { ...edge, a: edge.b, b: edge.a, side: OPPOSITE[edge.side] }
+      const from = types.get(link.a)!
+      const cost = [DEAD_END.has(from) ? 1 : 0, hubRank(types.get(link.b)!), hubRank(from), link.from - link.to]
+      const key = `${link.a}|${link.b}`
+      const i = best ? cost.findIndex((v, n) => v !== best!.cost[n]) : -1
+      if (!best || (i >= 0 ? cost[i] < best.cost[i] : key < best.key)) best = { link, cost, key }
+    }
+    if (!best) return links
+    links.push(best.link)
+    reached.add(best.link.b)
+  }
+}
+
+/** へやから みた ドア。other は ドアの むこうの ノード。 */
+export function roomDoorLinks(links: readonly DoorLink[], room: PlacedRoom): (WallRun & { other: DoorNode })[] {
+  const id = roomNode(room.id)
+  return links.flatMap(({ a, b, side, line, from, to }) => {
+    if (a === id) return [{ side, line, from, to, other: b }]
+    if (b === id) return [{ side: OPPOSITE[side], line, from, to, other: a }]
+    return []
+  })
 }
 
 /** へやと へや（または ろうか）の さかいめに たてる うちかべ。 */
