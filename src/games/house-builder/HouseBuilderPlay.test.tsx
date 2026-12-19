@@ -242,11 +242,14 @@ describe('house-builder play', () => {
     expect(screen.getAllByLabelText('へや 1こ')).toHaveLength(2)
   })
 
-  test('おいた へやを ひっぱって うごかし、はいらない ところでは もとの まま', () => {
+  test('おいた へやを ひっぱって うごかし、かさなる ときは となりへ すいつき、はいらない ところでは もとの まま', () => {
     startHouse(/^ひらや/, /^しかく/)
     pickRoom('トイレ', 'シンプルな トイレ', /^ちいさい/)
     fireEvent.click(screen.getByRole('button', { name: cell(1, 1) }))
     fireEvent.click(screen.getByRole('button', { name: cell(3, 1) }))
+    pickRoom('リビング', undefined, /^ふつう/)
+    fireEvent.click(screen.getByRole('button', { name: cell(6, 6) }))
+    expect(saved().rooms[2]).toMatchObject({ type: 'living', x: 3, y: 3 })
     // 6×6 の ばんを 600px に みたてる（1マス 100px）。
     const board = screen.getByRole('group', { name: '1かいの まどり' })
     vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 600, height: 600, right: 600, bottom: 600, x: 0, y: 0, toJSON: () => ({}) })
@@ -267,17 +270,77 @@ describe('house-builder play', () => {
     expect(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0]).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getByRole('button', { name: cell(1, 1) })).toBeInTheDocument()
 
-    // ほかの へやの うえには うごかせない。
+    // ほかの へやに かさなる ときは となりの あいている ところへ すいつく。
     drag([150, 350], [250, 50])
+    expect(saved().rooms[0]).toMatchObject({ x: 1, y: 0 })
+    expect(saved().rooms[1]).toMatchObject({ x: 2, y: 0 })
+
+    // まわりも ぜんぶ うまっている ところには うごかせない。
+    drag([150, 50], [450, 450])
     expect(screen.getByRole('status')).toHaveTextContent('そこには うごかせないよ')
     expect(sounds()).toContain('blocked')
-    expect(saved().rooms[0]).toMatchObject({ x: 1, y: 3 })
+    expect(saved().rooms[0]).toMatchObject({ x: 1, y: 0 })
 
     // ひっぱらずに タップすれば いつもどおり えらべる。
-    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0], { clientX: 150, clientY: 350, pointerId: 2, isPrimary: true, button: 0 })
-    fireEvent.pointerUp(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0], { clientX: 150, clientY: 350, pointerId: 2, isPrimary: true, button: 0 })
+    fireEvent.pointerDown(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0], { clientX: 150, clientY: 50, pointerId: 2, isPrimary: true, button: 0 })
+    fireEvent.pointerUp(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0], { clientX: 150, clientY: 50, pointerId: 2, isPrimary: true, button: 0 })
     fireEvent.click(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0])
     expect(screen.getAllByRole('button', { name: 'おいた シンプルな トイレ' })[0]).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('へやの カードを ばんへ ひっぱって おき、ばんの そとや よこ スクロールでは おかない', () => {
+    startHouse(/^ひらや/, /^しかく/)
+    const board = screen.getByRole('group', { name: '1かいの まどり' })
+    // ばんは がめんの うえ 600px（1マス 100px）、カードは その した に ある つもり。
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 600, height: 600, right: 600, bottom: 600, x: 0, y: 0, toJSON: () => ({}) })
+    const chip = (name: string) => within(screen.getByRole('list', { name: 'へやの しゅるい' })).getByRole('button', { name })
+    const at = (x: number, y: number, pointerType = 'touch') => ({ clientX: x, clientY: y, pointerId: 3, isPrimary: true, button: 0, pointerType })
+    const dragChip = (name: string, path: [number, number][], pointerType = 'touch') => {
+      const target = chip(name)
+      fireEvent.pointerDown(target, at(300, 800, pointerType))
+      for (const [x, y] of path) fireEvent.pointerMove(target, at(x, y, pointerType))
+      const [x, y] = path[path.length - 1]
+      fireEvent.pointerUp(target, at(x, y, pointerType))
+      fireEvent.click(target)
+    }
+
+    // ゆびで うえへ ひっぱって ばんの うえで はなすと、その マスを ふくむ ところに おける。
+    const toilet = chip('トイレ')
+    fireEvent.pointerDown(toilet, at(300, 800))
+    fireEvent.pointerMove(toilet, at(300, 700))
+    fireEvent.pointerMove(toilet, at(550, 550))
+    expect(document.body.querySelector('[class*="dragFloat"]')).toHaveAttribute('data-ok')
+    expect(screen.getByRole('status')).toHaveTextContent('トイレを おきたい ところで はなしてね')
+    fireEvent.pointerUp(toilet, at(550, 550))
+    fireEvent.click(toilet)
+    expect(document.body.querySelector('[class*="dragFloat"]')).toBeNull()
+    expect(saved().rooms).toEqual([expect.objectContaining({ type: 'toilet', x: 5, y: 4 })])
+    expect(screen.getByRole('status')).toHaveTextContent('トイレを おいたよ！')
+    expect(sounds()).toContain('place')
+    // ひっぱった カードが つぎに おく へやに なる。
+    expect(chip('トイレ')).toHaveAttribute('aria-pressed', 'true')
+
+    // ばんの そとで はなすと なにも おかない。
+    dragChip('しんしつ', [[300, 700], [300, 650]])
+    expect(saved().rooms).toHaveLength(1)
+
+    // ゆびで よこに うごかすのは カードの スクロールなので ひっぱらない。
+    // （ブラウザが スクロールを はじめると pointercancel が とどき、click は おきない）
+    const living = chip('リビング')
+    fireEvent.pointerDown(living, at(300, 800))
+    fireEvent.pointerMove(living, at(200, 795))
+    fireEvent.pointerMove(living, at(100, 100))
+    fireEvent.pointerCancel(living, at(100, 100))
+    expect(document.body.querySelector('[class*="dragFloat"]')).toBeNull()
+    expect(saved().rooms).toHaveLength(1)
+    expect(chip('リビング')).toHaveAttribute('aria-pressed', 'false')
+
+    // マウスなら よこからでも ひっぱれる。はいらない ところでは おけないと つたえる。
+    dragChip('リビング', [[200, 800], [50, 50]], 'mouse')
+    expect(saved().rooms).toEqual([expect.objectContaining({ type: 'toilet' }), expect.objectContaining({ type: 'living', x: 0, y: 0 })])
+    dragChip('リビング', [[200, 800], [150, 150]], 'mouse')
+    expect(screen.getByRole('status')).toHaveTextContent('ここには はいらないよ')
+    expect(saved().rooms).toHaveLength(2)
   })
 
   test('やじるしキーで マスを うごき、Enter で おける', () => {

@@ -1,11 +1,11 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { findRoomStyle, findShape, type RoomTypeId } from './data'
-import { fits, roomSize, roomsOn, type Cell, type HouseDesign, type PlacedRoom } from './plan'
+import { roomSize, roomsOn, snapSpot, type Cell, type HouseDesign, type PlacedRoom } from './plan'
 import { CELL, RoomArt } from './RoomArt'
 import styles from './HouseBuilderPlay.module.css'
 
 // まどりずの ばん。え（svg）の うえに おなじ マスめの ボタンを かさねて、タップと キーボードで うごかせる。
-// onMove を わたすと、おいた へやを ひっぱって うごかせる。
+// onMove を わたすと、おいた へやを ひっぱって うごかせる（となりの あいている ところへ すいつく）。
 
 export type Ghost = { x: number; y: number; w: number; h: number; type: RoomTypeId; style: string }
 
@@ -23,10 +23,13 @@ type Props = {
   /** へやを ひっぱって はなした とき。to は うごかした さきの ひだりうえの マス（はいるか どうかは よびだしがわで みる）。 */
   onMove?: (room: PlacedRoom, to: Cell) => void
   roomLabel?: (room: PlacedRoom) => string
+  /** ばんの ようそ。そとから ひっぱって くる ときに ゆびの いちの マスを しらべる。 */
+  boardRef?: RefObject<HTMLDivElement | null>
 }
 
-/** ひっぱっている へや。grab は へやの なかで つかんだ マス。 */
-type Drag = { id: number; pointerId: number; grab: Cell; to: Cell; moved: boolean }
+/** ひっぱっている へや。grab は へやの なかで つかんだ マス、to は ゆびの さき、spot は すいついた おきばしょ。 */
+type Drag = { id: number; pointerId: number; grab: Cell; to: Cell; spot: Cell | null; moved: boolean }
+
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
@@ -42,10 +45,11 @@ function GardenCell({ x, y }: { x: number; y: number }) {
   )
 }
 
-export default function PlanBoard({ design, floor, label, selectedId = null, popId = null, ghost = null, onCell, onRoom, onHover, onMove, roomLabel }: Props) {
+export default function PlanBoard({ design, floor, label, selectedId = null, popId = null, ghost = null, onCell, onRoom, onHover, onMove, roomLabel, boardRef: outerRef }: Props) {
   const shape = findShape(design.shape)
   const rooms = roomsOn(design, floor)
-  const boardRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  const boardRef = outerRef ?? innerRef
   const [cursor, setCursor] = useState<Cell | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   // ひっぱった あとの click で へやを えらばない ように する。
@@ -103,7 +107,8 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
     const at = cellAt(event)
     if (!at) return
     event.currentTarget.setPointerCapture?.(event.pointerId)
-    setDrag({ id: room.id, pointerId: event.pointerId, grab: { x: at.x - room.x, y: at.y - room.y }, to: { x: room.x, y: room.y }, moved: false })
+    const from = { x: room.x, y: room.y }
+    setDrag({ id: room.id, pointerId: event.pointerId, grab: { x: at.x - room.x, y: at.y - room.y }, to: from, spot: from, moved: false })
   }
 
   function moveDrag(event: PointerEvent, room: PlacedRoom) {
@@ -116,7 +121,7 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
       y: Math.max(0, Math.min(shape.height - h, at.y - drag.grab.y)),
     }
     if (to.x === drag.to.x && to.y === drag.to.y) return
-    setDrag({ ...drag, to, moved: true })
+    setDrag({ ...drag, to, spot: snapSpot(design, room.floor, room, to, room.id), moved: true })
   }
 
   function endDrag(event: PointerEvent, room: PlacedRoom) {
@@ -124,9 +129,11 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
     setDrag(null)
     if (!drag.moved) return
     dragged.current = true
-    if (drag.to.x !== room.x || drag.to.y !== room.y) {
-      setCursor(drag.to)
-      onMove?.(room, drag.to)
+    // すいつく ところが なければ ゆびの さきを わたして、よびだしがわで 「うごかせない」と つたえる。
+    const to = drag.spot ?? drag.to
+    if (to.x !== room.x || to.y !== room.y) {
+      setCursor(to)
+      onMove?.(room, to)
     }
   }
 
@@ -203,7 +210,8 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
 
   const selected = rooms.find((r) => r.id === selectedId)
   const dragRoom = drag?.moved ? rooms.find((r) => r.id === drag.id) : undefined
-  const dragOk = dragRoom && drag ? fits(design, { ...dragRoom, ...drag.to }) : false
+  const dragOk = Boolean(drag?.spot)
+  const dragAt = drag?.spot ?? drag?.to
   const boardStyle = {
     aspectRatio: `${shape.width} / ${shape.height}`,
     gridTemplateColumns: `repeat(${shape.width}, 1fr)`,
@@ -235,15 +243,17 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
             <RoomArt type={ghost.type} style={ghost.style} x={ghost.x} y={ghost.y} w={ghost.w} h={ghost.h} label={false} />
           </g>
         )}
-        {dragRoom && drag && (() => {
+        {dragRoom && dragAt && (() => {
           const { w, h } = roomSize(dragRoom)
           return (
             <g className={styles.dragGhost} data-ok={dragOk || undefined}>
-              <RoomArt type={dragRoom.type} style={dragRoom.style} x={drag.to.x} y={drag.to.y} w={w} h={h} label={false} />
-              {!dragOk && (
+              <RoomArt type={dragRoom.type} style={dragRoom.style} x={dragAt.x} y={dragAt.y} w={w} h={h} label={false} />
+              {dragOk ? (
+                <rect x={dragAt.x * CELL + 5} y={dragAt.y * CELL + 5} width={w * CELL - 10} height={h * CELL - 10} rx={10} fill="none" stroke="#43a047" strokeWidth={8} strokeDasharray="18 10" />
+              ) : (
                 <g stroke="#e53935" strokeWidth={10} strokeLinecap="round" fill="none">
-                  <rect x={drag.to.x * CELL + 6} y={drag.to.y * CELL + 6} width={w * CELL - 12} height={h * CELL - 12} rx={10} fill="#e5393533" />
-                  <path d={`M${(drag.to.x + w / 2) * CELL - 24} ${(drag.to.y + h / 2) * CELL - 24}l48 48m0 -48l-48 48`} />
+                  <rect x={dragAt.x * CELL + 6} y={dragAt.y * CELL + 6} width={w * CELL - 12} height={h * CELL - 12} rx={10} fill="#e5393533" />
+                  <path d={`M${(dragAt.x + w / 2) * CELL - 24} ${(dragAt.y + h / 2) * CELL - 24}l48 48m0 -48l-48 48`} />
                 </g>
               )}
             </g>

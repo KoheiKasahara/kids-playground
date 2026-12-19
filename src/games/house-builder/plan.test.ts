@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { SHAPES } from './data'
 import {
-  addRoom, changeRoom, clearFloor, createDesign, facadeOpenings, findSpot, fits, frontEdge, moveRoom, removeRoom, reshape, roomAt, roomCounts, roomSize,
+  addRoom, cellAtPoint, changeRoom, clearFloor, createDesign, facadeOpenings, findSpot, fits, frontEdge, moveRoom, removeRoom, reshape, roomAt, roomCounts, roomSize, snapSpot,
   type HouseDesign, type RoomPick,
 } from './plan'
 
@@ -27,6 +27,31 @@ describe('house-builder plan', () => {
     expect(moveRoom(design, 1, { x: 3, y: 3 })).toBeNull()
     expect(moveRoom(design, 1, { x: -1, y: 0 })).toBeNull()
     expect(moveRoom(design, 99, { x: 0, y: 3 })).toBeNull()
+  })
+
+  test('がめんの いちから マスを もとめ、ばんの そとは null', () => {
+    const rect = { left: 10, top: 20, width: 600, height: 300 } // 6×3 マス、1マス 100px
+    expect(cellAtPoint(rect, 6, 3, 10, 20)).toEqual({ x: 0, y: 0 })
+    expect(cellAtPoint(rect, 6, 3, 609, 319)).toEqual({ x: 5, y: 2 })
+    expect(cellAtPoint(rect, 6, 3, 9, 100)).toBeNull()
+    expect(cellAtPoint(rect, 6, 3, 300, 320)).toBeNull()
+    expect(cellAtPoint(undefined, 6, 3, 300, 100)).toBeNull()
+    expect(cellAtPoint({ ...rect, width: 0 }, 6, 3, 300, 100)).toBeNull()
+  })
+
+  test('ひっぱった さきに はいらなければ となりの いちばん ちかい おきばしょへ すいつく', () => {
+    let design = createDesign('hiraya', 'square') // 6×6
+    design = place(design, 0, living, 0, 0).design // id 1: (0,0)〜(3,2)
+    design = place(design, 0, toilet, 5, 0).design // id 2: (5,0)〜(5,1)
+    // そのまま はいる ときは その ばしょ。
+    expect(snapSpot(design, 0, living, { x: 2, y: 3 }, 1)).toEqual({ x: 2, y: 3 })
+    // トイレと かさなる・はみだす ときは 1マス ずらす。
+    expect(snapSpot(design, 0, living, { x: 2, y: 0 }, 1)).toEqual({ x: 1, y: 0 })
+    expect(snapSpot(design, 0, living, { x: 3, y: 3 }, 1)).toEqual({ x: 2, y: 3 })
+    // まわりも ぜんぶ うまって いれば null。
+    expect(snapSpot(design, 0, toilet, { x: 1, y: 1 }, 2)).toBeNull()
+    // じぶんを むしさせないと じぶんと かさなって しまう。
+    expect(snapSpot(design, 0, toilet, { x: 5, y: 0 })).toEqual({ x: 4, y: 0 })
   })
 
   test('へやの おおきさは しゅるい・おおきさ・むきで きまる', () => {

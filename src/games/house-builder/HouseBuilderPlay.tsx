@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
 import { useGameIntroPlaying } from '../../components/gameIntroState'
@@ -11,7 +12,7 @@ import {
   type Exterior, type ExteriorOption, type ExtraId, type HouseTypeId, type RoomSizeId, type RoomTypeId, type Shape, type ShapeId,
 } from './data'
 import {
-  addRoom, changeRoom, createDesign, findSpot, floorCount, moveRoom, removeRoom, reshape, roomCounts, roomSize, roomsOn,
+  addRoom, cellAtPoint, changeRoom, createDesign, findSpot, floorCount, moveRoom, removeRoom, reshape, roomCounts, roomSize, roomsOn,
   type Cell, type HouseDesign, type PlacedRoom, type RoomPick,
 } from './plan'
 import { randomDesign } from './random'
@@ -567,7 +568,13 @@ function StylePicker({ type, value, w, h, onPick }: { type: RoomTypeId; value: s
   )
 }
 
-const MESSAGE_START = 'へやを えらんで、おきたい ところを タップしてね。あいている マスは ろうかに なるよ'
+const MESSAGE_START = 'へやを えらんで、おきたい ところを タップしてね。ばんへ ひっぱっても おけるよ。あいている マスは ろうかに なるよ'
+
+/** へやの カードを ばんへ ひっぱって いる ところ。active に なるまでは タップか スクロールか わからない。 */
+type PaletteDrag = { type: RoomTypeId; pointerId: number; startX: number; startY: number; x: number; y: number; active: boolean; cell: Cell | null }
+
+/** ここまで ゆびが うごいたら ひっぱり はじめる（px）。 */
+const PALETTE_DRAG_START = 10
 
 function PlanScreen({ design, onChange, onTemplate, onNext }: {
   design: HouseDesign
@@ -587,6 +594,11 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
   const [popId, setPopId] = useState<number | null>(null)
   const [message, setMessage] = useState(MESSAGE_START)
   const [toast, setToast] = useState<{ key: number; text: string } | null>(null)
+  const [paletteDrag, setPaletteDrag] = useState<PaletteDrag | null>(null)
+  // ひっぱった あとの click で もういちど えらばない ように する。
+  const paletteDragged = useRef(false)
+  const boardRef = useRef<HTMLDivElement>(null)
+  const shape = findShape(design.shape)
   const selected = design.rooms.find((room) => room.id === selectedId && room.floor === floor) ?? null
   const styleFor = (type: RoomTypeId) => styleOf[type] ?? findRoomType(type).styles[0].id
   const pick: RoomPick = { type: pickType, style: styleFor(pickType), size, turned }
@@ -605,8 +617,14 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
     setToast((t) => ({ key: (t?.key ?? 0) + 1, text }))
   }
 
+  const pickFor = (type: RoomTypeId): RoomPick => ({ type, style: styleFor(type), size, turned })
+  const dragPick = paletteDrag?.active ? pickFor(paletteDrag.type) : null
+  const dragSpot = dragPick && paletteDrag?.cell ? findSpot(design, floor, dragPick, paletteDrag.cell) : null
+
   let ghost: Ghost | null = null
-  if (hover && !selected) {
+  if (dragPick) {
+    if (dragSpot) ghost = { ...dragSpot, ...roomSize(dragPick), type: dragPick.type, style: dragPick.style }
+  } else if (hover && !selected) {
     const spot = findSpot(design, floor, pick, hover)
     if (spot) ghost = { ...spot, ...roomSize(pick), type: pick.type, style: pick.style }
   }
@@ -618,7 +636,11 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
       sfx('tap')
       return
     }
-    const result = addRoom(design, floor, pick, cell)
+    place(pick, cell)
+  }
+
+  function place(roomPick: RoomPick, cell: Cell) {
+    const result = addRoom(design, floor, roomPick, cell)
     if (!result) {
       blocked('ここには はいらないよ。ちいさく するか、ほかの ところに おいてね')
       return
@@ -627,7 +649,51 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
     setPopId(result.room.id)
     setHover(null)
     sfx('place', 'tap')
-    setMessage(`${findRoomType(pick.type).name}を おいたよ！`)
+    setMessage(`${findRoomType(roomPick.type).name}を おいたよ！`)
+  }
+
+  // ---- へやの カードを ばんへ ひっぱって おく ----
+
+  function paletteDown(event: PointerEvent<HTMLButtonElement>, type: RoomTypeId) {
+    paletteDragged.current = false
+    if (!event.isPrimary || event.button !== 0) return
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    setPaletteDrag({ type, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, active: false, cell: null })
+  }
+
+  function paletteMove(event: PointerEvent<HTMLButtonElement>) {
+    if (!paletteDrag || paletteDrag.pointerId !== event.pointerId) return
+    const dx = event.clientX - paletteDrag.startX
+    const dy = event.clientY - paletteDrag.startY
+    let active = paletteDrag.active
+    if (!active) {
+      if (Math.hypot(dx, dy) < PALETTE_DRAG_START) return
+      // ゆびで よこに うごかした ときは カードの ならびを スクロールする（ひっぱらない）。
+      if (event.pointerType !== 'mouse' && Math.abs(dx) > Math.abs(dy)) {
+        setPaletteDrag(null)
+        return
+      }
+      active = true
+      setPickType(paletteDrag.type)
+      setHover(null)
+      sfx('tap', 'tap')
+      setMessage(`${findRoomType(paletteDrag.type).name}を おきたい ところで はなしてね`)
+    }
+    const cell = cellAtPoint(boardRef.current?.getBoundingClientRect(), shape.width, shape.height, event.clientX, event.clientY)
+    setPaletteDrag({ ...paletteDrag, x: event.clientX, y: event.clientY, active, cell })
+  }
+
+  function paletteUp(event: PointerEvent<HTMLButtonElement>) {
+    if (!paletteDrag || paletteDrag.pointerId !== event.pointerId) return
+    setPaletteDrag(null)
+    if (!paletteDrag.active) return
+    paletteDragged.current = true
+    const cell = cellAtPoint(boardRef.current?.getBoundingClientRect(), shape.width, shape.height, event.clientX, event.clientY)
+    if (!cell) {
+      setMessage(MESSAGE_START)
+      return
+    }
+    place(pickFor(paletteDrag.type), cell)
   }
 
   function selectRoom(room: PlacedRoom) {
@@ -720,6 +786,7 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
             onRoom={selectRoom}
             onMove={moveTo}
             onHover={setHover}
+            boardRef={boardRef}
           />
           {toast && <p key={toast.key} className={styles.toast} aria-hidden="true">{toast.text}</p>}
         </div>
@@ -793,10 +860,20 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
                     className={styles.roomChip}
                     aria-pressed={pickType === type.id}
                     data-nudge={(needsStairs && type.id === 'stairs') || undefined}
+                    data-draggable
+                    data-dragging={(paletteDrag?.active && paletteDrag.type === type.id) || undefined}
+                    onPointerDown={(event) => paletteDown(event, type.id)}
+                    onPointerMove={paletteMove}
+                    onPointerUp={paletteUp}
+                    onPointerCancel={() => setPaletteDrag(null)}
                     onClick={() => {
+                      if (paletteDragged.current) {
+                        paletteDragged.current = false
+                        return
+                      }
                       setPickType(type.id)
                       sfx('tap')
-                      setMessage(`${type.name}を おく ところを タップしてね`)
+                      setMessage(`${type.name}を おく ところを タップするか、ばんへ ひっぱってね`)
                     }}
                   >
                     <span className={styles.roomChipArt}><RoomSwatch type={type.id} style={styleFor(type.id)} /></span>
@@ -837,6 +914,18 @@ function PlanScreen({ design, onChange, onTemplate, onNext }: {
           そとがわを つくる <span aria-hidden="true">→</span>
         </button>
       </div>
+      {dragPick && paletteDrag && createPortal(
+        <div
+          className={styles.dragFloat}
+          style={{ left: paletteDrag.x, top: paletteDrag.y }}
+          data-over={paletteDrag.cell ? true : undefined}
+          data-ok={dragSpot ? true : undefined}
+          aria-hidden="true"
+        >
+          <RoomSwatch type={dragPick.type} style={dragPick.style} />
+        </div>,
+        document.body,
+      )}
     </section>
   )
 }
