@@ -58,6 +58,17 @@ function chooseHerculesVsCaucasus() {
 }
 
 describe('カブクワ バトル', () => {
+  test('のこったの あとに いちどだけ おうえんできる', () => {
+    renderGame()
+    chooseHerculesVsCaucasus()
+    fireEvent.click(screen.getByRole('button', { name: 'よるの き の えだ（よこから みる）' }))
+    expect(screen.queryByRole('button', { name: /おうえん/ })).toBeNull()
+    advance(2.4)
+    fireEvent.click(screen.getByRole('button', { name: /おうえん/ }))
+    expect(screen.getByRole('button', { name: /おせーっ/ })).toBeDisabled()
+    expect(battle()!.cheerTicks).toBeGreaterThan(0)
+  })
+
   test('ずかんで えらんだ むしの とくいわざと ほかの わざを みられる', () => {
     renderGame()
     // ふだんは ちいさく たたんで あり、「くわしく」で ひらく。

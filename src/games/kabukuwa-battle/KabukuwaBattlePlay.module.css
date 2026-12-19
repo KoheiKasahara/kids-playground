@@ -1469,3 +1469,44 @@ button.window:focus-visible,
     opacity: .9;
   }
 }
+
+.cheer {
+  box-sizing: border-box;
+  width: 164px;
+  position: absolute;
+  z-index: 6;
+  right: calc(12px + var(--safe-right, 0px));
+  bottom: calc(10px + var(--safe-bottom));
+  min-height: 46px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border: 3px solid #fff6dc;
+  border-radius: 12px;
+  background: linear-gradient(#ffe883, #ffad28);
+  box-shadow: 0 4px #753816;
+  color: #442309;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.cheer:disabled {
+  cursor: default;
+  background: #953112;
+  color: white;
+}
+
+.cheer span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+  background: #ffde49;
+}
+
+.cheer + .message {
+  left: 10px;
+  transform: none;
+  width: min(620px, calc(100% - 202px - var(--safe-right, 0px)));
+}

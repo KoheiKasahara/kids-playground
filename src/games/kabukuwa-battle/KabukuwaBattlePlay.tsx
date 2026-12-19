@@ -5,7 +5,7 @@ import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { primeAudio } from '../../audio/sound'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import { vibrate } from '../../utils/haptics'
-import { createBattle, drainEvents, DT, planCutIn, stepBattle, type Battle, type BattleEvent, type CutInKind, type EndReason } from './battle'
+import { cheer, CHEER_TICKS, createBattle, drainEvents, DT, planCutIn, stepBattle, type Battle, type BattleEvent, type CutInKind, type EndReason } from './battle'
 import { BattleClock } from './direction'
 import { ambient, createFx, spawnFx, updateFx } from './fx'
 import { makeCanvas } from './pixel'
@@ -377,6 +377,8 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
 }) {
   useGameIntroPlaying(true)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const cheerRef = useRef<(() => void) | null>(null)
+  const [ticks, setTicks] = useState<number | null>(null)
   const [hud, setHud] = useState<Hud>({ st: [100, 100] })
   const [banner, setBanner] = useState<Banner>('ready')
   const [message, setMessage] = useState('はっけよい…')
@@ -397,7 +399,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
   useEffect(() => {
     const battle = createBattle(mine, foe, stage.id, seed, stage.startU)
     // おなじ たねで さきに すすめて おき、きめての わざが きまった ところで カットイン → とばす。
-    const plan = planCutIn(createBattle(mine, foe, stage.id, seed, stage.startU))
+    let prediction = planCutIn(createBattle(mine, foe, stage.id, seed, stage.startU))
     if (import.meta.env.DEV) (window as unknown as { __kabukuwaBattle?: Battle }).__kabukuwaBattle = battle
     const scene = new Scene(stage)
     const still = reducedMotion()
@@ -448,6 +450,17 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       setCutIn({ side: winner, kind, variant })
       setMessage(kind === 'comeback' ? `${name(winner)}の ぎゃくてん！ ${CUT_IN_STYLES[variant].shout}` : `${name(winner)}が せっせんを せいした！ ${CUT_IN_STYLES[variant].shout}`)
       timers.push(setTimeout(() => setCutIn(null), CUT_IN_SECONDS * 1000))
+    }
+
+    cheerRef.current = () => {
+      if (cutInShown || !cheer(battle)) return
+      // おうえんで 勝敗が かわるので、事前予測を破棄し end で判定する。
+      prediction = null
+      setTicks(battle.cheerTicks)
+      sound.playBuzz(mine.voice)
+      vibrate('tap')
+      pop('おせーっ！', ...at(0), true, 'special')
+      setMessage('おうえん！ おす ちからが アップ！')
     }
 
     const onEvent = (e: BattleEvent) => {
@@ -526,6 +539,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       ambient(fx, stage.id, dt, scene.camU)
       updateFx(fx, dt)
       acc += clock.advance(dt)
+      const plan = prediction
       let steps = 0
       while (acc >= DT && steps < 6) {
         stepBattle(battle)
@@ -543,6 +557,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
         if (clock.stop > 0) { acc = 0; break }
       }
       if (steps === 6) acc = 0
+      setTicks(battle.loserReason || cutInShown ? 0 : battle.cheerTicks)
       const pct = (side: 0 | 1) => Math.max(0, Math.round(battle.f[side].st / battle.f[side].maxSt * 100))
       setHud(prev => (prev.st[0] === pct(0) && prev.st[1] === pct(1) ? prev : { st: [pct(0), pct(1)] }))
       if (!ctx) return
@@ -566,6 +581,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
     }
     raf = requestAnimationFrame(tick)
     return () => {
+      cheerRef.current = null
       cancelAnimationFrame(raf)
       observer?.disconnect()
       window.removeEventListener('resize', measure)
@@ -610,6 +626,11 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       </div>
       <SoundButton sound={soundOn} onToggle={onSound} />
     </header>
+    {fighting && banner !== 'ready' && ticks !== 0 &&
+      <button type="button" className={styles.cheer} disabled={ticks !== null} onClick={() => cheerRef.current?.()}>
+        {ticks === null ? '📣 おうえん ×1' : '🔥 おせーっ！'}
+        {ticks !== null && <span style={{ width: `${100 * ticks / CHEER_TICKS}%` }} />}
+      </button>}
     <p className={`${styles.window} ${styles.message}`} role="status" aria-live="polite">{message}</p>
     {result && showResult && winnerSp && <div className={styles.resultLayer}>
       <section className={`${styles.window} ${styles.result}`} aria-labelledby="kabukuwa-result" style={{ '--team': TEAM_COLORS[result.winner] } as CSSProperties}>
