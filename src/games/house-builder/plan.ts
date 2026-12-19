@@ -148,6 +148,38 @@ export function moveRoom(design: HouseDesign, id: number, to: Cell): HouseDesign
   return { ...design, rooms: design.rooms.map((r) => (r.id === id ? moved : r)) }
 }
 
+/**
+ * ひっぱって うごかす さき。to に そのまま はいれば to、はいらなければ となり（ななめも ふくめて 1マス）の うち
+ * いちばん ちかい おきばしょに すいつける。どこにも はいらなければ null。
+ */
+export function snapSpot(design: HouseDesign, floor: number, pick: RoomPick, to: Cell, ignoreId?: number): Cell | null {
+  let best: Cell | null = null
+  let bestScore = Infinity
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const spot = { x: to.x + dx, y: to.y + dy }
+      if (!fits(design, { ...pick, id: ignoreId, floor, ...spot })) continue
+      const score = dx * dx + dy * dy
+      if (score < bestScore) {
+        best = spot
+        bestScore = score
+      }
+    }
+  }
+  return best
+}
+
+/** がめんの いち（clientX/Y）に ある マス。ばんの そとなら null。rect は ばんの ようその getBoundingClientRect()。 */
+export function cellAtPoint(
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'> | undefined, width: number, height: number, clientX: number, clientY: number,
+): Cell | null {
+  if (!rect || rect.width <= 0 || rect.height <= 0) return null
+  const x = Math.floor(((clientX - rect.left) / rect.width) * width)
+  const y = Math.floor(((clientY - rect.top) / rect.height) * height)
+  if (x < 0 || y < 0 || x >= width || y >= height) return null
+  return { x, y }
+}
+
 export function removeRoom(design: HouseDesign, id: number): HouseDesign {
   return { ...design, rooms: design.rooms.filter((room) => room.id !== id) }
 }
