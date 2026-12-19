@@ -19,14 +19,12 @@ import type { PinballMode } from './types'
 import PinballToy from './PinballToy'
 import { usePinballTheme } from './themeStore'
 import {
-  playPinballBumperSound,
   playPinballJumppadSound,
   playPinballLauncherSound,
-  playPinballLaunchSound,
-  playPinballScoreSound,
   playPinballSeesawSound,
   playPinballSpinnerSound,
 } from '../../utils/quizSound'
+import { playLaunch, playHit, playScore } from './sounds'
 import styles from './PinballBoard.module.css'
 
 type PinballBoardProps = {
@@ -129,14 +127,15 @@ export default function PinballBoard({ flagIds, mode, runId, onBallScored, onFin
     boardConfig,
     runId,
     onBallLaunched: () => {
-      playPinballLaunchSound()
+      playLaunch()
     },
     onObstacleHit: (obstacleId) => {
-      playPinballBumperSound()
+      const index = boardConfig.obstacles.findIndex((obstacle) => obstacle.id === obstacleId)
+      if (index >= 0) playHit(boardConfig.obstacles[index].kind === 'bumper', index)
       flashObstacle(obstacleId)
     },
     onBallScored: (ballIndex, zone) => {
-      playPinballScoreSound(zone.score)
+      playScore(zone.score)
       addScorePop(zone)
       const flag = flags[ballIndex]
       setAnnouncement(flag ? `${flag.nameJa} ${zone.score}てん` : `${zone.score}てん`)
@@ -232,9 +231,10 @@ export default function PinballBoard({ flagIds, mode, runId, onBallScored, onFin
                 key={pop.id}
                 aria-hidden="true"
                 className={styles.scorePop}
+                data-score={pop.score}
                 style={{ left: pop.x, width: pop.width, top: ZONE_TOP - SCORE_POP_OFFSET_Y }}
               >
-                {pop.score}てん！
+                +{pop.score}
               </div>
             ))}
 

@@ -240,10 +240,13 @@ describe('FlagPinball プレイ画面', () => {
       engineMock.options!.onFinished()
     })
 
+    expect(screen.getByText('+1000')).toHaveAttribute('data-score', '1000')
+    expect(screen.getAllByText('+100')).toHaveLength(2)
     // 1500ms 経過するまではまだ結果画面へ遷移しない（最後の得点ポップ・盤面の余韻を見せる猶予）
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1450)
     })
+    expect(screen.queryByText('+1000')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'けっか' })).not.toBeInTheDocument()
 
     await act(async () => {

@@ -1,3 +1,4 @@
+import { playLaunch, playScore } from '../../games/flag-pinball/sounds'
 import { borgSound } from '../../games/borg-battle/sounds'
 import { playBatoenSound, type BatoenSound } from '../../games/batoen/sounds'
 import { playBeeSound } from '../../games/bee-garden/sounds'
@@ -251,8 +252,9 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   'venom-lab': [sample('かんさつ', () => playLabSound('tap')), sample('なかま', () => playLabSound('add')), sample('はっけん', () => playLabSound('discover'))],
   'flag-quiz': [...QUIZ_ANSWER, sample('パネルを めくる', quiz.playPanelOpenSound), sample('のこりを めくる', () => quiz.playPanelRevealSound(3, 6))],
   'flag-pinball': [
-    sample('うちだし', quiz.playPinballLaunchSound),
-    sample('とくてん', () => quiz.playPinballScoreSound(500)),
+    sample('うちだし', playLaunch),
+    sample('とくてん', () => playScore(300)),
+    sample('1000てん', () => playScore(1000)),
     sample('ごうけい', quiz.playPinballTotalSound),
     sample('くるくる', quiz.playPinballSpinnerSound),
   ],
