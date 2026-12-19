@@ -108,14 +108,15 @@ export function buildFloor(design: HouseDesign, floor: number): Built {
     tile.name = `room-floor-${room.id}`
 
     const content = group(roomGroup, [0, .01, 0])
-    const { door } = furnishPlacedRoom(k, content, design, room, ticks)
-    if (door) {
+    const { doors } = furnishPlacedRoom(k, content, design, room, ticks)
+    for (const door of doors) {
       const edge = roomEdge(room, door.side)
       const axis: 'x' | 'z' = isAcross(door.side) ? 'x' : 'z'
       const pos = axis === 'x'
         ? toWorld(shape, door.cellCenter, edge.line).x
         : toWorld(shape, edge.line, door.cellCenter).z
-      doorGaps.push({ axis, line: edge.line, pos })
+      // となりの へやも おなじ ドアを もつので、ひとつに まとめる。
+      if (!doorGaps.some((g) => g.axis === axis && g.line === edge.line && Math.abs(g.pos - pos) < 1e-6)) doorGaps.push({ axis, line: edge.line, pos })
     }
   }
 

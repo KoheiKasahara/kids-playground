@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'vitest'
 import { EXTRAS, OUTDOOR_EXTRAS, SHAPES, findShape, type ShapeId } from './data'
-import { CELL, footprintRects, innerDoorRuns, interiorWallRuns, isOutsideEdge, roomOpenings, sideOpenings, wallRuns, yardLayout, type Box2 } from './layout3d'
-import { addRoom, createDesign, facadeOpenings, type HouseDesign, type RoomPick } from './plan'
+import {
+  CELL, floorDoorLinks, footprintRects, interiorWallRuns, isOutsideEdge, roomDoorLinks, roomNode, roomOpenings, sideOpenings, wallRuns, yardLayout,
+  type Box2,
+} from './layout3d'
+import { addRoom, createDesign, facadeOpenings, floorCount, roomsOn, type HouseDesign, type RoomPick } from './plan'
+import { randomDesign } from './random'
 
 function place(design: HouseDesign, floor: number, pick: RoomPick, x: number, y: number) {
   const result = addRoom(design, floor, pick, { x, y })
@@ -19,6 +23,18 @@ function edgeCount(id: ShapeId) {
     for (const side of ['front', 'back', 'left', 'right'] as const) if (isOutsideEdge(shape, x, y, side)) n++
   }
   return n
+}
+
+/** おなじ たねから おなじ じゅんばんの かずを だす。 */
+function seeded(seed: number) {
+  let s = seed >>> 0
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
 
 const overlaps = (a: Box2, b: Box2) => a.minX < b.maxX && b.minX < a.maxX && a.minZ < b.maxZ && b.minZ < a.maxZ
@@ -81,25 +97,62 @@ describe('house-builder 3D layout', () => {
     expect(sideOpenings(design, 1).filter((o) => o.side !== 'front').length).toBeGreaterThan(0)
   })
 
-  test('へやの なかから みえる まど・ドアと、となりへの ドア', () => {
+  test('へやの なかから みえる まど', () => {
     let design = createDesign('hiraya', 'narrow') // 4×7
     const top = place(design, 0, pick('bedroom', 'l', true), 0, 0) // 3×3
     design = top.design
-    const hall = place(design, 0, pick('hall', 'l'), 3, 6) // 1×4 みぎの はし（3〜6ぎょう）
-    design = hall.design
-    const entrance = place(design, 0, pick('entrance', 'm'), 2, 4) // 2×1
-    design = entrance.design
     expect(roomOpenings(design, top.room).map((o) => o.side).sort()).toEqual(['back', 'left'])
-    expect(innerDoorRuns(design, top.room)).toEqual([
-      { side: 'right', line: 3, from: 0, to: 3 },
-      { side: 'front', line: 3, from: 0, to: 3 },
-    ])
-    // ろうかの ひだりは、げんかん と あいている ゆかの さかいで わかれる。
-    expect(innerDoorRuns(design, hall.room).filter((run) => run.side === 'left')).toEqual([
-      { side: 'left', line: 3, from: 4, to: 5 },
-      { side: 'left', line: 3, from: 5, to: 7 },
-      { side: 'left', line: 3, from: 3, to: 4 },
-    ])
+  })
+
+  test('なかの ドアを たどると、どの かいでも ぜんぶの へやに いける', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const design = randomDesign(seeded(seed))
+      for (let floor = 0; floor < floorCount(design); floor++) {
+        const links = floorDoorLinks(design, floor)
+        const label = `seed ${seed} floor ${floor}`
+        const nodes = new Set(roomsOn(design, floor).map((room) => roomNode(room.id)))
+        for (const { a, b, from, to } of links) {
+          nodes.add(a)
+          nodes.add(b)
+          expect(to, label).toBeGreaterThan(from)
+        }
+        // いちばん すくない ドアで ぜんぶ つながる（き の かたち）。
+        expect(links.length, label).toBe(Math.max(0, nodes.size - 1))
+        const reached = new Set([links[0]?.a ?? [...nodes][0]])
+        for (let grew = true; grew;) {
+          grew = false
+          for (const { a, b } of links) {
+            if (reached.has(a) !== reached.has(b)) {
+              reached.add(a)
+              reached.add(b)
+              grew = true
+            }
+          }
+        }
+        expect(reached.size, label).toBe(nodes.size)
+      }
+    }
+  })
+
+  test('ドアは ろうかに あつめ、おふろを とおりぬけない', () => {
+    const hall = place(createDesign('hiraya', 'square'), 0, pick('hall', 's'), 2, 1)
+    const toilet = place(hall.design, 0, pick('toilet', 's'), 2, 2)
+    const toiletDoors = roomDoorLinks(floorDoorLinks(toilet.design, 0), toilet.room)
+    expect(toiletDoors).toEqual([{ side: 'back', line: 2, from: 2, to: 3, other: roomNode(hall.room.id) }])
+
+    let design = createDesign('hiraya', 'narrow') // 4×7
+    const bedroom = place(design, 0, pick('bedroom', 's'), 0, 0)
+    design = bedroom.design
+    const bath = place(design, 0, pick('bath', 's'), 2, 0)
+    design = bath.design
+    const kids = place(design, 0, pick('kids', 's'), 0, 2)
+    design = kids.design
+    design = place(design, 0, pick('hall', 'l'), 2, 2).design
+    expect([bedroom, bath, kids].map(({ room }) => [room.x, room.y])).toEqual([[0, 0], [2, 0], [0, 2]])
+    const links = floorDoorLinks(design, 0)
+    // しんしつは おふろの となり だけど、こどもべやから はいる。
+    expect(roomDoorLinks(links, bedroom.room).map((door) => door.other)).toEqual([roomNode(kids.room.id)])
+    expect(roomDoorLinks(links, bath.room)).toHaveLength(1)
   })
 
   test('フロアぜんたいの うちかべは へやの さかいに たち、ろうかと あきマスの あいだは つなげる', () => {
