@@ -1,10 +1,11 @@
+import { materialDef, pickAs, type Material, type Position, type World } from './world'
 import { getSharedAudioContext, isSoundEnabled, playNoiseBurst, playTone } from '../../audio/sound'
 
 export type CraftSound = 'place' | 'remove' | 'select' | 'grow' | 'treasure' | 'complete' | 'pet' | 'step'
   | 'cool' | 'harvest' | 'feed' | 'baby' | 'shear'
   | 'craft' | 'door' | 'fuse' | 'boom' | 'sleep' | 'morning' | 'eat'
   | 'paint' | 'hatch' | 'flame' | 'warp' | 'firework'
-  | 'snowman' | 'bell' | 'musicbox' | 'gift'
+  | 'snowman' | 'bell' | 'musicbox' | 'gift' | 'rain' | 'snow' | 'medal' | 'boing' | 'horn' | 'crossing'
 
 /** ふくすうの おとを じゅんばんに ならす（ドレミの ような みじかい フレーズ）。 */
 const PHRASES: Partial<Record<CraftSound, readonly number[]>> = {
@@ -27,24 +28,92 @@ const PHRASES: Partial<Record<CraftSound, readonly number[]>> = {
   eat: [440, 587],
   // ぬりかえる「ぺたっ」
   paint: [698, 932],
+  // ぷるぷるブロックで「ぼよーん」
+  boing: [262, 392, 523],
+  // できたこと の シール「キラリン」
+  medal: [784, 1175, 1568],
   // ゆきだるまの「こんにちは」
   snowman: [784, 1047, 880],
 }
-const SOFT: readonly CraftSound[] = ['pet', 'feed', 'baby', 'sleep', 'eat', 'snowman']
+const SOFT: readonly CraftSound[] = ['pet', 'feed', 'baby', 'sleep', 'eat', 'snowman', 'boing']
 /** オルゴールの きょく（ソ ミ ソ ド ラ ソ ミ ド）。 */
 export const MUSIC_BOX_MELODY = [784, 659, 784, 1047, 880, 784, 659, 523] as const
 
-/** おんぷ ブロックの おと（ド レ ミ ファ ソ ラ シ ド）。 */
-export const NOTE_NAMES = ['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ', 'ド'] as const
-const NOTE_FREQUENCIES = [523, 587, 659, 698, 784, 880, 988, 1047] as const
-/** たかさで おとが かわる（1だん あがるごとに 1つ たかく、8だんで ひとまわり）。 */
-export const noteStep = (y: number) => ((y - 1) % NOTE_NAMES.length + NOTE_NAMES.length) % NOTE_NAMES.length
+type Instrument = 'オルゴール' | 'ベース' | 'ベル' | 'もっきん' | 'てっきん' | 'ゴング'
+  | 'バスドラム' | 'スネア' | 'ハイハット' | 'フルート' | 'バンジョー' | 'ディジュリドゥ' | 'シンセ'
+const INSTRUMENTS: Partial<Record<Material, Instrument>> = {
+  wood: 'ベース', wood_x: 'ベース', wood_z: 'ベース', plank: 'ベース', bamboo: 'ベース',
+  iron_block: 'てっきん', copper_block: 'ゴング', cut_copper: 'ゴング', chiseled_copper: 'ゴング', copper_grate: 'ゴング',
+  copper_bulb: 'ゴング', copper_trapdoor: 'ゴング', copper_door: 'ゴング', gold: 'ベル', ice: 'ベル', quartz: 'もっきん',
+  stone: 'バスドラム', stonebrick: 'バスドラム', smooth_stone: 'バスドラム', sandstone: 'バスドラム',
+  sand: 'スネア', gravel: 'スネア', clay: 'フルート', hay: 'バンジョー', pumpkin: 'ディジュリドゥ', emerald: 'シンセ',
+}
+export function noteInstrument(world: World, position: Position): Instrument {
+  const below = world.materialAt({ ...position, y: position.y - 1 })
+  if (!below) return 'オルゴール'
+  const base = pickAs(below)
+  if (materialDef(base).glass) return 'ハイハット'
+  return INSTRUMENTS[below] ?? INSTRUMENTS[base] ?? 'オルゴール'
+}
 
-export function playNote(step: number) {
+export function playNote(step: number, instrument: Instrument = 'オルゴール') {
   if (!isSoundEnabled()) return
   const ctx = getSharedAudioContext()
   if (!ctx) return
-  const frequency = NOTE_FREQUENCIES[step] ?? NOTE_FREQUENCIES[0]
+  const frequency = 440 * 2 ** ((step - 9) / 12)
+  const now = ctx.currentTime
+  switch (instrument) {
+    case 'バスドラム':
+      playTone(ctx, frequency / 8, now, 0.16, 0.12, 'sine')
+      playTone(ctx, frequency / 4, now, 0.045, 0.055, 'triangle')
+      return
+    case 'スネア':
+      playNoiseBurst(ctx, now, 0.15, 0.13, 'bandpass', frequency * 3)
+      playTone(ctx, frequency / 3, now, 0.07, 0.045, 'triangle')
+      return
+    case 'ハイハット':
+      playNoiseBurst(ctx, now, 0.075, 0.12, 'highpass', frequency * 7)
+      return
+    case 'フルート':
+      playTone(ctx, frequency, now, 0.45, 0.085, 'sine')
+      playNoiseBurst(ctx, now, 0.10, 0.018, 'bandpass', frequency * 2)
+      return
+    case 'バンジョー':
+      playTone(ctx, frequency, now, 0.25, 0.075, 'triangle')
+      playTone(ctx, frequency * 3, now, 0.055, 0.025, 'square')
+      return
+    case 'ディジュリドゥ':
+      playTone(ctx, frequency / 8, now, 0.46, 0.06, 'sawtooth')
+      playTone(ctx, frequency * 3 / 8, now, 0.28, 0.035, 'sine')
+      return
+    case 'シンセ':
+      playTone(ctx, frequency, now, 0.24, 0.045, 'square')
+      playTone(ctx, frequency * 1.006, now, 0.25, 0.035, 'triangle')
+      return
+  }
+  if (instrument === 'ベース') {
+    playTone(ctx, frequency / 4, ctx.currentTime, 0.3, 0.09, 'triangle')
+    return
+  }
+  if (instrument === 'もっきん') {
+    playTone(ctx, frequency, ctx.currentTime, 0.17, 0.08, 'triangle')
+    return
+  }
+  if (instrument === 'てっきん') {
+    playTone(ctx, frequency, ctx.currentTime, 0.36, 0.065, 'sine')
+    playTone(ctx, frequency * 4, ctx.currentTime, 0.08, 0.025, 'sine')
+    return
+  }
+  if (instrument === 'ゴング') {
+    playTone(ctx, frequency / 2, ctx.currentTime, 0.65, 0.065, 'sine')
+    playTone(ctx, frequency * 0.77, ctx.currentTime, 0.33, 0.03, 'triangle')
+    return
+  }
+  if (instrument === 'ベル') {
+    playTone(ctx, frequency, ctx.currentTime, 0.5, 0.065, 'sine')
+    playTone(ctx, frequency * 2.4, ctx.currentTime, 0.16, 0.02, 'sine')
+    return
+  }
   // オルゴールの ような おと（もとの おとと 1オクターブ うえを かさねる）
   playTone(ctx, frequency, ctx.currentTime, 0.4, 0.065, 'sine')
   playTone(ctx, frequency * 2, ctx.currentTime, 0.25, 0.02, 'sine')
@@ -120,6 +189,30 @@ export function playCraftSound(action: CraftSound) {
     // ふたが「ぱかっ」と あいて、きらきら
     playNoiseBurst(ctx, ctx.currentTime, 0.07, 0.08, 'highpass', 2000)
     ;[1319, 1568, 2093].forEach((frequency, i) => playTone(ctx, frequency, ctx.currentTime + 0.1 + i * 0.09, 0.09, 0.05, 'sine'))
+    return
+  }
+  if (action === 'rain') {
+    // ぽつ ぽつ ぽつ…と あまつぶが おちる
+    ;[0, 0.11, 0.19, 0.3, 0.37].forEach((at, i) => playNoiseBurst(ctx, ctx.currentTime + at, 0.05, 0.12, 'bandpass', 1800 + i * 260))
+    return
+  }
+  if (action === 'snow') {
+    // しんしんと ゆきが ふる「ちりりん」
+    ;[1568, 1319, 1760, 1175].forEach((frequency, i) => playTone(ctx, frequency, ctx.currentTime + i * 0.13, 0.16, 0.05, 'sine'))
+    return
+  }
+  if (action === 'horn') {
+    // でんしゃの「ファーン」：ふたつの おとを かさねた けいてき
+    playTone(ctx, 466, ctx.currentTime, 0.5, 0.07, 'triangle')
+    playTone(ctx, 587, ctx.currentTime, 0.5, 0.05, 'triangle')
+    return
+  }
+  if (action === 'crossing') {
+    // ふみきりの「カンカン」
+    ;[0, 0.28].forEach(at => {
+      playTone(ctx, 740, ctx.currentTime + at, 0.18, 0.08, 'square')
+      playTone(ctx, 1480, ctx.currentTime + at, 0.1, 0.02, 'sine')
+    })
     return
   }
   if (action === 'step') {

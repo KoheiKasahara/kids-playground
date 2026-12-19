@@ -1,4 +1,4 @@
-import { DEFAULT_WORLD, flatColumn, materialCode, materialId, validDimensions, World, type Block, type Dimensions } from './world'
+import { DEFAULT_WORLD, flatColumn, materialCode, materialId, MATERIALS, validDimensions, World, type Block, type Dimensions } from './world'
 
 export const LEGACY_SAVE_KEY = 'kids-playground:block-craft:v1'
 const LEGACY_LENGTH = 250_000
@@ -36,15 +36,16 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary)
 }
 
-function encodeRuns(cells: Uint8Array) {
-  const bytes = new Uint8Array(cells.length)
+function encodeRuns(cells: Uint16Array, width: number) {
+  const bytes = new Uint8Array(cells.length * width)
   let offset = 0
   for (let start = 0; start < cells.length;) {
     let end = start + 1
     while (end < cells.length && end - start < 65535 && cells[end] === cells[start]) end++
-    if (offset + 3 >= bytes.length) return null
+    if (offset + width + 2 >= bytes.length) return null
     const count = end - start
-    bytes[offset++] = cells[start]
+    bytes[offset++] = cells[start] & 255
+    if (width === 2) bytes[offset++] = cells[start] >> 8
     bytes[offset++] = count & 255
     bytes[offset++] = count >> 8
     start = end
@@ -52,11 +53,19 @@ function encodeRuns(cells: Uint8Array) {
   return bytes.subarray(0, offset)
 }
 
-/** Horizontal layers compress terrain well. Fall back to bytes for high-entropy builds. */
+function encodePlain(cells: Uint16Array, width: number) {
+  if (width === 1) return Uint8Array.from(cells)
+  const bytes = new Uint8Array(cells.length * 2)
+  const view = new DataView(bytes.buffer)
+  for (let i = 0; i < cells.length; i++) view.setUint16(i * 2, cells[i], true)
+  return bytes
+}
+
+/** Choose width by the materials actually used, so compact builds keep the original byte format. */
 export function encodeGrid(world: World, order: 'layers' | 'columns' = 'layers') {
-  const cells = new Uint8Array(world.volume)
+  const cells = new Uint16Array(world.volume)
   const palette: string[] = []
-  const mapping = new Uint8Array(256)
+  const mapping = new Uint16Array(MATERIALS.length + 1)
   for (let i = 0; i < cells.length; i++) {
     const code = world.codeAtIndex(order === 'layers' ? i : (i % world.height) * world.area + Math.floor(i / world.height))
     if (!code) continue
@@ -66,26 +75,34 @@ export function encodeGrid(world: World, order: 'layers' | 'columns' = 'layers')
     }
     cells[i] = mapping[code]
   }
-  const runs = encodeRuns(cells)
-  return { size: world.size, height: world.height, palette, order, encoding: runs ? 'rle' : 'bytes', cells: toBase64(runs ?? cells) }
+  const width = palette.length > 255 ? 2 : 1
+  const runs = encodeRuns(cells, width)
+  const encoding = width === 1 ? (runs ? 'rle' : 'bytes') : (runs ? 'rle16' : 'words')
+  return { size: world.size, height: world.height, palette, order, encoding, cells: toBase64(runs ?? encodePlain(cells, width)) }
 }
 
 export function decodeGrid(value: Record<string, unknown>): World | null {
   const { palette, cells, encoding, order } = value
   const dims = { size: value.size, height: value.height } as Dimensions
-  if (!validDimensions(dims) || !Array.isArray(palette) || !palette.length || palette.length > 255) return null
-  if ((order !== 'layers' && order !== 'columns') || (encoding !== 'rle' && encoding !== 'bytes')) return null
+  if (!validDimensions(dims) || !Array.isArray(palette) || !palette.length || palette.length > MATERIALS.length) return null
+  if ((order !== 'layers' && order !== 'columns') || typeof encoding !== 'string' || !['rle', 'bytes', 'rle16', 'words'].includes(encoding)) return null
+  const width = encoding === 'rle16' || encoding === 'words' ? 2 : 1
+  if (width === 1 && palette.length > 255) return null
+  const runs = encoding === 'rle' || encoding === 'rle16'
   const volume = dims.size ** 2 * dims.height
-  if (typeof cells !== 'string' || cells.length > base64Length(volume)) return null
+  const limit = volume * width
+  if (typeof cells !== 'string' || cells.length > base64Length(limit)) return null
   const mapping = [0, ...palette.map(materialCode)]
   if (mapping.slice(1).includes(0) || new Set(mapping).size !== mapping.length) return null
   const binary = atob(cells)
-  if (binary.length > volume || (encoding === 'bytes' ? binary.length !== volume : binary.length % 3 !== 0)) return null
-  const expanded = new Uint8Array(volume)
+  if (binary.length > limit || (runs ? binary.length % (width + 2) !== 0 : binary.length !== limit)) return null
+  const expanded = new Uint16Array(volume)
   let offset = 0
   for (let i = 0; i < binary.length;) {
-    const code = mapping[binary.charCodeAt(i++)]
-    const count = encoding === 'bytes' ? 1 : binary.charCodeAt(i++) + 256 * binary.charCodeAt(i++)
+    let slot = binary.charCodeAt(i++)
+    if (width === 2) slot += 256 * binary.charCodeAt(i++)
+    const code = mapping[slot]
+    const count = runs ? binary.charCodeAt(i++) + 256 * binary.charCodeAt(i++) : 1
     if (code === undefined || !count || offset + count > volume) return null
     expanded.fill(code, offset, offset + count)
     offset += count

@@ -1,18 +1,22 @@
 // たたかいの 画面を ちいさな ドットの キャンバスに かく。
 //   えだ: よこから（よるの もり）
 //   まるた: ななめから（ひるの もりの じめん）
-//   きりかぶ: うえから
+//   きりかぶ: ななめから 回りこむ
 // カメラは たたかって いる 2ひきに ちかよって ついていく。むしは ZOOM ばいの こまかさで かく。
 // せいしした はいけい（そら・じめんの もよう・まるた・きりかぶ）は いちど だけ つくって とっておく。
 
+import { atEdge, Direction, pressure } from './direction'
+import { windupDuration } from './techniques'
+import { StageCamera } from './stageCamera'
+import { StumpCamera } from './stumpCamera'
 import type { Battle, Fighter } from './battle'
 import type { Fx, Particle } from './fx'
 import { lengthPx } from './model'
-import { fighterMotion, motionPosition } from './motion'
+import { fighterMotion, motionPosition, type FighterMotion } from './motion'
 import { bayer, ditherIndex, hash2, hex, makeCanvas, packRgb, type Img, type Rgb } from './pixel'
 import type { Species } from './species'
 import { beetleSprite, type Sprite } from './sprite'
-import { LOG_HALF, LOG_RADIUS, STUMP_RADIUS, type Stage } from './stages'
+import { fallFloor, groundHeight, LOG_HALF, LOG_RADIUS, STUMP_RADIUS, type Stage } from './stages'
 
 type G = CanvasRenderingContext2D
 
@@ -43,10 +47,10 @@ export const TEAM_COLORS = ['#ff4a4a', '#3a9aff'] as const
 
 // ---------------- うつしかた ----------------
 
-type Cam = { cx: number; cy: number; ca: number; sa: number; ce: number; se: number; camU: number; camV: number }
+type Cam = { axis: number; elevation: number; zoom: number; cx: number; cy: number; ca: number; sa: number; ce: number; se: number; camU: number; camV: number }
 
-function makeCam(stage: Stage, cx: number, cy: number, camU = 0, camV = 0): Cam {
-  return { cx, cy, ca: Math.cos(stage.axis), sa: Math.sin(stage.axis), ce: Math.cos(stage.elevation), se: Math.sin(stage.elevation), camU, camV }
+function makeCam(stage: Pick<Stage, 'axis' | 'elevation'>, cx: number, cy: number, camU = 0, camV = 0, zoom = 1): Cam {
+  return { axis: stage.axis, elevation: stage.elevation, zoom, cx, cy, ca: Math.cos(stage.axis), sa: Math.sin(stage.axis), ce: Math.cos(stage.elevation), se: Math.sin(stage.elevation), camU, camV }
 }
 
 /** ばしょの ざひょう → 画面（x, y, おくゆき）。 */
@@ -54,7 +58,7 @@ function project(cam: Cam, u: number, v: number, z: number): [number, number, nu
   const uu = u - cam.camU, vv = v - cam.camV
   const X = uu * cam.ca - vv * cam.sa
   const Y = uu * cam.sa + vv * cam.ca
-  return [cam.cx + X * ZOOM, cam.cy - (Y * cam.se + z * cam.ce) * ZOOM, Y * cam.ce - z * cam.se]
+  return [cam.cx + X * ZOOM * cam.zoom, cam.cy - (Y * cam.se + z * cam.ce) * ZOOM * cam.zoom, Y * cam.ce - z * cam.se]
 }
 
 // ---------------- どうぐ ----------------
@@ -295,7 +299,7 @@ function norm3(v: number[]) {
   return [v[0] / l, v[1] / l, v[2] / l]
 }
 
-// ---------------- きりかぶ（うえから） ----------------
+// ---------------- きりかぶ（天面と樹皮） ----------------
 
 const STUMP_WOOD = rgb(['#8a6038', '#a07046', '#b88454', '#cc9a64', '#dcb07a', '#e8c48e'])
 const STUMP_BARK = rgb(['#2a1a0e', '#3c2614', '#52341c', '#684426'])
@@ -305,13 +309,6 @@ function makeStump(): Prop | null {
   const half = Math.ceil(R + 26)
   const size = half * 2
   const canvas = pixelCanvas(size, size, px => {
-    // かげ。
-    for (let y = -half; y < half; y++) {
-      for (let x = -half; x < half; x++) {
-        const d = Math.hypot(x - 10, y - 13)
-        if (d < R + 14 && bayer(x + half, y + half) < .55) px.set(x + half, y + half, [20, 26, 14])
-      }
-    }
     for (let y = -half; y < half; y++) {
       for (let x = -half; x < half; x++) {
         const d = Math.hypot(x, y)
@@ -339,6 +336,35 @@ function makeStump(): Prop | null {
     }
   })
   return canvas ? { canvas, ox: half, oy: half } : null
+}
+
+/** 天面の絵は一度だけ作り、回転してから奥行き方向に縮める。 */
+function drawStump(g: G, cam: Cam, top: Prop) {
+  const [x, y] = project(cam, 0, 0, 0)
+  const radius = STUMP_RADIUS * ZOOM + 9
+  const depth = 60 * ZOOM * cam.ce
+  g.save()
+  g.translate(x, y)
+  g.scale(cam.zoom, cam.zoom)
+  g.fillStyle = 'rgba(14,23,9,.48)'
+  g.beginPath()
+  g.ellipse(9, depth + 6, radius + 8, (radius + 8) * cam.se, 0, 0, 2 * Math.PI)
+  g.fill()
+  // 円柱の手前半分。樹皮の縦じまは切り株上の角度に固定する。
+  for (let i = -radius; i < radius; i += 2) {
+    const angle = Math.acos((i + 1) / radius)
+    const bottom = Math.sin(angle) * radius * cam.se
+    const band = Math.floor((angle + cam.axis) * 32)
+    const shade = hash2(band, 0, 9) + .25 * Math.sin(angle) - .28 * i / radius
+    g.fillStyle = shade < .36 ? '#281a12' : shade < .65 ? '#43291a' : shade < .95 ? '#5b3922' : '#775032'
+    g.fillRect(i, bottom - 12, 2, depth + 12)
+    g.fillStyle = 'rgba(22,12,6,.38)'
+    g.fillRect(i, bottom + depth * .73, 2, depth * .27)
+  }
+  g.scale(1, cam.se)
+  g.rotate(-cam.axis)
+  g.drawImage(top.canvas, -top.ox, -top.oy)
+  g.restore()
 }
 
 // ---------------- かげ ----------------
@@ -376,25 +402,22 @@ type Layers = {
 const DOT = Math.max(1, Math.round(ZOOM))
 
 export class Scene {
+  readonly direction = new Direction()
   private layers: Layers | null = null
+  private groundPattern?: CanvasPattern | null
   private ground: Img | null | undefined
   private props: { shadow?: Prop | null; body?: Prop | null } | null = null
-  /** カメラが みている ばしょ（u, v）。 */
-  camU = 0
-  camV = 0
-  private camReady = false
+  get camU() { return this.camera.u }
+  private readonly camera: StageCamera | StumpCamera
   private lastCam: Cam | null = null
   private lastW = 1
   private lastH = 1
 
-  constructor(public stage: Stage) {}
+  private stump: boolean
 
-  private center(w: number, h: number): [number, number] {
-    switch (this.stage.id) {
-      case 'branch': return [Math.round(w / 2), Math.round(h * .56)]
-      case 'log': return [Math.round(w / 2), Math.round(h * .5)]
-      case 'stump': return [Math.round(w / 2), Math.round(h / 2)]
-    }
+  constructor(public stage: Stage) {
+    this.stump = stage.id === 'stump'
+    this.camera = this.stump ? new StumpCamera(stage) : new StageCamera(stage)
   }
 
   private ensure(w: number, h: number) {
@@ -426,55 +449,57 @@ export class Scene {
 
   draw(g: G, battle: Battle, fx: Fx, time: number, w: number, h: number, dt: number, labels = true) {
     const layers = this.ensure(w, h)
-    const [cx, cy] = this.center(w, h)
-    this.follow(battle, dt, w, h)
-    const cam = makeCam(this.stage, cx, cy, this.camU, this.camV)
+    const stump = this.stump
+    const camera = this.camera
+    camera.update(battle, dt, w / ZOOM, h / ZOOM, fx.calm)
+    g.imageSmoothingEnabled = false
+    const rise = camera.height * Math.cos(camera.elevation) * ZOOM * camera.zoom
+    const victory = battle.winner !== null && !fx.calm ? Math.min(h * .09, 20) * Math.min(1, battle.stateT * 2) : 0
+    const cy = camera instanceof StageCamera ? h * camera.centerY : Math.round(h / 2) + victory
+    const cam = makeCam(camera, Math.round(w / 2), cy + rise, camera.u, camera.v, camera.zoom)
+    const shake = this.direction.shake
+    cam.cx += Math.round(2 * shake * Math.sin(time * 79))
+    cam.cy += Math.round(3 * shake * Math.cos(time * 92))
     this.lastCam = cam
     this.lastW = w
     this.lastH = h
     if (this.stage.id === 'branch') this.drawBranchBackground(g, layers, cam, fx.calm ? 0 : time)
     else this.drawGround(g, cam, w, h)
+    const lightTime = fx.calm ? 0 : time
+    const motions = battle.f.map(f => {
+      const opponent = battle.f[1 - f.side]
+      return fighterMotion(f, fx.calm, {
+        readyTime: battle.stateT,
+        edge: atEdge(battle, f),
+        pressure: pressure(battle, f),
+        recoil: this.direction.recoil,
+        held: opponent.sp.id === 'hercules' && opponent.state === 'strike' && opponent.move === 'lift',
+      })
+    })
     const fighters = [...battle.f].sort((a, b) => project(cam, a.u, a.v, a.z)[2] < project(cam, b.u, b.v, b.z)[2] ? 1 : -1)
-    // まるたの むこうがわへ おちた むしは、まるたより さきに かく。
-    const behind = (f: Fighter) => this.stage.id === 'log' && f.z < -4 && f.v > 0
+    // 足場のむこう側へ落ちた虫を先に描く。
+    const behind = (f: Fighter) => f.z < -4 && (stump ? f.u * cam.sa + f.v * cam.ca > 0 : this.stage.id === 'log' && f.v > 0)
     this.drawProp(g, cam, this.props?.shadow)
-    for (const f of fighters) if (behind(f)) this.drawFighter(g, cam, f, time, labels, fx.calm)
-    this.drawProp(g, cam, this.props?.body)
-    this.drawShadows(g, cam, battle, fx.calm)
+    for (const f of fighters) if (behind(f)) this.drawFighter(g, cam, f, lightTime, labels, fx.calm, motions[f.side])
+    if (stump && this.props?.body) drawStump(g, cam, this.props.body)
+    else this.drawProp(g, cam, this.props?.body)
+    this.drawSurface(g, cam, lightTime)
+    this.drawShadows(g, cam, battle, motions)
+    if (!fx.calm) {
+      const charge = Math.max(...battle.f.map(f => f.state === 'windup' && f.move && f.move !== 'rush'
+        ? Math.min(1, f.t / windupDuration(f.sp, f.move)) : 0))
+      if (charge > 0) {
+        g.fillStyle = `rgba(22,10,33,${charge * .26})`
+        g.fillRect(0, 0, w, h)
+      }
+    }
     this.drawParticles(g, cam, fx.parts, true, w, h)
-    for (const f of fighters) if (!behind(f)) this.drawFighter(g, cam, f, time, labels, fx.calm)
+    for (const f of fighters) if (!behind(f)) this.drawFighter(g, cam, f, lightTime, labels, fx.calm, motions[f.side])
+    if (this.stage.id !== 'branch') for (const f of fighters) {
+      if (f.state === 'out' && !behind(f)) this.drawGrass(g, cam, f)
+    }
     this.drawParticles(g, cam, fx.parts, false, w, h)
     if (this.stage.id === 'branch') this.drawBranchFront(g, cam, w)
-  }
-
-  /** たたかって いる 2ひきの まんなかへ カメラを よせる。 */
-  private follow(battle: Battle, dt: number, w: number, h: number) {
-    const [a, c] = battle.f
-    const gone = (f: Fighter) => f.state === 'flee' || f.state === 'out' || f.state === 'fall'
-    let tu = (a.u + c.u) / 2, tv = (a.v + c.v) / 2
-    if (battle.state === 'over' && battle.winner !== null) { tu = battle.f[battle.winner].u; tv = battle.f[battle.winner].v }
-    else if (gone(a) && !gone(c)) { tu = c.u; tv = c.v }
-    else if (gone(c) && !gone(a)) { tu = a.u; tv = a.v }
-    // ばしょの そとを うつしすぎない。
-    const halfU = w / 2 / ZOOM
-    if (this.stage.id === 'branch') tv = 0
-    if (this.stage.id === 'log') {
-      const room = Math.max(0, LOG_HALF + 40 - halfU * .9)
-      tu = Math.max(-room, Math.min(room, tu))
-      tv = 0
-    }
-    if (this.stage.id === 'stump') {
-      const room = Math.max(0, STUMP_RADIUS + 30 - Math.min(halfU, h / 2 / ZOOM))
-      const d = Math.hypot(tu, tv)
-      if (d > room) { tu = tu / d * room; tv = tv / d * room }
-    }
-    if (!this.camReady) {
-      this.camU = tu; this.camV = tv; this.camReady = true
-      return
-    }
-    const k = Math.min(1, dt * 3)
-    this.camU += (tu - this.camU) * k
-    this.camV += (tv - this.camV) * k
   }
 
   private drawGround(g: G, cam: Cam, w: number, h: number) {
@@ -487,15 +512,45 @@ export class Scene {
     // じめんの もようは せかいに くっついて うごく。
     const groundZ = this.stage.id === 'log' ? -LOG_RADIUS * 2 : 0
     const [ox, oy] = project(cam, 0, 0, groundZ)
-    const n = GROUND_TILE
+    if (this.stump) {
+      const pattern = this.groundPattern ??= g.createPattern(tile, 'repeat')
+      if (pattern) {
+        g.save()
+        g.beginPath()
+        g.rect(0, 0, w, h)
+        g.translate(ox, oy + 60 * ZOOM * cam.ce * cam.zoom)
+        g.scale(cam.zoom, cam.zoom * cam.se)
+        g.rotate(-cam.axis)
+        g.fillStyle = pattern
+        g.fill()
+        g.restore()
+        return
+      }
+    }
+    const n = Math.max(1, Math.round(GROUND_TILE * cam.zoom))
     const sx = ((Math.round(ox) % n) + n) % n, sy = ((Math.round(oy) % n) + n) % n
-    for (let y = sy - n; y < h; y += n) for (let x = sx - n; x < w; x += n) g.drawImage(tile, x, y)
+    for (let y = sy - n; y < h; y += n) for (let x = sx - n; x < w; x += n) g.drawImage(tile, x, y, n, n)
+    // 足場の下に残る草と落ち葉。丸太より先に描く。
+    if (this.stage.id === 'log') {
+      for (let i = 0; i < 80; i++) {
+        const u = (hash2(i, 1, 12) - .5) * 310, v = (hash2(i, 2, 12) - .5) * 150
+        const [x, y] = project(cam, u, v, groundZ)
+        if (i % 3) {
+          g.fillStyle = i % 2 ? '#73933c' : '#386328'
+          for (let j = -1; j <= 1; j++) line(g, x, y, x + j * 3, y - (7 - Math.abs(j) * 3) * cam.zoom, 1)
+        } else {
+          g.fillStyle = i % 2 ? '#ab7636' : '#bf963d'
+          line(g, x, y, x + 3 * cam.zoom, y - 2 * cam.zoom, 2)
+        }
+      }
+    }
   }
 
   private drawProp(g: G, cam: Cam, prop: Prop | null | undefined) {
     if (!prop) return
     const [x, y] = project(cam, 0, 0, 0)
-    g.drawImage(prop.canvas, Math.round(x - prop.ox), Math.round(y - prop.oy))
+    g.drawImage(prop.canvas, Math.round(x - prop.ox * cam.zoom), Math.round(y - prop.oy * cam.zoom),
+      prop.canvas.width * cam.zoom, prop.canvas.height * cam.zoom)
   }
 
   private drawBranchBackground(g: G, layers: Layers, cam: Cam, time: number) {
@@ -511,55 +566,66 @@ export class Scene {
     const scroll = cam.camU * ZOOM
     const tile = (img: Img | null | undefined, k: number) => {
       if (!img) return
-      const W = img.width
+      const W = Math.round(img.width * (1 + (cam.zoom - 1) * k))
       const off = ((-scroll * k) % W + W) % W
-      for (let x = off - W; x < w; x += W) g.drawImage(img, Math.floor(x), 0)
+      for (let x = off - W; x < w; x += W) g.drawImage(img, Math.floor(x), 0, W, h)
     }
     tile(layers.far, .2)
     tile(layers.mid, .45)
-    // えだ。
+    // 枝の表面・小枝・樹液を同じ原点から拡縮する。
+    g.save()
+    g.translate(cam.cx, cy)
+    g.scale(cam.zoom, cam.zoom)
+    g.translate(-cam.cx, -cy)
+    const half = w / (2 * cam.zoom) + 6
     if (layers.bark) {
-      const off = ((-scroll) % TILE + TILE) % TILE
-      for (let x = off - TILE; x < w; x += TILE) g.drawImage(layers.bark, Math.floor(x), cy)
+      const off = ((cam.cx - scroll) % TILE + TILE) % TILE
+      for (let x = off - Math.ceil(half / TILE) * TILE; x < cam.cx + half; x += TILE) g.drawImage(layers.bark, Math.floor(x), cy)
     } else {
       g.fillStyle = '#563a22'
-      g.fillRect(0, cy, w, BRANCH_T)
+      g.fillRect(cam.cx - half, cy, half * 2, BRANCH_T)
     }
     // えだの こえだ と はっぱ（おくがわ）。
-    const span = w / ZOOM
+    const span = w / (ZOOM * cam.zoom)
+    const run = Math.sin(this.direction.scare * Math.PI)
+    const sway = this.direction.shake * Math.sin(time * 65) * 4
     const first = Math.floor((cam.camU - span) / 40), last = Math.ceil((cam.camU + span) / 40)
     for (let k = first; k <= last; k++) {
-      if (hash2(k, 5, 61) > .45 || Math.abs(k * 40) < 30) continue
+      if ((Math.abs(k) !== 2 && hash2(k, 5, 61) > .45) || Math.abs(k * 40) < 30) continue
       const x = Math.round(cam.cx + (k * 40 + hash2(k, 6, 61) * 20 - cam.camU) * ZOOM)
-      const up = hash2(k, 7, 61) < .5
+      const up = Math.abs(k) === 2 || hash2(k, 7, 61) < .5
       const len = Math.round((8 + hash2(k, 8, 61) * 10) * ZOOM)
       g.fillStyle = '#3a2616'
-      for (let i = 0; i < len; i++) g.fillRect(x + Math.floor(i * .7), up ? cy - i : cy + BRANCH_T - 3 + i, 3, 1)
-      const lx = x + Math.floor(len * .7), ly = up ? cy - len : cy + BRANCH_T + len - 3
+      for (let i = 0; i < len; i++) g.fillRect(x + Math.floor(i * (.7 + sway / len)), up ? cy - i : cy + BRANCH_T - 3 + i, 3, 1)
+      const lx = x + Math.floor(len * .7 + sway), ly = up ? cy - len : cy + BRANCH_T + len - 3
       g.fillStyle = '#1f4a26'
       g.fillRect(lx - 3, ly - 3, 9, 6)
       g.fillStyle = '#2e6a32'
       g.fillRect(lx - 2, ly - 3, 6, 3)
+      if (up) spectator(g, lx - Math.round(run * len * .65), Math.round(ly - 5 + run * len), k < 0)
     }
     // じゅえき（まんなか）。
     const sapX = Math.round(cam.cx - cam.camU * ZOOM)
-    if (sapX > -30 && sapX < w + 30) {
+    if (Math.abs(sapX - cam.cx) < half + 30) {
       const drip = Math.floor((Math.sin(time * 1.3) + 1) * 2.5)
       g.fillStyle = '#7a3c0a'; g.fillRect(sapX - 9, cy + 1, 18, 8)
       g.fillStyle = '#c8701a'; g.fillRect(sapX - 8, cy + 1, 16, 6); g.fillRect(sapX - 2, cy + 7, 4, 4 + drip)
       g.fillStyle = '#f0a83a'; g.fillRect(sapX - 6, cy + 1, 9, 3)
+      g.fillStyle = `rgba(255,235,159,${.2 + .6 * run})`
+      g.fillRect(sapX - 6, cy + 1, 12, 4)
       g.fillStyle = '#ffe08a'; g.fillRect(sapX - 5, cy + 1, 3, 1); g.fillRect(sapX, cy + 9 + drip, 1, 1)
     }
+    g.restore()
   }
 
   private drawBranchFront(g: G, cam: Cam, w: number) {
     // てまえの はっぱ（ときどき）。
-    const span = w / ZOOM
+    const span = w / (ZOOM * cam.zoom)
     const first = Math.floor((cam.camU - span) / 70), last = Math.ceil((cam.camU + span) / 70)
     for (let k = first; k <= last; k++) {
       if (hash2(k, 1, 71) > .35) continue
-      const x = Math.round(cam.cx + (k * 70 + 30 - cam.camU) * ZOOM)
-      const y = cam.cy + BRANCH_T + 6 + Math.floor(hash2(k, 2, 71) * 14)
+      const x = Math.round(project(cam, k * 70 + 30, 0, 0)[0])
+      const y = Math.round(cam.cy + (BRANCH_T + 6 + hash2(k, 2, 71) * 14) * cam.zoom)
       g.fillStyle = '#0e2414'
       g.fillRect(x - 8, y, 17, 7)
       g.fillRect(x - 5, y - 3, 11, 13)
@@ -568,49 +634,134 @@ export class Scene {
     }
   }
 
-  private drawShadows(g: G, cam: Cam, battle: Battle, calm: boolean) {
-    if (this.stage.id === 'branch') return
+  private drawSurface(g: G, cam: Cam, time: number) {
+    if (this.stump) {
+      // 木漏れ日と苔は年輪と一緒に回る。観客は衝撃で縁まで逃げる。
+      for (let i = 0; i < 34; i++) {
+        const a = i * 2.4
+        const radius = 30 + hash2(i, 1, 8) * 65
+        const u = Math.cos(a) * radius, v = Math.sin(a) * radius
+        const [x, y] = project(cam, u, v, 0)
+        const light = sunlight(u, v, time)
+        if (light > 0) {
+          g.fillStyle = `rgba(255,244,161,${light * .17})`
+          for (let j = -3; j <= 3; j++) {
+            const r = (9 - Math.abs(j) * 2) * cam.zoom
+            g.fillRect(Math.round(x - r), Math.round(y + j * 2), Math.round(2 * r), 2)
+          }
+        }
+        if (i % 3) continue
+        const [mx, my] = project(cam, 98 * Math.cos(a), 98 * Math.sin(a), 0)
+        for (let k = -4; k <= 4; k++) {
+          const h = 2 + Math.floor(hash2(k, i, 1) * 4)
+          g.fillStyle = k % 2 ? '#63742b' : '#849038'
+          g.fillRect(Math.round(mx) + k * 2, Math.round(my) - h, 2, h)
+        }
+      }
+      for (let i = 0; i < 6; i++) {
+        const run = Math.sin(this.direction.scare * Math.PI)
+        const a = i * Math.PI / 3 + .34 + .04 * Math.sin(time * 2 + i) + run * .17
+        const r = 87 + run * 12
+        const [px, py] = project(cam, Math.cos(a) * r, Math.sin(a) * r, 1)
+        const x = Math.round(px), y = Math.round(py)
+        spectator(g, x, y, i % 2 === 1)
+      }
+    }
+    if (this.stage.id === 'log') {
+      // 木漏れ日と苔を丸太の曲面上に固定する。
+      for (let i = 0; i < 64; i++) {
+        const u = (hash2(i, 1, 9) * 2 - 1) * (LOG_HALF - 7)
+        const v = hash2(i, 2, 9) * 28 - 17
+        const z = groundHeight('log', v)
+        const [x, y] = project(cam, u, v, z)
+        const [tx, ty] = project(cam, u + 6, v, z)
+        g.fillStyle = v < -10 ? '#698138' : `rgba(255,239,159,${sunlight(u, v, time) * .32})`
+        line(g, x, y, tx, ty, i % 3 + 1)
+      }
+      const run = Math.sin(this.direction.scare * Math.PI)
+      for (const side of [-1, 1]) {
+        for (const v of [-12, 10]) {
+          const u = side * (92 + v * .45 + run * 15)
+          const [x, y] = project(cam, u, v, groundHeight('log', v) + 2)
+          spectator(g, Math.round(x), Math.round(y), v > 0)
+        }
+      }
+    }
+    for (const mark of this.direction.marks) {
+      const { u, v, z, du, dv, deep } = mark
+      const [x, y] = project(cam, u, v, z)
+      const [tx, ty] = project(cam, u + du, v + dv, groundHeight(this.stage.id, v + dv))
+      g.fillStyle = 'rgba(255,220,136,.56)'
+      line(g, x, y + 1, tx, ty + 1, deep ? 2 : 1)
+      g.fillStyle = 'rgba(79,37,18,.62)'
+      line(g, x, y, tx, ty, deep ? 2 : 1)
+    }
+  }
+
+  private drawGrass(g: G, cam: Cam, f: Fighter) {
+    const [x, y] = project(cam, f.u, f.v, fallFloor(this.stage.id))
+    const sway = this.direction.grass * Math.sin(this.direction.grass * 18)
+    for (let i = -11; i <= 11; i++) {
+      const h = 5 + hash2(i, 2, 3) * 13
+      g.fillStyle = i % 2 ? '#48732d' : '#71963a'
+      line(g, x + i * 2, y + 3, x + i * 2.5 + sway * 6, y - h, 2)
+    }
+  }
+
+  private drawShadows(g: G, cam: Cam, battle: Battle, motions: FighterMotion[]) {
     const top = this.stage.id === 'stump'
     for (const f of battle.f) {
-      if (f.state === 'out' || f.state === 'fall') continue
-      const pos = motionPosition(f, fighterMotion(f, calm))
-      const ground = this.stage.id === 'log' ? Math.min(0, f.z) : 0
+      if (f.state === 'out' || f.state === 'fall' || f.pose.hang) continue
+      const pos = motionPosition(f, motions[f.side])
+      const ground = groundHeight(this.stage.id, f.v)
       const [x, y] = project(cam, pos.u, pos.v, ground)
       const air = Math.max(0, pos.z - ground)
-      const k = Math.max(.4, 1 - air / 120)
+      const k = Math.max(.35, 1 - air / 75)
       // からだ（ツノ・あごを のぞく）くらいの まるい かげ。
-      const body = f.rear * 1.15 * k * ZOOM
-      const rx = Math.max(3, Math.round(body)), ry = Math.max(2, Math.round(body * (top ? .8 : .45)))
+      const body = f.rear * 1.15 * k * ZOOM * cam.zoom
+      const rx = Math.max(3, Math.round(body)), ry = Math.max(2, Math.round(body * (top ? cam.se * .85 : this.stage.id === 'branch' ? .12 : .45)))
       const img = shadowSprite(rx, ry)
       if (img) g.drawImage(img, Math.round(x - rx + (top ? 4 : 0)), Math.round(y - ry + (top ? 6 : 1)))
     }
   }
 
-  private drawFighter(g: G, cam: Cam, f: Fighter, time: number, labels: boolean, calm: boolean) {
-    const top = this.stage.id === 'stump'
-    const motion = fighterMotion(f, calm)
+  private drawFighter(g: G, cam: Cam, f: Fighter, time: number, labels: boolean, calm: boolean, motion: FighterMotion) {
     const pos = motionPosition(f, motion)
-    const yaw = f.heading + this.stage.axis + motion.yaw + (top ? f.pose.spin : 0)
-    const sprite = beetleSprite(f.sp, motion.pose, yaw, this.stage.elevation, lengthPx(f.sp) * ZOOM)
+    const yaw = f.heading + cam.axis + motion.yaw
+    // 虫の絵は5度刻みで再利用し、地面や座標は連続的に動かす。
+    const elevation = this.stump ? Math.round(cam.elevation * 36 / Math.PI) * Math.PI / 36 : cam.elevation
+    const sprite = beetleSprite(f.sp, motion.pose, yaw, elevation, lengthPx(f.sp) * ZOOM)
     if (!sprite?.canvas) return
     const [x, y] = project(cam, pos.u, pos.v, pos.z)
     const lean = -motion.pitch * Math.cos(yaw) * cam.ce
-    let scale = 1
-    if (top) {
-      if (pos.z > 0) scale = 1 + pos.z / 160
-      else if (pos.z < 0) scale = Math.max(.35, 1 + pos.z / 90)
-    }
     if (f.pose.hang) {
       // えだの したに さかさに ぶらさがる。
-      drawSprite(g, sprite, x, y + BRANCH_T - Math.round(5 * ZOOM), 1, spriteRotation(0, lean), sprite.ox, 0)
+      drawSprite(g, sprite, x, y + (BRANCH_T - Math.round(5 * ZOOM)) * cam.zoom, cam.zoom, spriteRotation(0, lean), sprite.ox, 0)
     } else {
-      drawSprite(g, sprite, x, y, scale, top ? 0 : spriteRotation(f.pose.spin, lean), sprite.ox, sprite.oy)
+      drawSprite(g, sprite, x, y, cam.zoom, spriteRotation(f.pose.spin, lean), sprite.ox, sprite.oy)
+    }
+    if (!f.pose.flipped && !f.pose.spin && (this.stump || f.state !== 'fall')) {
+      const sun = sunlight(pos.u, pos.v, time)
+      const [hx, hy] = project(cam, pos.u - Math.cos(f.heading) * f.rear * .42, pos.v - Math.sin(f.heading) * f.rear * .42, pos.z + f.rear * .62)
+      const moon = this.stage.id === 'branch'
+      g.fillStyle = moon ? 'rgba(185,221,255,.72)' : `rgba(255,251,206,${sun * .64})`
+      g.fillRect(Math.round(hx) - 2, Math.round(hy), 5, 1)
+      g.fillRect(Math.round(hx), Math.round(hy) - 1, 1, 3)
+      if (!this.stump && f.state === 'win') {
+        const shine = .5 + .5 * Math.cos(time * 6)
+        g.fillStyle = moon ? `rgba(201,239,255,${shine})` : `rgba(255,248,192,${shine})`
+        const reach = f.front * .72
+        const [tx, ty] = project(cam, pos.u + Math.cos(f.heading) * reach, pos.v + Math.sin(f.heading) * reach, pos.z + reach)
+        g.fillRect(Math.round(tx) - 4, Math.round(ty), 9, 1)
+        g.fillRect(Math.round(tx), Math.round(ty) - 4, 1, 9)
+      }
     }
     if (!labels || f.state === 'out') return
     // チームの めじるし（▼）。
     const [, headY] = project(cam, pos.u, pos.v, pos.z + (f.pose.flipped ? 16 : 26))
     const bob = calm ? 0 : Math.round(Math.sin(time * 5 + f.side) * 2)
-    const mx = Math.round(x), my = Math.round((top ? y - (f.rear + 16) * ZOOM : headY - 6) + bob)
+    const marker = Math.min(headY - 6, y - sprite.oy * cam.zoom - 4)
+    const mx = Math.round(x), my = Math.round(Math.max(this.stump ? 2 : this.lastH * .21, marker + bob))
     g.fillStyle = '#0c0806'
     for (let i = 0; i < 6; i++) g.fillRect(mx - 6 + i, my - 1 + i, 13 - i * 2, 1)
     g.fillRect(mx - 6, my - 1, 13, 2)
@@ -629,19 +780,19 @@ export class Scene {
       const ix = Math.round(x), iy = Math.round(y)
       switch (p.kind) {
         case 'ring': {
-          const r = Math.round(p.size * ZOOM * (1.6 - a))
+          const r = Math.round(p.size * ZOOM * cam.zoom * (1.6 - a))
           g.fillStyle = p.color
           const steps = 12 + r * 2
           for (let i = 0; i < steps; i++) {
             const t = i / steps * Math.PI * 2
-            g.fillRect(Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r * .7), DOT, DOT)
+            g.fillRect(Math.round(x + Math.cos(t) * r), Math.round(y + Math.sin(t) * r * (this.stump ? cam.se : .7)), DOT, DOT)
           }
           break
         }
         case 'burst': {
           // どーんと ひろがる ひかりの すじ。
           const grow = 1 - a
-          const r0 = p.size * ZOOM * grow * .4, r1 = p.size * ZOOM * (.5 + grow)
+          const r0 = p.size * ZOOM * cam.zoom * grow * .4, r1 = p.size * ZOOM * cam.zoom * (.5 + grow)
           g.fillStyle = p.color
           for (let i = 0; i < 8; i++) {
             const t = i / 8 * Math.PI * 2 + .2
@@ -653,11 +804,11 @@ export class Scene {
         case 'lines': {
           // しゅうちゅうせん（まわりから まんなかへ）。
           const far = Math.hypot(w, h)
-          const near = p.size * ZOOM * (1.4 + (1 - a))
+          const near = p.size * ZOOM * cam.zoom * (1.4 + (1 - a))
           g.fillStyle = p.color
           for (let i = 0; i < 28; i++) {
             const t = hash2(i, Math.floor(p.max * 100), 5) * Math.PI * 2
-            const r = near + hash2(i, 3, 7) * p.size * ZOOM
+            const r = near + hash2(i, 3, 7) * p.size * ZOOM * cam.zoom
             line(g, x + Math.cos(t) * far, y + Math.sin(t) * far, x + Math.cos(t) * r, y + Math.sin(t) * r, 1)
           }
           break
@@ -679,6 +830,16 @@ export class Scene {
           g.fillRect(ix, iy, s, s)
           break
         }
+        case 'chip':
+          g.fillStyle = p.color
+          line(g, ix, iy, ix + Math.cos(a * 9) * 4, iy + Math.sin(a * 9) * 4, 2)
+          break
+        case 'sap':
+          g.fillStyle = p.color
+          g.fillRect(ix, iy, 3, 4)
+          g.fillStyle = '#fff4a1'
+          g.fillRect(ix, iy, 2, 1)
+          break
         case 'leaf':
           g.fillStyle = p.color
           g.fillRect(ix, iy, DOT * 2, DOT)
@@ -690,6 +851,27 @@ export class Scene {
       }
     }
   }
+}
+
+function spectator(g: G, x: number, y: number, ant: boolean) {
+  g.fillStyle = '#362117'
+  if (ant) {
+    for (let j = -1; j <= 1; j++) g.fillRect(x + j * 3, y - 1, 2 + Number(j !== 0), 2)
+    g.fillRect(x - 1, y - 2, 1, 4)
+    g.fillRect(x + 2, y - 2, 1, 4)
+  } else {
+    g.fillRect(x - 3, y - 2, 7, 5)
+    g.fillRect(x - 2, y - 3, 4, 7)
+    g.fillStyle = '#d33720'
+    g.fillRect(x - 2, y - 2, 4, 5)
+    g.fillStyle = '#301616'
+    g.fillRect(x - 1, y - 2, 1, 1)
+    g.fillRect(x, y + 1, 1, 1)
+  }
+}
+
+function sunlight(u: number, v: number, time: number) {
+  return Math.max(0, Math.sin(u * .082 + v * .065 + Math.sin(time * 1.4) * .5))
 }
 
 /** ドットの せん。 */

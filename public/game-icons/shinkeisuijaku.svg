@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="translate(34 48) scale(0.93) translate(-50 -50)">
+        <g transform="rotate(-19 50 50)">
+          <rect x="24" y="13" width="52" height="74" rx="7" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+          <rect x="30" y="19" width="40" height="62" rx="4" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M50 69Q17 39 39 35Q46 33 50 42Q60 28 67 40Q73 49 50 69Z" fill="url(#red)" stroke="#19274b" stroke-width="1"/>
+        </g>
+      </g>
+      <g transform="translate(64 54) scale(0.95) translate(-50 -50)">
+        <g transform="rotate(16 50 50)">
+          <rect x="24" y="13" width="52" height="74" rx="7" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+          <rect x="30" y="19" width="40" height="62" rx="4" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M50 69Q17 39 39 35Q46 33 50 42Q60 28 67 40Q73 49 50 69Z" fill="url(#red)" stroke="#19274b" stroke-width="1"/>
+        </g>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

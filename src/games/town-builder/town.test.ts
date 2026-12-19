@@ -51,6 +51,25 @@ describe('town', () => {
     expect(applyTool(empty, COLS * ROWS, 'house')).toBe(empty)
   })
 
+  it.each([['sand', 'swim-ring'], ['water', 'swim-ring'], ['sand', 'beach-ball'], ['water', 'beach-ball']] as const)('preserves %s under %s through saving and erasing', (ground, part) => {
+    const beach = applyTool(createEmptyTown(), CENTER_INDEX, ground)
+    const town = applyTool(beach, CENTER_INDEX, part)
+    expect(town[CENTER_INDEX]).toEqual({ ground, part })
+    expect(decodeTown(encodeTown(town))).toEqual(town)
+    expect(applyTool(town, CENTER_INDEX, 'erase')[CENTER_INDEX]).toEqual({ ground, part: null })
+  })
+
+  it.each(['floating-dock', 'sailboat', 'buoy', 'turtle', 'dragonfly', 'frog', 'cattails', 'water-lily', 'duck'] as const)('floats %s at every size and preserves the water when erased', (part) => {
+    for (const scale of scalesOf(part)) {
+      const town = applyTool(createEmptyTown(), CENTER_INDEX, part, scale)
+      expect(town.filter((tile) => tile.part === part && tile.ground === 'water')).toHaveLength(scale * scale)
+      expect(decodeTown(encodeTown(town))).toEqual(town)
+      expect(applyTool(town, CENTER_INDEX, 'water')).toBe(town)
+      expect(applyTool(town, CENTER_INDEX, 'erase')[CENTER_INDEX]).toEqual({ ground: 'water', part: null })
+      expect(applyTool(town, CENTER_INDEX, 'sand')[CENTER_INDEX]).toEqual({ ground: 'sand', part: null })
+    }
+  })
+
   it('turns roads over water into bridges, crossing roads and rails into level crossings', () => {
     const bridge = build([[0, 'water'], [0, 'road']])
     expect(bridge[0]).toEqual({ ground: 'water', part: 'road' })
@@ -61,6 +80,16 @@ describe('town', () => {
     expect(crossing[3].part).toBe('crossing')
     expect(applyTool(crossing, 3, 'road')).toBe(crossing)
     expect(build([[4, 'rail'], [4, 'road']])[4].part).toBe('crossing')
+  })
+
+  it('repaints a single tile beneath a large building and preserves its saved footprint', () => {
+    const town = applyTool(createEmptyTown(), 0, 'house', 2)
+    const snowy = applyTool(town, COLS + 1, 'snow')
+    expect(snowy[COLS + 1]).toEqual({ ground: 'snow', part: 'house', anchor: 0, scale: 2 })
+    expect(snowy[0]).toBe(town[0])
+    expect(decodeTown(encodeTown(snowy))).toEqual(snowy)
+    expect(applyTool(snowy, COLS + 1, 'snow')).toBe(snowy)
+    expect(applyTool(snowy, COLS + 1, 'grass')).toEqual(town)
   })
 
   it('lays sand and snow under whatever stands there, and builds on them without changing the ground', () => {

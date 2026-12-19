@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="rotate(32 50 50)">
+        <path d="M15 16H36V55A14 14 0 0 0 64 55V16H85V56A35 35 0 0 1 15 56Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+        <rect x="15" y="13" width="21" height="18" rx="2" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+        <rect x="64" y="13" width="21" height="18" rx="2" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M23 43V56" fill="none" stroke="#fff" stroke-width="4"/>
+      </g>
+      <g transform="translate(83 18)">
+        <path d="M0 -10Q1 -2 9 0Q1 2 0 10Q-2 2 -9 0Q-2 -2 0 -10Z" fill="url(#gold)"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

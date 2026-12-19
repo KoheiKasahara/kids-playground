@@ -185,7 +185,7 @@
 | `scripts/zoo-3d/zoo3d/animals/` | 動物ごとの形と動き | する |
 | `scripts/zoo-3d/vendor/mesh2motion/` | Mesh2Motion の CC0 モーション（展開済み）と出典 | する |
 | `assets-src/zoo-3d/<id>.blend` | 生成結果のソース（人が Blender で開いて確認できる） | する |
-| `public/models/zoo-3d/<id>.glb` | ゲームが読むモデル（PWA のプリキャッシュ対象） | する |
+| `public/models/zoo-3d/<id>.glb` | ゲームが読むモデル（PWA は圧縮版を保存） | する |
 | `src/games/zoo-3d/models/<id>.json` | モーション情報 | する |
 | QA の画像・動画 | `QA_DIR` や一時フォルダーへ出す | しない |
 
@@ -202,7 +202,7 @@
   - 景色は1メッシュ、ガラスは1メッシュ、池と堀の水面は1メッシュ、波紋は1つの InstancedMesh、看板は1枚のテクスチャにまとめます。
   - 画面外の動物は描かず（スキンメッシュは視錐台カリングを切っているため、`useZooEngine.ts` で判定）、小さく映る動物は影を省いてアニメーションの更新を間引きます。
   - 重い端末では解像度を下げます（`useZooEngine.ts`）。
-- **PWA**: GLB は全てプリキャッシュされ、オフラインで遊べます。
+- **PWA**: ビルド時に全動物の GLB を gzip 圧縮し、オフライン用に `<id>.glb.bin` だけを事前保存します。Service Worker は元の GLB の URL へのリクエストに対して、圧縮版を展開して返します。初回など Service Worker がまだ動いていないときは元の GLB を直接読み込みます。
   - `npm run build` の `check:loading` で、初期読み込みの予算と保存容量の増加を確認します。
   - 警告が出たら、増えた内訳を PR で説明します。基準値は、検査を通すためだけには変えません。
 

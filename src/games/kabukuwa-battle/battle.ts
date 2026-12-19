@@ -1,5 +1,5 @@
 // カブクワの たたかい。2ひきが むかいあって くみあい、おしあい、わざで なげとばす。
-// プレイヤーは みている だけ。1/60びょうずつ すすめる 純粋な しくみで、画面・音とは events で つながる。
+// おうえん なしでも すすむ。1/60びょうずつ すすめる 純粋な しくみで、画面・音とは events で つながる。
 //
 // つよさの もとは species.ts の ステータス（おおきさ・ちから・はやさ）と からだの おもさ。
 //   - おしあい: ちから と おもさ が 大きいほど つよく おす。
@@ -115,6 +115,7 @@ export type Battle = {
   events: BattleEvent[]
   random: () => number
   /** おしあいで おなじ ほうが おしつづけて いる じかん（+ は 0、- は 1 が おしている）。 */
+  cheerTicks: number | null
   pushRun: number
   /** つぎに「おしている」と いえるまで。 */
   pushQuiet: number
@@ -155,7 +156,7 @@ export function createBattle(a: Species, b: Species, stage: StageId, seed: numbe
     stage,
     f: [makeFighter(a, 0, startU, random), makeFighter(b, 1, startU, random)],
     time: 0, state: 'ready', stateT: 0, winner: null, reason: null, loserReason: null,
-    events: [{ type: 'ready' }], random, pushRun: 0, pushQuiet: 0,
+    events: [{ type: 'ready' }], random, cheerTicks: null, pushRun: 0, pushQuiet: 0,
     lowest: [1, 1], behind: [0, 0],
   }
 }
@@ -220,8 +221,13 @@ function wobble(f: Fighter, time: number) {
   return .65 * Math.sin(f1 * time + p1) + .35 * Math.sin(f2 * time + p2)
 }
 
-/** クワガタの 大あごの かみつき。ひらたくて かるい ぶん、がっちり はさむ・はさんで ふんばる ちからで おぎなう（せめ・まもり りょうほうに つくので、クワガタどうしでは さしひき なし）。 */
-const JAW_GRIP = 3
+/**
+ * クワガタの 大あごの かみつき。はさむ・はさんで ふんばる ぶんの ちいさな ほせい
+ * （せめ・まもり りょうほうに つくので、クワガタどうしでは さしひき なし）。
+ * ほんものの カブトムシは クワガタを なげとばす ことが おおいので、ぜんたいでは カブトが すこし つよい（そうあたりで 6わり くらい）。
+ * 3 だと まもりで ちから +5 ほどに なり、カブトムシが ヒラタ・オオクワに おおきく まけて いた。
+ */
+const JAW_GRIP = 1
 function jawGrip(f: Fighter) {
   return f.sp.group === 'kuwagata' ? JAW_GRIP : 0
 }
@@ -311,12 +317,23 @@ function stayOnStage(b: Battle, f: Fighter) {
 }
 
 /** くみあって おしあう。2ひき いっしょに うごく。 */
+export function cheer(b: Battle) {
+  if (b.state !== 'fight' || b.loserReason || b.cheerTicks !== null) return false
+  b.cheerTicks = CHEER_TICKS
+  return true
+}
+
+// くみあっている ときだけ へる。
+export const CHEER_TICKS = Math.round(1.5 / DT)
+
 function clash(b: Battle, a: Fighter, c: Fighter) {
   const { nu, nv } = toward(a, c)
   turnToward(a, Math.atan2(nv, nu), 6)
   turnToward(c, Math.atan2(-nv, -nu), 6)
   const fa = force(b, a), fc = force(b, c)
-  const net = fa - fc
+  const boost = b.cheerTicks ? 1.5 : 1
+  if (b.cheerTicks) b.cheerTicks--
+  const net = fa * boost - fc
   const vel = Math.max(-30, Math.min(30, net * 5 / (a.weight + c.weight)))
   // まんなかを うごかし、きょりは くみあう きょりに たもつ。
   const contact = contactDistance(a, c)

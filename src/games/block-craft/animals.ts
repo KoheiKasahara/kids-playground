@@ -1,28 +1,40 @@
+import { readMapName } from './mapNames'
+import { lambColor, WOOL_COLORS } from './textiles'
 import { seeded } from './terrain'
 import { DEFAULT_WORLD, isTall, landmark, materialCode, materialId, type Material, type World, type Block, type WoolColor } from './world'
 
 /** ドラゴンは たまごから うまれ、とんで いどうする。 */
-export type AnimalKind = 'sheep' | 'chicken' | 'rabbit' | 'dragon'
-export type Cell = { x: number; z: number }
+export type AnimalKind = 'sheep' | 'chicken' | 'rabbit' | 'dragon' | 'snow_golem' | 'cat'
+export type Cell = { x: number; z: number; y?: number }
 export type Spawn = Cell & { kind: AnimalKind; wool?: WoolColor }
 
-/** せかいに いる どうぶつ。x・z は うまれた ばしょ（あるいている ばしょは ほぞんしない）。 */
+/** せかいに いる どうぶつ。x・z は せかいを ひらいたときに たつ ばしょ。 */
 export type Animal = Spawn & {
   id: number
   /** けを とった ひつじ。こむぎを あげると また はえる。 */
   sheared?: boolean
   baby?: boolean
+  name?: string
+  collar?: WoolColor
+  sitting?: boolean
   /** こむぎを もらって なかよし。おなじ どうぶつの なかよしが そろうと あかちゃんが うまれる。 */
   love?: boolean
 }
 export type Herd = readonly Animal[]
 /** どうぶつの かずの じょうげん（ふえすぎて おもく ならないように）。 */
 export const MAX_HERD = 16
-export const ANIMAL_KINDS: readonly AnimalKind[] = ['sheep', 'chicken', 'rabbit', 'dragon']
+export const ANIMAL_KINDS: readonly AnimalKind[] = ['sheep', 'chicken', 'rabbit', 'dragon', 'snow_golem', 'cat']
 /** とぶ どうぶつが 1かいで のぼりおり できる たかさ。 */
 export const FLY_CLIMB = 3
+export const ANIMAL_ICONS: Record<AnimalKind, string> = { sheep: '🐑', chicken: '🐔', rabbit: '🐇', dragon: '🐉', snow_golem: '⛄', cat: '🐈' }
+export const ANIMAL_LABELS: Record<AnimalKind, string> = { sheep: 'ひつじ', chicken: 'にわとり', rabbit: 'うさぎ', dragon: 'ドラゴン', snow_golem: 'スノーゴーレム', cat: 'ネコ' }
+
+export function animalLabel(animal: Animal) {
+  const species = ANIMAL_LABELS[animal.kind]
+  return `${ANIMAL_ICONS[animal.kind]} ${animal.name ? `${animal.name}（${species}）` : species}`
+}
 export const flies = (kind: AnimalKind) => kind === 'dragon'
-export const WOOL_COLORS: readonly WoolColor[] = ['white', 'pink', 'yellow', 'blue']
+export { WOOL_COLORS } from './textiles'
 
 /** くさはらの どうぶつ。 */
 export const ANIMAL_SPAWNS: readonly Spawn[] = [
@@ -98,7 +110,7 @@ export type FeedResult = 'grow' | 'wool' | 'love' | 'baby'
  */
 export function feedAnimal(herd: Herd, id: number, at: Cell): { herd: Herd; result: FeedResult } | null {
   const animal = herd.find(a => a.id === id)
-  if (!animal) return null
+  if (!animal || animal.kind === 'snow_golem' || animal.kind === 'cat') return null
   /** しるしを つける・はずす（はずした しるしは のこさない）。 */
   const mark = (flag: 'baby' | 'sheared' | 'love', on: boolean, ids: readonly number[] = [id]) => herd.map(a => {
     if (!ids.includes(a.id)) return a
@@ -111,15 +123,19 @@ export function feedAnimal(herd: Herd, id: number, at: Cell): { herd: Herd; resu
   if (animal.sheared) return { herd: mark('sheared', false), result: 'wool' }
   const mate = herd.find(a => a.id !== id && a.kind === animal.kind && a.love && !a.baby)
   if (!mate || herd.length >= MAX_HERD) return { herd: mark('love', true), result: 'love' }
-  const baby: Animal = { id: Math.max(...herd.map(a => a.id)) + 1, kind: animal.kind, x: at.x, z: at.z, baby: true, ...(animal.wool && { wool: animal.wool }) }
+  const baby: Animal = { id: Math.max(...herd.map(a => a.id)) + 1, kind: animal.kind, x: at.x, z: at.z, baby: true, ...(animal.wool && { wool: lambColor(animal.wool, mate.wool) }) }
   return { herd: [...mark('love', false, [id, mate.id]), baby], result: 'baby' }
 }
 
 /** たまごから ドラゴンの あかちゃんが うまれる。どうぶつが いっぱいなら null。 */
 export function hatchDragon(herd: Herd, at: Cell): Herd | null {
+  return addCompanion(herd, at, 'dragon')
+}
+
+export function addCompanion(herd: Herd, at: Cell, kind: 'dragon' | 'snow_golem'): Herd | null {
   if (herd.length >= MAX_HERD) return null
   const id = herd.reduce((top, a) => Math.max(top, a.id), -1) + 1
-  return [...herd, { id, kind: 'dragon', x: at.x, z: at.z, baby: true }]
+  return [...herd, { id, kind, x: at.x, z: at.z, ...(kind === 'dragon' && { baby: true }) }]
 }
 
 /** ひつじの けを とる。とれた けいとの いろを かえす。 */
@@ -132,17 +148,24 @@ export function shearSheep(herd: Herd, id: number): { herd: Herd; wool: WoolColo
 const isCellNumber = (value: unknown, size: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < size
 const optionalFlag = (value: unknown) => value === undefined || typeof value === 'boolean'
 /** ほぞんした どうぶつを よみこむ。こわれていたら null。 */
-export function decodeHerd(data: unknown, size = DEFAULT_WORLD.size): Herd | null {
+export function decodeHerd(data: unknown, size = DEFAULT_WORLD.size, height = DEFAULT_WORLD.height): Herd | null {
   if (!Array.isArray(data) || data.length > MAX_HERD) return null
   const ids = new Set<number>()
   for (const a of data) {
     if (!a || typeof a !== 'object' || !Number.isInteger(a.id) || ids.has(a.id)) return null
     if (!ANIMAL_KINDS.includes(a.kind) || !isCellNumber(a.x, size) || !isCellNumber(a.z, size)) return null
     if (a.wool !== undefined && (a.kind !== 'sheep' || !WOOL_COLORS.includes(a.wool))) return null
+    if (a.y !== undefined && (a.kind !== 'cat' || !Number.isInteger(a.y) || a.y < 1 || a.y > height)) return null
+    if (a.collar !== undefined && (a.kind !== 'cat' || !WOOL_COLORS.includes(a.collar))) return null
+    if (!optionalFlag(a.sitting) || (a.sitting && !a.collar)) return null
     if (![a.sheared, a.baby, a.love].every(optionalFlag)) return null
     ids.add(a.id)
   }
-  return data.map(({ id, kind, x, z, wool, sheared, baby, love }: Animal) => ({
-    id, kind, x, z, ...(wool && { wool }), ...(sheared && { sheared }), ...(baby && { baby }), ...(love && { love }),
-  }))
+  return data.map(({ id, kind, x, y, z, wool, sheared, baby, love, collar, sitting, name }: Animal) => {
+    const label = readMapName(name)
+    return {
+      id, kind, x, z, ...(y !== undefined && { y }), ...(wool && { wool }), ...(sheared && { sheared }), ...(baby && { baby }), ...(love && { love }),
+      ...(collar && { collar }), ...(sitting && { sitting }), ...(label && { name: label }),
+    }
+  })
 }

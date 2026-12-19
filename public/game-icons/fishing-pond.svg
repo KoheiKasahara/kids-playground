@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="orange" x2="0.18" y2="1">
+      <stop stop-color="#ffcf45"/>
+      <stop offset=".62" stop-color="#ff7b25"/>
+      <stop offset="1" stop-color="#ee4120"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <path d="M12 83Q6 15 81 14Q24 26 23 86Z" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M81 16V53" fill="none" stroke="#19274b" stroke-width="3"/>
+      <ellipse cx="80" cy="41" rx="7" ry="12" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+      <g transform="translate(58 67) scale(0.74) translate(-50 -50)">
+        <g transform="rotate(-16 50 50)">
+          <path d="M37 50L8 27V74Z" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M39 32Q46 7 67 22L70 38Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+          <ellipse cx="58" cy="51" rx="33" ry="25" fill="url(#orange)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M43 29Q52 54 43 73L55 76Q64 53 55 26Z" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+          <ellipse cx="74" cy="47" rx="7" ry="7" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+          <ellipse cx="76" cy="47" rx="4" ry="4" fill="#19274b"/>
+        </g>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

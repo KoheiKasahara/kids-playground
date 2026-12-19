@@ -1,0 +1,689 @@
+.page {
+  position: relative;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: calc(var(--space-sm) + var(--safe-top)) calc(var(--space-sm) + var(--safe-right))
+    calc(var(--space-sm) + var(--safe-bottom)) calc(var(--space-sm) + var(--safe-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  background:
+    radial-gradient(circle at 8% 12%, rgb(255 201 201 / 55%) 0 9%, transparent 9.5%),
+    radial-gradient(circle at 94% 86%, rgb(255 236 153 / 60%) 0 11%, transparent 11.5%),
+    linear-gradient(170deg, #ffe3e3 0%, var(--color-background) 50%, #fff3bf 100%);
+}
+
+/* あそんでいる あいだは がめんの たかさに おさめ、かおを できるだけ おおきく する。 */
+.pagePlaying {
+  height: 100dvh;
+  min-height: 420px;
+}
+
+.header {
+  position: relative;
+  width: 100%;
+  min-height: 52px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding-right: 56px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: #c92a2a;
+  font-size: clamp(17px, 5vw, 28px);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.instruction {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: clamp(20px, 6vw, var(--font-size-large));
+  font-weight: 700;
+  text-align: center;
+}
+
+.faceGrid {
+  width: min(100%, 640px);
+  margin-top: var(--space-xs);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-md);
+}
+
+.faceButton {
+  position: relative;
+  min-height: 96px;
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  border: 3px solid #f08c00;
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  background: linear-gradient(160deg, #fff 0%, #fff4e6 100%);
+  box-shadow: var(--shadow-sm);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.faceButton:active {
+  transform: scale(0.97);
+}
+
+.faceButton:focus-visible,
+.button:focus-visible,
+.soundToggle:focus-visible {
+  outline: 4px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.facePreview {
+  flex: 0 0 auto;
+  width: 76px;
+  height: 76px;
+  border-radius: var(--radius-md);
+  background: #fffaf0;
+  box-shadow: inset 0 0 0 2px #f3d9a4;
+}
+
+.faceText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.faceName {
+  font-size: var(--font-size-large);
+  font-weight: 900;
+}
+
+.faceHint {
+  color: var(--color-text-muted);
+  font-size: 17px;
+  font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------- あそぶ がめん ---------------- */
+
+.playArea {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+/* かおは ましかく。のこりの たかさと はばの ちいさい ほうに あわせる。 */
+.boardBox {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+.board {
+  position: relative;
+  width: min(100cqw, 100cqh, 560px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at 20% 15%, rgb(255 255 255 / 70%) 0 2px, transparent 3px) 0 0 / 26px 26px,
+    #fff8ea;
+  box-shadow: inset 0 0 0 4px #e9b949, var(--shadow-sm);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.boardPlacing {
+  cursor: pointer;
+}
+
+.board:focus-visible {
+  outline: 4px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.boardSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.faceBase {
+  transition: opacity 0.5s ease;
+}
+
+.boardCovered .faceBase {
+  opacity: 0.6;
+}
+
+/* めかくしの なかから みている ような くらがり。めかくしを とると ふわっと あかるくなる。 */
+.blindfold {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 58%, rgb(0 0 0 / 0%) 30%, rgb(38 20 44 / 55%) 100%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+.boardCovered .blindfold {
+  opacity: 1;
+}
+
+/* てぬぐいの まめしぼりもようの おび。 */
+.blindLabel {
+  position: absolute;
+  top: 3%;
+  left: 50%;
+  margin: 0;
+  padding: 2px var(--space-md);
+  border-radius: var(--radius-round);
+  background:
+    radial-gradient(circle, #fff 0 18%, transparent 21%) 0 0 / 12px 12px,
+    #1864ab;
+  color: #fff;
+  font-size: clamp(15px, 5cqw, 20px);
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #0b3d6e, 0 0 3px #0b3d6e;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.partStick {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fuku-stick 0.3s ease-out;
+}
+
+.partReveal {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fuku-pop 0.38s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.ghost {
+  opacity: 0.88;
+  filter: drop-shadow(0 1.2px 0.8px rgb(0 0 0 / 35%));
+  pointer-events: none;
+}
+
+.holdRing {
+  fill: rgb(255 255 255 / 35%);
+  stroke: #fff;
+  stroke-width: 1.4;
+  stroke-dasharray: 2.2 1.6;
+  pointer-events: none;
+}
+
+.ripple {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fuku-ripple 0.6s ease-out forwards;
+  pointer-events: none;
+}
+
+.cursor {
+  fill: none;
+  stroke: #1971c2;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.sparkle {
+  font-size: 9px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  animation: fuku-sparkle 0.9s ease-out both;
+  pointer-events: none;
+}
+
+.side {
+  flex: 0 0 auto;
+  width: min(100%, 560px);
+  /* いちばん たかい けっかの ぶんを はじめから とっておき、だんかいが かわっても かおが うごかないように する。 */
+  min-height: 248px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-sm);
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.model {
+  flex: 0 0 auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.modelPicture {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  background: #fff8ea;
+  box-shadow: inset 0 0 0 2px #e9b949;
+}
+
+.modelCaption {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tray {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 80%);
+  box-shadow: var(--shadow-sm);
+}
+
+.trayItem {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--color-border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.trayIcon {
+  width: 34px;
+  height: 34px;
+}
+
+.trayDone .trayIcon {
+  opacity: 0.35;
+}
+
+.trayNow {
+  border-color: #f08c00;
+  box-shadow: 0 0 0 3px #ffd8a8;
+}
+
+.trayCheck {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-success-dark);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.hand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-md);
+  border: 3px dashed #ffa94d;
+  border-radius: var(--radius-lg);
+  background: rgb(255 255 255 / 90%);
+}
+
+.handPart {
+  flex: 0 0 auto;
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff8ea;
+  box-shadow: inset 0 0 0 2px #e9b949;
+}
+
+.handSpin {
+  display: block;
+  width: 70px;
+  height: 70px;
+  transition: transform 40ms linear;
+}
+
+.handIcon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.handText {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  font-weight: 800;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.handName {
+  color: #c92a2a;
+  font-size: var(--font-size-large);
+}
+
+.handHint {
+  color: var(--color-text-muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.revealing {
+  margin: var(--space-sm) 0;
+  color: #862e9c;
+  font-size: clamp(20px, 6vw, var(--font-size-large));
+  font-weight: 900;
+  text-align: center;
+  animation: fuku-wobble 0.8s ease-in-out infinite;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.resultMessage {
+  margin: 0;
+  color: #c92a2a;
+  font-size: clamp(20px, 6vw, var(--font-size-large));
+  font-weight: 900;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.resultEmoji {
+  margin-right: 6px;
+  font-size: 1.3em;
+}
+
+.resultScore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px var(--space-md);
+}
+
+.resultPittari {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-base);
+  font-weight: 800;
+}
+
+.resultStars {
+  margin: 0;
+  font-size: 36px;
+  line-height: 1;
+}
+
+.starOn {
+  color: #fab005;
+}
+
+.starOff {
+  color: #dee2e6;
+}
+
+.actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+.actions:empty {
+  display: none;
+}
+
+.button {
+  min-height: 52px;
+  padding: 6px var(--space-lg);
+  border: none;
+  border-radius: var(--radius-round);
+  font-family: inherit;
+  font-size: var(--font-size-base);
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.reveal {
+  min-height: 64px;
+  color: #fff;
+  background: linear-gradient(180deg, #ff6b6b 0%, #e03131 100%);
+  font-size: clamp(20px, 6vw, var(--font-size-large));
+  font-weight: 900;
+  /* おす ばしょは うごかさず、ひかりで めだたせる（ちいさな ゆびでも おしやすい）。 */
+  animation: fuku-glow 1.2s ease-in-out infinite;
+}
+
+.start {
+  color: var(--color-text-on-primary);
+  background: var(--color-success-dark);
+}
+
+.sub {
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.soundToggle {
+  position: absolute;
+  top: calc(var(--space-sm) + var(--safe-top));
+  right: calc(var(--space-sm) + var(--safe-right));
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-round);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes fuku-stick {
+  0% {
+    transform: scale(1.4);
+  }
+
+  60% {
+    transform: scale(0.88);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fuku-pop {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fuku-ripple {
+  0% {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes fuku-sparkle {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fuku-glow {
+  0%,
+  100% {
+    box-shadow: var(--shadow-sm), 0 0 0 0 rgb(255 107 107 / 0%);
+  }
+
+  50% {
+    box-shadow: var(--shadow-sm), 0 0 0 6px rgb(255 107 107 / 35%);
+  }
+}
+
+@keyframes fuku-wobble {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partStick,
+  .partReveal,
+  .ripple,
+  .sparkle,
+  .reveal,
+  .revealing {
+    animation: none;
+  }
+}
+
+/* 横画面: かおを ひだりに、てもとと ボタンを みぎに ならべる。 */
+@media (orientation: landscape) {
+  .pagePlaying {
+    min-height: 0;
+    gap: var(--space-xs);
+  }
+
+  .faceGrid {
+    width: min(100%, 760px);
+  }
+
+  .playArea {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .boardBox {
+    width: auto;
+    height: 100%;
+  }
+
+  .side {
+    flex: 0 1 340px;
+    width: auto;
+    min-height: 0;
+    justify-content: center;
+    overflow-y: auto;
+  }
+
+  .trayItem {
+    width: 34px;
+    height: 34px;
+  }
+
+  .trayIcon {
+    width: 29px;
+    height: 29px;
+  }
+
+  .resultMessage {
+    font-size: clamp(19px, 3vw, 24px);
+  }
+}

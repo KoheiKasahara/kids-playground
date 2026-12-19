@@ -112,3 +112,13 @@ describe('うけみ・よろこびと うごきを へらす せってい', () =
     expect(fighterMotion(f, true)).toEqual(first)
   })
 })
+
+test('ヘラクレスが相手をツノに乗せた瞬間から放物線につなぐ', () => {
+  const f = fighter()
+  f.state = 'thrown'
+  f.z = 2
+  expect(motionPosition(f, fighterMotion(f, false, { held: true })).z).toBe(13)
+  expect(fighterMotion(f, true, { held: true }).height).toBe(0)
+  f.t = .3
+  expect(fighterMotion(f, false, { held: true }).height).toBe(0)
+})

@@ -26,10 +26,6 @@ export function headingOf(dx: number, dz: number): number {
   return Math.atan2(-dx, -dz)
 }
 
-function mid(a: Point, b: Point): Point {
-  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
-}
-
 /** みち・せんろに くるま・でんしゃを だす（だいすうは 2D と おなじ きまり）。 */
 export function startTracks(town: Town, random: Random): Track[] {
   return syncVehicles(town, [], random).map((vehicle) => {
@@ -47,20 +43,29 @@ export function advanceTracks(town: Town, tracks: readonly Track[], random: Rand
   })
 }
 
-/** t（0〜1）の ときの いちと むき。t=1 の いちは つぎの t=0 の いちと おなじ。 */
-export function trackPose(track: Track, t: number): TrackPose {
-  const a = mid(track.p0, track.p1)
-  const c = track.p1
-  const b = mid(track.p1, track.p2)
+/** t（0〜1）の ときの いちと むきを out に かく（まいフレームの オブジェクト せいせいを ふせぐ）。 */
+export function trackPoseInto(track: Track, t: number, out: TrackPose): TrackPose {
+  const ax = (track.p0.x + track.p1.x) * 0.5
+  const az = (track.p0.z + track.p1.z) * 0.5
+  const cx = track.p1.x
+  const cz = track.p1.z
+  const bx = (track.p1.x + track.p2.x) * 0.5
+  const bz = (track.p1.z + track.p2.z) * 0.5
   const u = 1 - t
-  const x = u * u * a.x + 2 * u * t * c.x + t * t * b.x
-  const z = u * u * a.z + 2 * u * t * c.z + t * t * b.z
-  let dx = 2 * u * (c.x - a.x) + 2 * t * (b.x - c.x)
-  let dz = 2 * u * (c.z - a.z) + 2 * t * (b.z - c.z)
+  out.x = u * u * ax + 2 * u * t * cx + t * t * bx
+  out.z = u * u * az + 2 * u * t * cz + t * t * bz
+  let dx = 2 * u * (cx - ax) + 2 * t * (bx - cx)
+  let dz = 2 * u * (cz - az) + 2 * t * (bz - cz)
   if (Math.hypot(dx, dz) < 1e-6) {
-    dx = b.x - a.x
-    dz = b.z - a.z
+    dx = bx - ax
+    dz = bz - az
   }
   if (Math.hypot(dx, dz) < 1e-6) [dx, dz] = DIRS[track.lead.dir]
-  return { x, z, heading: headingOf(dx, dz) }
+  out.heading = headingOf(dx, dz)
+  return out
+}
+
+/** t（0〜1）の ときの いちと むき。t=1 の いちは つぎの t=0 の いちと おなじ。 */
+export function trackPose(track: Track, t: number): TrackPose {
+  return trackPoseInto(track, t, { x: 0, z: 0, heading: 0 })
 }

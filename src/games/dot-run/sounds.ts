@@ -173,6 +173,60 @@ export function playSpring() {
   lfo.stop(t + .52)
 }
 
+/** ふうせんに つかまった「ふわわ〜ん」（ゆらゆら しながら あがる）。 */
+export function playBalloon() {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  const osc = ctx.createOscillator()
+  const lfo = ctx.createOscillator()
+  const lfoGain = ctx.createGain()
+  const gain = ctx.createGain()
+  osc.setPeriodicWave(pulseWave(ctx))
+  osc.frequency.setValueAtTime(freq('G4'), t)
+  osc.frequency.exponentialRampToValueAtTime(freq('G5'), t + .5)
+  lfo.frequency.value = 7
+  lfoGain.gain.value = 18
+  lfo.connect(lfoGain).connect(osc.frequency)
+  gain.gain.setValueAtTime(0, t)
+  gain.gain.linearRampToValueAtTime(.1, t + .03)
+  gain.gain.exponentialRampToValueAtTime(.001, t + .6)
+  osc.connect(gain).connect(getSoundOutput(ctx))
+  osc.start(t)
+  lfo.start(t)
+  osc.stop(t + .62)
+  lfo.stop(t + .62)
+  ;['C6', 'E6', 'G6'].forEach((n, i) => tone(ctx, getSoundOutput(ctx), freq(n), t + .12 + i * .08, .08, .03, 'sine'))
+}
+
+/** ふうせんが われた「ぱちん！」。 */
+export function playPop() {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  noise(ctx, getSoundOutput(ctx), t, .08, .22, 'highpass', 1800)
+  slide(ctx, getSoundOutput(ctx), 1400, 300, t, .07, .1, 'square')
+}
+
+/** ふうせんから てを はなした「ぽわっ」。 */
+export function playLetGo() {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  slide(ctx, getSoundOutput(ctx), 900, 1600, t, .12, .05, 'sine')
+}
+
+/** いかだ・リフトに のった「ことん」（きの おと）。 */
+export function playRide() {
+  const ctx = sfx()
+  if (!ctx) return
+  const t = ctx.currentTime
+  const out = getSoundOutput(ctx)
+  tone(ctx, out, freq('G4'), t, .07, .2, 'triangle', .04)
+  tone(ctx, out, freq('D5'), t + .07, .09, .16, 'triangle', .05)
+  noise(ctx, out, t, .05, .05, 'bandpass', 900)
+}
+
 /** あなに おちた「ひゅ〜」。 */
 export function playFall() {
   const ctx = sfx()
@@ -264,6 +318,20 @@ const SONGS: Record<StageId, Song> = {
     bass: ['F2', 'F2', 'D3', 'C3', 'F2', 'Bb2', 'C3', 'F2'],
     lead: 'triangle',
     drums: 'soft',
+  },
+  candy: {
+    bpm: 128,
+    melody: 'C5 E5 G5 E5 A5 - G5 - | F5 - A5 - G5 E5 C5 - | D5 F5 A5 F5 B5 - A5 - | G5 - - - . . G4 . | C5 E5 G5 E5 C6 - B5 A5 | G5 - E5 - F5 - D5 - | E5 G5 F5 D5 C5 - B4 - | C5 - - - . . . .',
+    bass: ['C3', 'F2', 'D3', 'G2', 'C3', 'A2', 'F2', 'C3'],
+    lead: 'pulse',
+    drums: 'pop',
+  },
+  jungle: {
+    bpm: 116,
+    melody: 'E5 - G5 E5 D5 - C5 - | D5 E5 G5 - A5 - G5 - | E5 - G5 E5 D5 - C5 A4 | C5 - - - . . G4 . | A4 C5 D5 - E5 - G5 - | A5 - G5 E5 D5 - C5 - | D5 - E5 D5 C5 - A4 - | C5 - - - . . . .',
+    bass: ['C3', 'G2', 'A2', 'C3', 'F2', 'C3', 'G2', 'C3'],
+    lead: 'triangle',
+    drums: 'pop',
   },
   moon: {
     bpm: 100,

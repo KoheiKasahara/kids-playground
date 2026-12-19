@@ -1,0 +1,71 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.overlay[data-weather='rain'] { background: #233b631f; }
+.overlay[data-weather='snow'] { background: #d8ecff23; }
+
+.fall {
+  position: absolute;
+  inset: -108px 0 0;
+  animation: fall 1.5s linear infinite;
+}
+
+.fall + .fall {
+  opacity: 0.48;
+  animation-delay: -0.75s;
+}
+
+.overlay[data-weather='rain'] .fall {
+  background:
+    radial-gradient(ellipse 1px 10px at 13px 12px, #e2f6ffdd 70%, transparent 100%),
+    radial-gradient(ellipse 1px 8px at 39px 45px, #b7deffcb 70%, transparent 100%);
+  background-size: 57px 54px;
+  transform: skewX(-9deg);
+  animation-duration: 0.52s;
+  animation-delay: 0s;
+}
+
+.overlay[data-weather='rain'] .fall + .fall {
+  background-position: 24px 32px;
+  animation-delay: -0.26s;
+}
+
+.overlay[data-weather='snow'] .fall {
+  background:
+    radial-gradient(circle at 9px 15px, #fff 2px, transparent 3px),
+    radial-gradient(circle at 30px 59px, #fff8 1.5px, transparent 2.5px),
+    radial-gradient(circle at 51px 89px, #fff 3px, transparent 4px);
+  background-size: 67px 108px;
+  animation-duration: 4.5s;
+}
+
+.overlay[data-weather='snow'] .fall + .fall { background-position: 31px 23px; }
+
+@keyframes fall {
+  to { translate: 0 108px; }
+}
+
+.rainbow {
+  position: absolute;
+  inset: 5% 8% auto;
+  height: 62%;
+  background: radial-gradient(ellipse 50% 100% at 50% 100%,
+    transparent 72%, #ab74ffad 73% 76%, #66b5ffad 76% 80%, #75f184ad 80% 84%,
+    #ffe569b8 84% 88%, #ffb662b8 88% 92%, #ff777cad 92% 96%, transparent 97%);
+  mask-image: linear-gradient(#000 65%, transparent);
+  animation: rainbow 6.5s ease both;
+}
+
+@keyframes rainbow {
+  0%, 100% { opacity: 0; }
+  12%, 72% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fall, .rainbow { animation: none; }
+}

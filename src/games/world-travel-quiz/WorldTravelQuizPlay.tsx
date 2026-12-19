@@ -9,7 +9,7 @@ import { playCorrectSound } from '../../utils/quizSound'
 import { SpeechToggle, useQuestionSpeech } from '../../speech'
 import { coursesForRegion } from './data/travelCourses'
 import WorldTravelMap from './map/WorldTravelMap'
-import { generateTravelQuestions } from './questionGenerator'
+import { generateTravelQuestions, sampleTravelRandom } from './questionGenerator'
 import { QUESTION_COUNT, isAnswerMode, isTravelRegion, type AnswerMode, type TravelCourse, type TravelPhase, type TravelRegion } from './types'
 import styles from './WorldTravelQuizPlay.module.css'
 
@@ -23,9 +23,9 @@ function TravelGame({ region, answerMode }: { region: TravelRegion; answerMode: 
   const navigate = useNavigate()
   const [course] = useState<TravelCourse>(() => {
     const choices = coursesForRegion(region)
-    return choices[Math.floor(Math.random() * choices.length)]
+    return choices[Math.floor(sampleTravelRandom() * choices.length)]
   })
-  const [questions] = useState(() => generateTravelQuestions(course, Math.random, answerMode === 'flag' ? countries : undefined))
+  const [questions] = useState(() => generateTravelQuestions(course, sampleTravelRandom, answerMode === 'flag' ? countries : undefined))
   const [index, setIndex] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [correctCount, setCorrectCount] = useState(0)

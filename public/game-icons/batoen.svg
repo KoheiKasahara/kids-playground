@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="cream" x2="0.18" y2="1">
+      <stop stop-color="#fffcdc"/>
+      <stop offset=".62" stop-color="#ffe2a6"/>
+      <stop offset="1" stop-color="#ffc276"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="translate(45 50) scale(1.07) translate(-50 -50)">
+        <g transform="rotate(39 50 50)">
+          <path d="M38 68V17Q38 10 50 10Q62 10 62 17V68L50 91Z" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M38 67H62L50 91Z" fill="url(#cream)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M40 26H60M48 83H52" fill="none" stroke="#19274b" stroke-width="4"/>
+          <path d="M45 34v23" fill="none" stroke="#fff" stroke-width="4"/>
+        </g>
+      </g>
+      <g transform="translate(53 50) scale(1.07) translate(-50 -50)">
+        <g transform="rotate(-39 50 50)">
+          <path d="M38 68V17Q38 10 50 10Q62 10 62 17V68L50 91Z" fill="url(#red)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M38 67H62L50 91Z" fill="url(#cream)" stroke="#19274b" stroke-width="2.6"/>
+          <path d="M40 26H60M48 83H52" fill="none" stroke="#19274b" stroke-width="4"/>
+          <path d="M45 34v23" fill="none" stroke="#fff" stroke-width="4"/>
+        </g>
+      </g>
+      <g transform="translate(50 50)">
+        <path d="M0 -10Q1 -2 9 0Q1 2 0 10Q-2 2 -9 0Q-2 -2 0 -10Z" fill="url(#gold)"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

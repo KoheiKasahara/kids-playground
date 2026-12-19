@@ -3,15 +3,18 @@
 
 import {
   FAR_H, FAR_W, MID_H, MID_W, NEAR_H, NEAR_W, Pix, SKY_H, SKY_Y0, aurora, bubbleSprite, celestial, cloud, decoSprites,
-  farStrip, helmetSprite, medalFrames, midStrip, nearStrip, pack, platformTile, propSprite, rockTile, skyStrip, starField, type Star,
+  farStrip, helmetSprite, liftSprite, medalFrames, midStrip, nearStrip, pack, platformTile, propSprite, raftSprite, rockTile, skyStrip, starField,
+  type Star,
 } from './art'
 import { bayer, hash2, makeCanvas, mixHex, rng, spriteCanvas, type Img } from './pixel'
 import {
-  ALIEN, ALIEN_PAL, BAT, BAT_PAL, BEE, BEE_PAL, BEETLE, BEETLE_PAL, BLOCK, BLOCK_PAL, BLOCK_USED, BLOCK_USED_PAL, BUNNY, BUNNY_POSES, CARROT, CARROT_PAL, CRAB,
-  CRAB_PAL, FISH, FISH_PAL, GULL, GULL_PAL, HAWK_PAL, MOON_SNAIL_PAL, OCTOPUS, OCTOPUS_PAL, OWL, OWL_PAL, PENGUIN, PENGUIN_PAL, SNAIL, SNAIL_PAL, SPRING,
-  SPRING_PAL, SPRING_SQUASH, UFO, UFO_PAL, type BunnyPose,
+  ALIEN, ALIEN_PAL, BALLOON, BALLOON_PALS, BAT, BAT_PAL, BEE, BEE_PAL, BEETLE, BEETLE_PAL, BLOCK, BLOCK_PAL, BLOCK_USED, BLOCK_USED_PAL, BUNNY, BUNNY_POSES,
+  BUTTERFLY, BUTTERFLY_PAL, CARROT, CARROT_PAL, CRAB, CRAB_PAL, FISH, FISH_PAL, FROG, FROG_PAL, GULL, GULL_PAL, PARROT_PAL, HAWK_PAL, JELLY, JELLY_PAL, MOON_SNAIL_PAL, OCTOPUS,
+  OCTOPUS_PAL, OWL, OWL_PAL, PENGUIN, PENGUIN_PAL, SNAIL, SNAIL_PAL, SPRING, SPRING_PAL, SPRING_SQUASH, UFO, UFO_PAL, type BunnyPose,
 } from './sprites'
-import { stageRows, GROUND_Y, HERO_H, HERO_W, ROWS, TILE, WORLD_H, cellAt, type World, type WorldEvent } from './world'
+import {
+  stageRows, BALLOON_H, BALLOON_STRING, BALLOON_W, GROUND_Y, HERO_H, HERO_W, PLATFORM_W, ROWS, TILE, WORLD_H, cellAt, type World, type WorldEvent,
+} from './world'
 import { THEMES, type Theme } from './theme'
 import type { StageEnv } from './stages'
 
@@ -31,7 +34,8 @@ export function cameraTarget(world: World, w: number, h: number): Cam {
   const lead = Math.max(40, Math.min(120, Math.round(w * .28)))
   const x = Math.max(0, Math.min(world.width - w, world.hero.x - lead))
   const base = baseTop(h)
-  const y = Math.min(base, world.hero.y - 26)
+  // ふうせんに つかまって いる ときは、あたまの うえの ふうせんまで みせる。
+  const y = Math.min(base, world.hero.y - (world.hero.balloon ? 46 : 26))
   return { x, y }
 }
 
@@ -55,6 +59,7 @@ export function createFx(env: StageEnv = 'land'): Fx {
 
 const SPARK = ['#ffffff', '#fff6a0', '#ffd23c', '#ffb0c8']
 const CONFETTI = ['#ff5a6a', '#ffd23c', '#5ad0ff', '#7ce06a', '#ff9ad8', '#ffffff']
+const SPRINKLES = ['#ff5a8a', '#ffe070', '#5ac8f0', '#7ae070', '#b890ff', '#ffffff']
 
 export function spawnFx(fx: Fx, event: WorldEvent, frame: number) {
   const r = rng(frame * 31 + ('x' in event ? Math.floor(event.x) : 0))
@@ -114,6 +119,30 @@ export function spawnFx(fx: Fx, event: WorldEvent, frame: number) {
     case 'spring':
       for (let i = 0; i < 6; i++) add({ kind: 'line', x: event.x - 6 + i * 2.4, y: event.y - 4, vx: 0, vy: -2.4 - r(), max: 12, color: '#ffffff', size: 1 })
       break
+    case 'balloon':
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * Math.PI * 2
+        add({ kind: 'spark', x: event.x, y: event.y, vx: Math.cos(a) * 1.1, vy: Math.sin(a) * 1.1, max: 18, color: SPARK[i % 4], size: 1 })
+      }
+      break
+    case 'ride':
+      // いかだは みずしぶき、リフトは はっぱが ふわり。
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 ? 1 : -1
+        add({ kind: 'spark', x: event.x + side * (4 + i), y: event.y, vx: side * (.4 + r() * .5), vy: -1 - r() * .8, max: 16, color: event.y >= GROUND_Y - 1 ? '#c8f4ff' : '#8ad848', size: 1 })
+      }
+      break
+    case 'letgo':
+      for (let i = 0; i < 4; i++) add({ kind: 'spark', x: event.x - 3 + i * 2, y: event.y, vx: (i - 1.5) * .3, vy: -.6, max: 14, color: '#ffffff', size: 1 })
+      break
+    case 'pop':
+      add({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, max: 16, color: '#ffffff', size: 1 })
+      for (let i = 0; i < 14; i++) {
+        const a = i / 14 * Math.PI * 2, s = 1 + r() * 1.4
+        add({ kind: 'confetti', x: event.x, y: event.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - .5, max: 34 + r() * 16, color: CONFETTI[i % CONFETTI.length], size: 1 })
+      }
+      fx.shake = 4
+      break
     case 'rescue':
       add({ kind: 'ring', x: event.x, y: event.y, vx: 0, vy: 0, max: 18, color: '#dff8ff', size: 1 })
       for (let i = 0; i < 10; i++) {
@@ -163,6 +192,8 @@ export function updateFx(fx: Fx, world: World) {
 // ---------------- ステージの 絵 ----------------
 
 const LEVEL_H = 272
+/** かわの すいめんは じめんの うえより すこし した。 */
+const WATER_DROP = 3
 
 export class Scene {
   readonly theme: Theme
@@ -185,6 +216,9 @@ export class Scene {
   private medal: Img[]
   private bubble: Img | null
   private helmet: Img | null
+  private balloons: (Img | null)[]
+  private raft: Img | null
+  private lift: Img | null
   private buffer: { canvas: Img; ctx: CanvasRenderingContext2D } | null = null
 
   constructor(world: World) {
@@ -207,10 +241,11 @@ export class Scene {
     this.spring = [spriteCanvas(SPRING, SPRING_PAL), spriteCanvas(SPRING_SQUASH, SPRING_PAL)]
     const walker = {
       snail: [SNAIL, SNAIL_PAL], crab: [CRAB, CRAB_PAL], penguin: [PENGUIN, PENGUIN_PAL], beetle: [BEETLE, BEETLE_PAL], moonSnail: [SNAIL, MOON_SNAIL_PAL],
-      octopus: [OCTOPUS, OCTOPUS_PAL], alien: [ALIEN, ALIEN_PAL],
+      octopus: [OCTOPUS, OCTOPUS_PAL], alien: [ALIEN, ALIEN_PAL], jelly: [JELLY, JELLY_PAL], frog: [FROG, FROG_PAL],
     } as const
     const flyer = {
       bee: [BEE, BEE_PAL], gull: [GULL, GULL_PAL], owl: [OWL, OWL_PAL], hawk: [GULL, HAWK_PAL], bat: [BAT, BAT_PAL], fish: [FISH, FISH_PAL], ufo: [UFO, UFO_PAL],
+      butterfly: [BUTTERFLY, BUTTERFLY_PAL], parrot: [GULL, PARROT_PAL],
     } as const
     const [wf, wp] = walker[world.stage.walker]
     const [ff, fp] = flyer[world.stage.flyer]
@@ -219,6 +254,9 @@ export class Scene {
     this.medal = medalFrames()
     this.bubble = bubbleSprite()
     this.helmet = world.stage.env === 'moon' ? helmetSprite() : null
+    this.balloons = world.balloons.length ? BALLOON_PALS.map(p => spriteCanvas(BALLOON, p)) : []
+    this.raft = world.platforms.some(p => p.kind === 'raft') ? raftSprite(theme, PLATFORM_W) : null
+    this.lift = world.platforms.some(p => p.kind === 'lift') ? liftSprite(theme, PLATFORM_W) : null
     this.level = buildLevel(world, theme)
   }
 
@@ -321,7 +359,9 @@ export class Scene {
       const img = this.spring[s.t > 6 ? 1 : 0]
       if (img) ctx.drawImage(img, s.x, s.y + (s.t > 0 && s.t <= 6 ? -1 : 0))
     }
+    this.drawPlatforms(ctx, world, time, cx, cy, w)
     this.drawPickups(ctx, world, time, cx, w)
+    this.drawBalloons(ctx, world, time, cx, w)
     this.drawEnemies(ctx, world, cx, w)
     this.drawHero(ctx, world, time)
     this.drawParticles(ctx, fx)
@@ -485,6 +525,79 @@ export class Scene {
     }
   }
 
+  /** いかだ・リフトと、かわの なみ（すいめんは じめんより すこし した）。 */
+  private drawPlatforms(ctx: CanvasRenderingContext2D, world: World, time: number, cx: number, cy: number, w: number) {
+    const water = this.theme.water
+    if (!water) return
+    const surface = GROUND_Y + WATER_DROP
+    // すいめんの きらきら（ゆっくり ながれる）。
+    for (let c = Math.max(0, Math.floor(cx / TILE)); c <= Math.min(world.cols - 1, Math.floor((cx + w) / TILE)); c++) {
+      if (cellAt(world, c, 8) !== '~') continue
+      for (let k = 0; k < 3; k++) {
+        const x = c * TILE + Math.floor(((k * 6 + time * 6 + hash2(c, k, 2) * 16) % 16))
+        const y = surface + 2 + k * 4 + Math.round(Math.sin(time * 2 + c + k) * 1)
+        ctx.fillStyle = k === 0 ? water[0] : water[1]
+        ctx.fillRect(x, y, k === 0 ? 3 : 2, 1)
+      }
+    }
+    for (const p of world.platforms) {
+      if (p.x < cx - p.w - 8 || p.x > cx + w + 8) continue
+      const x = Math.round(p.x), y = Math.round(p.y)
+      if (p.kind === 'lift') {
+        // リフトを つる つる。がめんの うえまで のびる。
+        for (const vx of [x + 5, x + p.w - 6]) {
+          for (let vy = cy - 2; vy < y; vy++) {
+            ctx.fillStyle = (vy & 3) === 0 ? '#2a7a34' : '#3e9a3e'
+            ctx.fillRect(vx, vy, 1, 1)
+            if ((vy + vx) % 7 === 0) { ctx.fillStyle = '#7ad04e'; ctx.fillRect(vx + ((vy >> 3) % 2 ? 1 : -1), vy, 1, 1) }
+          }
+        }
+        if (this.lift) ctx.drawImage(this.lift, x, y - 2)
+        continue
+      }
+      // いかだは すこし しずんで、ゆらゆら する。
+      const bob = Math.round(Math.sin(time * 3 + p.id) * .6)
+      if (this.raft) ctx.drawImage(this.raft, x, y + bob)
+      ctx.globalAlpha = .55
+      ctx.fillStyle = water[2]
+      ctx.fillRect(x, surface + 4, p.w, y + bob + 10 - (surface + 4))
+      ctx.globalAlpha = 1
+      // まえと うしろの なみ。
+      const moving = Math.abs(p.dx) > .2
+      ctx.fillStyle = water[0]
+      ctx.fillRect(x - 2, surface + 2, 2, 1)
+      ctx.fillRect(x + p.w, surface + 2, 2, 1)
+      if (moving) {
+        const back = p.dx > 0 ? x - 6 : x + p.w + 2
+        const phase = Math.floor(time * 8) % 3
+        ctx.fillRect(back + phase, surface + 3, 3, 1)
+      }
+    }
+  }
+
+  /** ふうせんと ひも（つかまって いる ときは うさぎの てまで のびる）。 */
+  private drawBalloons(ctx: CanvasRenderingContext2D, world: World, time: number, cx: number, w: number) {
+    const { hero } = world
+    for (const b of world.balloons) {
+      if (b.x < cx - 24 || b.x > cx + w + 8) continue
+      const img = this.balloons[b.color]
+      const kx = Math.round(b.x + BALLOON_W / 2), ky = Math.round(b.y + BALLOON_H)
+      ctx.fillStyle = '#6a4a6a'
+      if (b.state === 'held') {
+        // ひもは ふうせんの むすびめから うさぎの てへ。
+        const hx = Math.round(hero.x + HERO_W / 2 + 1), hy = Math.round(hero.y + 3)
+        const steps = Math.max(1, Math.abs(hy - ky))
+        for (let i = 0; i <= steps; i++) ctx.fillRect(Math.round(kx + (hx - kx) * i / steps), ky + Math.round((hy - ky) * i / steps), 1, 1)
+      } else {
+        for (let i = 0; i < BALLOON_STRING; i++) {
+          const sway = Math.round(Math.sin(time * 3 + b.id + i * .35) * (i / BALLOON_STRING) * 1.6)
+          ctx.fillRect(kx + sway, ky + i, 1, 1)
+        }
+      }
+      if (img) ctx.drawImage(img, Math.round(b.x), Math.round(b.y))
+    }
+  }
+
   private drawEnemies(ctx: CanvasRenderingContext2D, world: World, cx: number, w: number) {
     for (const e of world.enemies) {
       if (e.x < cx - 24 || e.x > cx + w + 8) continue
@@ -508,6 +621,8 @@ export class Scene {
     else if (hero.stun > 0) pose = 'hurt'
     else if (world.state === 'ready') pose = Math.floor(time * 1.2) % 4 === 3 ? 'blink' : 'stand'
     else if ((world.state === 'goal' && world.stateT > 50) || world.state === 'done') pose = 'cheer'
+    else if (hero.balloon) pose = 'jump'
+    else if (hero.waiting && hero.onGround) pose = Math.floor(time * 1.2) % 4 === 3 ? 'blink' : 'stand'
     else if (!hero.onGround && hero.air > 2) pose = hero.vy < 0 ? 'jump' : 'fall'
     else if (hero.blocked > 0) pose = (['run0', 'run1'] as const)[Math.floor(world.frame / 10) % 2]
     else pose = (['run0', 'run1', 'run2', 'run3'] as const)[Math.floor(hero.run / 7) % 4]
@@ -594,13 +709,13 @@ export class Scene {
 
   private drawWeather(ctx: CanvasRenderingContext2D, fx: Fx, w: number, h: number, time: number, cx: number) {
     const kind = this.theme.weather
-    const want = kind === 'snow' ? Math.round(w * h / 900) : kind === 'petals' || kind === 'dust' || kind === 'bubbles' ? Math.round(w * h / 5200) : Math.round(w * h / 4200)
+    const want = kind === 'snow' ? Math.round(w * h / 900) : kind === 'petals' || kind === 'dust' || kind === 'bubbles' || kind === 'sprinkles' || kind === 'leaves' ? Math.round(w * h / 5200) : Math.round(w * h / 4200)
     const r = rng(fx.weather.length * 13 + Math.floor(time * 10))
     while (fx.weather.length < want) {
       fx.weather.push({
         x: r() * (w + 40), y: r() * h,
         vx: kind === 'snow' ? -.2 - r() * .3 : kind === 'dust' ? -.6 - r() * .6 : kind === 'bubbles' ? -.05 : kind === 'stardust' ? -.08 - r() * .1 : -.3 - r() * .4,
-        vy: kind === 'snow' ? .25 + r() * .45 : kind === 'petals' ? .15 + r() * .25 : kind === 'dust' ? .02 + r() * .06 : kind === 'bubbles' ? -.25 - r() * .45 : kind === 'stardust' ? -.02 - r() * .04 : -.05 - r() * .1,
+        vy: kind === 'snow' ? .25 + r() * .45 : kind === 'petals' ? .15 + r() * .25 : kind === 'sprinkles' || kind === 'leaves' ? .2 + r() * .3 : kind === 'dust' ? .02 + r() * .06 : kind === 'bubbles' ? -.25 - r() * .45 : kind === 'stardust' ? -.02 - r() * .04 : -.05 - r() * .1,
         phase: r() * 6, size: kind === 'bubbles' ? 1 + Math.floor(r() * r() * 3) : r() < .3 ? 2 : 1,
       })
     }
@@ -619,6 +734,18 @@ export class Scene {
         const flip = Math.sin(time * 3 + p.phase) > 0
         ctx.fillStyle = flip ? '#ffc0d4' : '#ff90b0'
         ctx.fillRect(x, y, flip ? 2 : 1, 1)
+      } else if (kind === 'leaves') {
+        // ちいさな はっぱが ひらひら おちてくる。
+        const flip = Math.sin(time * 2.5 + p.phase)
+        ctx.fillStyle = p.size > 1 ? '#8ad848' : '#4aa83a'
+        if (flip > .3) ctx.fillRect(x, y, 3, 1)
+        else if (flip > -.3) { ctx.fillRect(x, y, 2, 1); ctx.fillRect(x + 1, y + 1, 1, 1) }
+        else ctx.fillRect(x + 1, y, 1, 2)
+      } else if (kind === 'sprinkles') {
+        // カラースプレーが くるくる まわりながら ふってくる。
+        const flip = Math.sin(time * 4 + p.phase) > 0
+        ctx.fillStyle = SPRINKLES[Math.floor(p.phase * 10) % SPRINKLES.length]
+        ctx.fillRect(x, y, flip ? 2 : 1, flip ? 1 : 2)
       } else if (kind === 'dust') {
         ctx.fillStyle = p.size > 1 ? '#f4dcc0' : '#d8b494'
         ctx.fillRect(x, y, p.size, 1)
@@ -734,6 +861,23 @@ function buildLevel(world: World, theme: Theme): Img | null {
     }
   }
 
+  // かわの みず（すいめんから したへ だんだん ふかい いろ）。
+  const water = theme.water
+  if (water) {
+    const surface = GROUND_Y + WATER_DROP
+    for (let c = 0; c < world.cols; c++) {
+      if (cellAt(world, c, 8) !== '~') continue
+      for (let y = surface; y < LEVEL_H; y++) {
+        const depth = y - surface
+        ctx.fillStyle = depth === 0 ? water[0] : depth < 3 ? water[1] : water[3]
+        ctx.fillRect(c * TILE, y, TILE, 1)
+        if (depth < 3 || depth >= 26) continue
+        ctx.fillStyle = water[2]
+        for (let x = c * TILE; x < (c + 1) * TILE; x++) if (bayer(x, y) > (depth - 3) / 23) ctx.fillRect(x, y, 1, 1)
+      }
+    }
+  }
+
   // のれる あしば と いわ
   for (let row = 0; row < ROWS; row++) {
     for (let c = 0; c < world.cols; c++) {
@@ -785,7 +929,9 @@ function paintGround(world: World, theme: Theme): Img | null {
     while (row > 0 && isGround(c, row - 1)) row--
     surface[c] = row * TILE
   }
-  const soft = kind === 'snow' || kind === 'cloud'
+  const soft = kind === 'snow' || kind === 'cloud' || kind === 'frosting'
+  const sprinkles = SPRINKLES.slice(0, 5).map(c => pack(c))
+  const jam = pack('#e8406a')
   const sandy = kind === 'sand' || kind === 'rock' || kind === 'seabed' || kind === 'moon'
   const topDepth = (x: number) => (soft ? 5 : sandy ? 3 : 4) + (hash2(x, 0, 1) < .4 ? 1 : 0) + (hash2(x >> 1, 0, 2) < .2 ? 1 : 0)
   for (let x = 0; x < world.width; x++) {
@@ -794,7 +940,10 @@ function paintGround(world: World, theme: Theme): Img | null {
     const gd = topDepth(x)
     // ゆきは つららの ように、くもは まるい もこもこに たれる。
     const puff = ((x % 12) - 5.5) / 6
+    // クリームは ところどころ ながく とろーっと たれる。
+    const seg = Math.floor(x / 7), segK = ((x % 7) - 3) / 3.5
     const drip = kind === 'cloud' ? Math.round(Math.sqrt(Math.max(0, 1 - puff * puff)) * 4)
+      : kind === 'frosting' ? Math.round(Math.sqrt(Math.max(0, 1 - segK * segK)) * (1 + hash2(seg, c, 4) * 6))
       : soft ? Math.max(0, Math.round(Math.sin(x * .55 + hash2(c, 1, 3) * 6) * 2 + hash2(x, 5, 3) * 2)) : 0
     for (let y = 0; y < LEVEL_H; y++) {
       const row = Math.floor(y / TILE)
@@ -849,8 +998,19 @@ function paintGround(world: World, theme: Theme): Img | null {
       if (depth > 3 && hash2(bx, by, 5) < .17) {
         const px = bx * 8 + 1 + Math.floor(hash2(bx, by, 6) * 4), py = by * 8 + 1 + Math.floor(hash2(bx, by, 7) * 4)
         const dx = x - px, dy = y - py
-        if (dx >= 0 && dx < 3 && dy >= 0 && dy < 2) color = dy === 0 && dx < 2 ? pebL : pebD
+        if (kind === 'frosting') {
+          // スポンジに まざった カラースプレー（よこ むき・たて むき）。
+          const tall = hash2(bx, by, 8) < .5
+          if (dx >= 0 && dy >= 0 && (tall ? dx < 1 && dy < 2 : dx < 2 && dy < 1)) color = sprinkles[Math.floor(hash2(bx, by, 9) * sprinkles.length)]
+        } else if (dx >= 0 && dx < 3 && dy >= 0 && dy < 2) color = dy === 0 && dx < 2 ? pebL : pebD
         else if (dx >= 0 && dx < 3 && dy === 2) color = dirt[Math.min(dirt.length - 1, idx + 1)]
+      }
+      // ケーキの だんの あいだの クリームと ジャム。
+      if (kind === 'frosting' && depth > 6) {
+        const band = (depth + Math.round(Math.sin(x * .15) * 1.2)) % 30
+        if (band === 19) color = top[3]
+        else if (band === 20 || band === 21) color = top[1]
+        else if (band === 22) color = jam
       }
       // つきの じめんの ちいさな クレーター。
       if (kind === 'moon' && depth < 12) {
@@ -864,7 +1024,7 @@ function paintGround(world: World, theme: Theme): Img | null {
         }
       }
       // ちそうの すじ
-      if ((y + Math.round(Math.sin(x * .19 + c) * 1.5)) % 17 === 0 && hash2(x >> 2, y, 7) < .55 && depth > 4) color = dirt[Math.min(dirt.length - 1, idx + 1)]
+      if (kind !== 'frosting' && (y + Math.round(Math.sin(x * .19 + c) * 1.5)) % 17 === 0 && hash2(x >> 2, y, 7) < .55 && depth > 4) color = dirt[Math.min(dirt.length - 1, idx + 1)]
       pix.set(x, y, color)
     }
   }

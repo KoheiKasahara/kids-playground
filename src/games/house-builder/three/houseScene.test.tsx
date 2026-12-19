@@ -341,3 +341,26 @@ test('そとで ズームして まわしても、へやに はいると いつ�
   expect(lastScene().getObjectByName(`room-${living.id}`)).toBeDefined()
   active.scene.dispose()
 })
+
+test('フロアぜんたい 3D では そとかべを ひくくし、へやを タップすると その へやID を しらせる', () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  const { design, living } = designWithRooms()
+  const { host, callbacks, scene } = setup(design, { kind: 'floor', floor: 0 })
+  flush(performance.now())
+  const floorRoot = lastScene().getObjectByName('floor-view-0')!
+  expect(floorRoot).toBeDefined()
+  const roomObj = lastScene().getObjectByName(`floor-room-${living.id}`)!
+  expect(roomObj).toBeDefined()
+  const pt = screenOf(roomObj)
+  pointer(host, 'pointerdown', pt.x, pt.y)
+  pointer(host, 'pointerup', pt.x, pt.y)
+  expect(callbacks.spot).toHaveBeenLastCalledWith({ kind: 'floor-room', roomId: living.id })
+
+  const geo = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose')
+  scene.show(design, { kind: 'room', roomId: living.id })
+  expect(geo).toHaveBeenCalled()
+  flush(performance.now())
+  expect(lastScene().getObjectByName('floor-view-0')).toBeUndefined()
+  expect(lastScene().getObjectByName(`room-${living.id}`)).toBeDefined()
+  scene.dispose()
+})

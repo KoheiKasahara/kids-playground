@@ -288,6 +288,8 @@ export function farStrip(theme: Theme): Img | null {
     return pix.done()
   }
   if (kind === 'reef') return reefStrip(pix, pc, snow.map(c => pack(c)), haze)
+  if (kind === 'cakes') return cakeStrip(pix, pc, snow.map(c => pack(c)), haze)
+  if (kind === 'falls') return fallsStrip(pix, pc, snow.map(c => pack(c)), haze)
   const peaks = kind === 'peaks'
   const lunar = kind === 'lunar'
   const ridge = new Float32Array(FAR_W)
@@ -413,6 +415,94 @@ function reefStrip(pix: Pix, pc: number[], light: number[], haze: number): Img {
       if (depth > 6 && hash2(x >> 2, y >> 2, 3) < .06 && ((x & 3) + (y & 3)) % 3 === 0) color = pc[3]
       if (y > FAR_H - 18 && (y - (FAR_H - 18)) / 18 > bayer(x, y)) color = haze
       pix.set(x, y, color)
+    }
+  }
+  return pix.done()
+}
+
+/** とおくに ならぶ おおきな ケーキ（だんの うえに クリームが たれて、てっぺんに いちご）。 */
+function cakeStrip(pix: Pix, pc: number[], cream: number[], haze: number): Img {
+  const r = rng(23)
+  const base = FAR_H - 12
+  for (let x = 0; x < FAR_W; x++) {
+    const top = Math.round(base - 2 - loopNoise(x / 30, FAR_W / 30, 4) * 6)
+    for (let y = top; y < FAR_H; y++) pix.set(x, y, y - top < 1 ? pc[1] : pc[ditherIndex((y - top) / 14, 2, x, y) + 2])
+  }
+  const cakes = Array.from({ length: 7 }, (_, i) => ({ x: i * FAR_W / 7 + r() * 30, w: 26 + r() * 22, tiers: 1 + Math.floor(r() * 3), id: i }))
+  for (const cake of cakes) {
+    let bottom = base + 2
+    for (let t = 0; t < cake.tiers; t++) {
+      const half = cake.w / 2 * (1 - t * .3)
+      const th = 16 - t * 3
+      const top = bottom - th
+      for (let dx = -Math.floor(half); dx <= half; dx++) {
+        const x = (Math.round(cake.x + dx) + FAR_W) % FAR_W
+        const drip = 3 + Math.floor(hash2(Math.round(cake.x + dx) >> 1, t, cake.id) * 4)
+        for (let y = top; y < bottom; y++) {
+          const d = y - top
+          const lit = dx < -half * .35
+          let color = lit ? pc[0] : dx < half * .45 ? pc[1] : pc[2]
+          if (d < drip) color = lit || d === 0 ? cream[0] : cream[1]
+          pix.set(x, y, color)
+        }
+      }
+      bottom = top
+    }
+    // てっぺんの いちご。
+    const cx = Math.round(cake.x)
+    for (const [dx, dy] of [[0, -1], [1, -1], [-1, -2], [0, -2], [1, -2], [2, -2], [0, -3], [1, -3]]) pix.set((cx + dx + FAR_W) % FAR_W, bottom + dy, cream[2])
+    pix.set((cx + FAR_W) % FAR_W, bottom - 3, cream[0])
+  }
+  for (let y = FAR_H - 16; y < FAR_H; y++) {
+    for (let x = 0; x < FAR_W; x++) if (pix.has(x, y) && (y - (FAR_H - 16)) / 16 > bayer(x, y)) pix.set(x, y, haze)
+  }
+  return pix.done()
+}
+
+/** ジャングルの がけと、がけから おちる たき。 */
+function fallsStrip(pix: Pix, pc: number[], water: number[], haze: number): Img {
+  const r = rng(29)
+  const ridge = new Float32Array(FAR_W)
+  for (let x = 0; x < FAR_W; x++) ridge[x] = FAR_H - (14 + loopNoise(x / 22, FAR_W / 22, 3) * 6)
+  const cliffs = Array.from({ length: 6 }, (_, i) => ({ x: i * FAR_W / 6 + r() * 30, w: 36 + r() * 30, h: 46 + r() * 30 }))
+  for (const cliff of cliffs) {
+    const half = cliff.w / 2
+    for (let dx = -Math.ceil(half); dx <= half; dx++) {
+      const x = (Math.round(cliff.x + dx) + FAR_W) % FAR_W
+      const k = Math.abs(dx) / half
+      const top = FAR_H - cliff.h * (k < .78 ? 1 : 1 - (k - .78) / .22 * .55) + loopNoise(x / 5, FAR_W / 5, 4) * 3
+      ridge[x] = Math.min(ridge[x], top)
+    }
+  }
+  for (let x = 0; x < FAR_W; x++) {
+    const top = Math.round(ridge[x])
+    const slope = ridge[(x + 2) % FAR_W] - ridge[(x - 2 + FAR_W) % FAR_W]
+    for (let y = Math.max(0, top); y < FAR_H; y++) {
+      const depth = y - top
+      // てっぺんは もりの みどり、その したは しまもようの いわはだ。
+      const canopy = 3 + Math.round(loopNoise(x / 3, FAR_W / 3, 5) * 3)
+      let color = depth < canopy ? (depth < 1 || (slope > 0 && bayer(x, y) < .5) ? pc[0] : pc[1]) : slope < -1 ? pc[1] : pc[2]
+      if (depth >= canopy && (y + Math.round(loopNoise(x / 12, FAR_W / 12, 6) * 3)) % 7 === 0) color = pc[3]
+      if (y > FAR_H - 16 && (y - (FAR_H - 16)) / 16 > bayer(x, y)) color = haze
+      pix.set(x, y, color)
+    }
+  }
+  // たき（しろい すじが ながれ、したは しぶきで けむる）。
+  for (const cliff of cliffs.slice(0, 5)) {
+    const fx = Math.round(cliff.x + (r() - .5) * cliff.w * .3), fw = 3 + Math.floor(r() * 4)
+    const top = Math.round(ridge[(fx + FAR_W) % FAR_W]) + 2
+    for (let y = top; y < FAR_H - 6; y++) {
+      for (let dx = 0; dx < fw; dx++) {
+        const x = (fx + dx + FAR_W) % FAR_W
+        const streak = (y + dx * 5 + (dx * dx) * 3) % 9
+        pix.set(x, y, dx === 0 || dx === fw - 1 ? water[2] : streak < 3 ? water[0] : water[1])
+      }
+    }
+    for (let y = FAR_H - 12; y < FAR_H - 3; y++) {
+      for (let dx = -5; dx < fw + 5; dx++) {
+        const d = Math.hypot((dx - fw / 2) / (fw / 2 + 5), (y - (FAR_H - 7)) / 5)
+        if (d < 1 && bayer(fx + dx, y) < 1 - d) pix.set((fx + dx + FAR_W) % FAR_W, y, water[0])
+      }
     }
   }
   return pix.done()
@@ -581,6 +671,115 @@ export function midStrip(theme: Theme): Img | null {
     }
     return pix.done()
   }
+  if (kind === 'lollipops') {
+    // ぺろぺろキャンディが にょきにょき はえた みどりの おか と、まるい グミ。
+    const hill = (x: number) => MID_H - (14 + loopNoise(x / 60, MID_W / 60, 5) * 12)
+    const pops = Array.from({ length: 13 }, () => ({ x: r() * MID_W, h: 26 + r() * 40, rad: 6 + r() * 5, color: accent[Math.floor(r() * 4)] }))
+    pops.sort((a, b) => b.h - a.h)
+    const wrap = (x: number) => (Math.round(x) + MID_W) % MID_W
+    for (const p of pops) {
+      const base = hill(p.x) + 2
+      const cy = base - p.h
+      for (let y = Math.round(cy); y < base; y++) {
+        pix.set(wrap(p.x), y, pack(accent[4]))
+        pix.set(wrap(p.x + 1), y, pack('#d8c8dc'))
+      }
+      const rim = pack(mixHex(p.color, '#000000', .3)), main = pack(p.color), white = pack('#ffffff')
+      for (let y = Math.floor(cy - p.rad); y <= cy + p.rad; y++) {
+        for (let x = Math.floor(p.x - p.rad); x <= p.x + p.rad; x++) {
+          const d = Math.hypot(x - p.x, y - cy)
+          if (d > p.rad) continue
+          const swirl = ((Math.atan2(y - cy, x - p.x) / (Math.PI * 2) + d / p.rad * 1.4) % 1 + 1) % 1
+          let color = d > p.rad - 1 ? rim : swirl < .5 ? main : white
+          if (x - p.x + y - cy < -p.rad * .9 && d < p.rad - 1) color = white
+          pix.set(wrap(x), y, color)
+        }
+      }
+    }
+    for (let x = 0; x < MID_W; x++) {
+      const top = Math.round(hill(x))
+      const slope = hill(x + 1) - hill(x - 1)
+      for (let y = top; y < MID_H; y++) {
+        const d = y - top
+        pix.set(x, y, pc[Math.min(4, d < 2 ? (slope > 0 ? 0 : 1) : ditherIndex(Math.min(1, d / 40) * .7 + (slope > 0 ? 0 : .25), 4, x, y) + 1)])
+      }
+    }
+    // おかの うえの グミ。
+    for (let i = 0; i < 18; i++) {
+      const gx = r() * MID_W, rad = 3 + r() * 3, color = accent[Math.floor(r() * 4)]
+      const base = hill(gx) + 3
+      const shades = [pack(mixHex(color, '#ffffff', .45)), pack(color), pack(mixHex(color, '#000000', .25))]
+      for (let y = Math.floor(base - rad * 1.3); y <= base; y++) {
+        for (let x = Math.floor(gx - rad); x <= gx + rad; x++) {
+          const d = Math.hypot(x - gx, (y - base) / 1.3)
+          if (d > rad) continue
+          pix.set(wrap(x), y, shades[x - gx + (y - base) * .5 < -rad * .4 ? 0 : d > rad - 1 ? 2 : 1])
+        }
+      }
+    }
+    return pix.done()
+  }
+  if (kind === 'jungle') {
+    // せの たかい ジャングルの き（まるい はっぱの かたまりと、たれさがる つる）。
+    const hill = (x: number) => MID_H - (16 + loopNoise(x / 70, MID_W / 70, 5) * 14)
+    const wrap = (x: number) => (Math.round(x) + MID_W) % MID_W
+    const bark = pack(accent[3]), barkD = pack(mixHex(accent[3], '#000000', .35))
+    const trees = Array.from({ length: 10 }, () => ({ x: r() * MID_W, h: 50 + r() * 40, rad: 9 + r() * 6 }))
+    trees.sort((a, b) => b.h - a.h)
+    for (const t of trees) {
+      const base = hill(t.x) + 2, top = base - t.h
+      for (let y = Math.round(top); y < base; y++) {
+        const bend = Math.sin((base - y) / t.h * 2.4) * 2
+        for (let dx = -1; dx <= 1; dx++) pix.set(wrap(t.x + bend + dx), y, dx === 1 ? barkD : bark)
+      }
+      const blobs = [{ x: t.x, y: top, r: t.rad }, { x: t.x - t.rad * .9, y: top + t.rad * .45, r: t.rad * .7 }, { x: t.x + t.rad * .9, y: top + t.rad * .4, r: t.rad * .75 }]
+      for (const b of blobs) {
+        for (let y = Math.floor(b.y - b.r); y <= b.y + b.r; y++) {
+          for (let x = Math.floor(b.x - b.r); x <= b.x + b.r; x++) {
+            const d = Math.hypot(x - b.x, (y - b.y) * 1.15)
+            if (d > b.r) continue
+            const k = (x - b.x + y - b.y) / b.r
+            pix.set(wrap(x), y, pc[d > b.r - 1 ? 3 : k < -.5 ? 0 : k < .2 ? (bayer(x, y) < .5 ? 0 : 1) : k < .7 ? 1 : 2])
+          }
+        }
+      }
+      // つる。
+      for (let v = 0; v < 4; v++) {
+        const vx = t.x + (r() - .5) * t.rad * 2.2, len = 8 + r() * 22
+        const vy = top + t.rad * .6
+        for (let k = 0; k < len; k++) {
+          const x = wrap(vx + Math.sin(k * .3) * .8)
+          pix.set(x, Math.round(vy + k), pc[3])
+          if (k % 5 === 3) pix.set((x + 1) % MID_W, Math.round(vy + k), pc[1])
+        }
+      }
+    }
+    for (let x = 0; x < MID_W; x++) {
+      const top = Math.round(hill(x))
+      const slope = hill(x + 1) - hill(x - 1)
+      for (let y = top; y < MID_H; y++) {
+        const d = y - top
+        pix.set(x, y, pc[Math.min(4, d < 2 ? (slope > 0 ? 0 : 1) : ditherIndex(Math.min(1, d / 40) * .7 + (slope > 0 ? 0 : .25), 4, x, y) + 1)])
+      }
+    }
+    // しだの はっぱと はな。
+    for (let i = 0; i < 22; i++) {
+      const fx = r() * MID_W, base = hill(fx) + 2
+      for (let f = -2; f <= 2; f++) {
+        const len = 6 + r() * 5
+        for (let k = 0; k < len; k++) {
+          const t = k / len
+          pix.set(wrap(fx + f * k * .6), Math.round(base - k * (1 - Math.abs(f) * .3) + t * t * Math.abs(f) * 4), pc[f === 0 ? 0 : 1])
+        }
+      }
+    }
+    for (let i = 0; i < 40; i++) {
+      const x = Math.floor(r() * MID_W)
+      const y = Math.round(hill(x)) + 2 + Math.floor(r() * 24)
+      if (y < MID_H) pix.set(x, y, pack(accent[Math.floor(r() * 3)]))
+    }
+    return pix.done()
+  }
   if (kind === 'craters') {
     // なだらかな つきの じめんと、たくさんの クレーター。
     const hill = (x: number) => MID_H - (18 + loopNoise(x / 80, MID_W / 80, 4) * 22 + loopNoise(x / 24, MID_W / 24, 6) * 5)
@@ -671,6 +870,17 @@ export function nearStrip(theme: Theme): Img | null {
       for (let k = 1; k < len; k++) pix.set(x + Math.round(Math.sin(k * .5 + x) * 1), Math.round(top) - k, pack(k > len - 3 ? '#5ad08a' : '#2a8a5a'))
     }
   }
+  if (theme.topKind === 'frosting') {
+    // クリームの おかに カラースプレー。
+    const sprinkles = ['#ff5a8a', '#ffe070', '#5ac8f0', '#7ae070', '#b890ff'].map(c => pack(c))
+    for (let i = 0; i < 90; i++) {
+      const x = Math.floor(r() * NEAR_W)
+      const y = Math.round(NEAR_H - (10 + loopNoise(x / 40, NEAR_W / 40, 12) * 18)) + 2 + Math.floor(r() * 10)
+      const c = sprinkles[i % sprinkles.length]
+      pix.set(x, y, c)
+      pix.set(x + (i % 2), y + 1 - (i % 2), c)
+    }
+  }
   if (theme.topKind === 'moon') {
     for (let i = 0; i < 18; i++) {
       const cx = Math.floor(r() * NEAR_W), rx = 2.5 + r() * 5
@@ -713,6 +923,9 @@ export function platformTile(theme: Theme, part: 'l' | 'm' | 'r' | 's', seed: nu
       if (p.kind === 'metal' && y === 2 && (x === 3 || x === 12)) c = top
       if (p.kind === 'metal' && x === 8 && y > 1 && y < 5) c = dark
       if (p.kind === 'metal' && (y === 5 || y === 6) && c !== outline) c = ((x + y) >> 1) % 2 ? pack('#ffc830') : pack('#2a2a3a')
+      // ビスケット：うえに ピンクの アイシングが たれて、まんなかに あなぼこ。
+      if (p.kind === 'biscuit' && y === 1 + inset && hash2(x >> 1, seed, 3) < .5) c = top
+      if (p.kind === 'biscuit' && y === 4 && x % 5 === 2) c = dark
       pix.set(x, y, c)
     }
     if (p.kind === 'coral' && x > 1 && x < 15 && hash2(x, seed, 4) < .22) {
@@ -727,6 +940,57 @@ export function platformTile(theme: Theme, part: 'l' | 'm' | 'r' | 's', seed: nu
     }
   }
   if (p.kind !== 'ice' && p.kind !== 'coral') for (let x = 1; x < 15; x++) if (hash2(x, 1, seed) < .5) pix.set(x, 8, pack(mixHex(p.outline, '#000000', .2), 90))
+  return pix.done()
+}
+
+/** かわを わたる いかだ（まるたの きりくちが ならび、つるで しばって ある）。 */
+export function raftSprite(theme: Theme, w: number): Img | null {
+  const pix = Pix.create(w, 10)
+  if (!pix) return null
+  const p = theme.platform
+  const [top, light, main, dark, outline] = [p.top, p.light, p.main, p.dark, p.outline].map(c => pack(c))
+  const rope = pack('#e8d48a'), ropeD = pack('#9a8040')
+  for (let x = 0; x < w; x++) {
+    // うえの いた。
+    pix.set(x, 0, x === 0 || x === w - 1 ? outline : top)
+    pix.set(x, 1, x === 0 || x === w - 1 ? outline : light)
+    // まるたの きりくち（6ドットごと）。
+    const lx = x % 6 - 2.5
+    for (let y = 2; y < 10; y++) {
+      const d = Math.hypot(lx, (y - 5.5) * 1.1)
+      let c = d > 3.1 ? (y < 4 ? dark : -1) : d > 2.4 ? outline : d > 1.3 ? main : d > .6 ? light : dark
+      if (c === -1) continue
+      if (y === 9 && d > 2.4) c = outline
+      pix.set(x, y, c)
+    }
+  }
+  for (const rx of [5, w - 7]) for (let y = 0; y < 9; y++) pix.set(rx, y, y % 3 === 1 ? ropeD : rope)
+  return pix.done()
+}
+
+/** つるで つった リフト（きの いたの はしに はっぱ）。 */
+export function liftSprite(theme: Theme, w: number): Img | null {
+  const pix = Pix.create(w, 10)
+  if (!pix) return null
+  const p = theme.platform
+  const [top, light, main, dark, outline] = [p.top, p.light, p.main, p.dark, p.outline].map(c => pack(c))
+  const leaf = [pack('#a8e870'), pack('#5ab844'), pack('#2a7a34')]
+  for (let x = 0; x < w; x++) {
+    const end = x < 2 || x > w - 3
+    for (let y = 2; y < 9; y++) {
+      if (end && y === 2) continue
+      let c = y === 2 || (end && y === 3) ? top : y === 3 ? light : y >= 7 ? dark : main
+      if (x === 0 || x === w - 1 || y === 8) c = outline
+      if (x % 12 === 11 && y > 3 && y < 8) c = dark
+      pix.set(x, y, c)
+    }
+  }
+  // つるの むすびめと はっぱ。
+  for (const cx of [5, w - 6]) {
+    for (const [dx, dy, k] of [[-3, 1, 1], [-2, 0, 0], [-1, 1, 1], [1, 1, 1], [2, 0, 0], [3, 1, 1], [-2, 9, 2], [2, 9, 2], [-1, 9, 1], [1, 9, 1]]) pix.set(cx + dx, dy, leaf[k])
+    pix.set(cx, 1, leaf[2])
+    pix.set(cx, 2, leaf[2])
+  }
   return pix.done()
 }
 
@@ -825,6 +1089,15 @@ export function decoSprites(theme: Theme): Img[] {
     pals.push({ o: '#b8302a', y: '#ff6a4a' })
     list.push(['.oo.', 'owWo', 'oWWo', '.oo.'])
     pals.push({ o: '#8a7aa8', w: '#fff0f4', W: '#e0d0f0' })
+  } else if (theme.deco === 'candies') {
+    for (const [p, P] of [['#ff6a9a', '#c83a6a'], ['#5ac8f0', '#2a88c0'], ['#ffd23a', '#d0901a']]) {
+      list.push(['p.ppp.p', 'ppwPPpp', 'p.ppp.p'])
+      pals.push({ p, P, w: '#ffffff' })
+    }
+    for (const g of ['#7ae070', '#ff8a5a', '#b890ff']) {
+      list.push(['.wg.', 'gggg', 'gggg'])
+      pals.push({ g, w: '#ffffff' })
+    }
   } else if (theme.deco === 'moonrocks') {
     list.push(['.oo.', 'oLlo', 'olmo'])
     pals.push({ o: '#2a2a3c', L: '#f0f0f6', l: '#c4c4d4', m: '#8a8aa2' })
@@ -874,6 +1147,7 @@ export function propSprite(theme: Theme, seed: number): Img | null {
   if (theme.prop === 'none') return null
   if (theme.prop === 'seaweed') return seed % 3 === 0 ? coralSprite(r) : kelpSprite(r)
   if (theme.prop === 'space') return seed % 2 === 0 ? landerSprite() : flagSprite()
+  if (theme.prop === 'candycane') return candyCaneSprite(seed % 2 === 0)
   if (theme.prop === 'cactus') {
     const w = 22, h = 40
     const pix = Pix.create(w, h)
@@ -1122,5 +1396,29 @@ export function bubbleSprite(): Img | null {
   }
   pix.set(Math.round(c + 6), Math.round(c + 5), pack('#ffffff'))
   pix.set(Math.round(c + 7), Math.round(c + 4), pack('#ffffff'))
+  return pix.done()
+}
+
+/** しましまの キャンディケイン（ステッキ）。 */
+function candyCaneSprite(flip: boolean): Img | null {
+  const w = 20, h = 46
+  const pix = Pix.create(w, h)
+  if (!pix) return null
+  const inShape = (x: number, y: number) => {
+    if (x >= 11 && x <= 16 && y >= 9 && y < h) return true
+    const d = Math.hypot(x - 8.5, y - 9.5)
+    if (y <= 9.5 && d >= 2.5 && d <= 8.5) return true
+    return x >= 0 && x <= 5 && y > 9.5 && y <= 14
+  }
+  const red = pack('#ff3a5a'), white = pack('#ffffff'), shade = pack('#ffd0dc'), outline = pack('#7a1a2a')
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!inShape(x, y)) continue
+      const edge = !inShape(x - 1, y) || !inShape(x + 1, y) || !inShape(x, y - 1) || (y < h - 1 && !inShape(x, y + 1))
+      const stripe = ((x + y) >> 2) % 2 === 0
+      const color = edge ? outline : stripe ? red : x >= 15 ? shade : white
+      pix.set(flip ? w - 1 - x : x, y, color)
+    }
+  }
   return pix.done()
 }

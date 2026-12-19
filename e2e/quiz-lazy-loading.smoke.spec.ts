@@ -34,18 +34,22 @@ test.describe('クイズの遅延読み込み', () => {
   }
 })
 
-test('保存済みのクイズは遅延読み込み後もオフラインで開ける', async ({ page, context }) => {
-  await page.goto('/')
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-    if (!navigator.serviceWorker.controller) {
-      await new Promise<void>((resolve) => navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }))
+test.describe('クイズのオフライン起動', () => {
+  test.use({ serviceWorkers: 'allow' })
+
+  test('保存済みのクイズは遅延読み込み後もオフラインで開ける', async ({ page, context }) => {
+    await page.goto('/')
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+      if (!navigator.serviceWorker.controller) {
+        await new Promise<void>((resolve) => navigator.serviceWorker.addEventListener('controllerchange', () => resolve(), { once: true }))
+      }
+    })
+    await context.setOffline(true)
+    for (const path of playPaths) {
+      await page.goto(path)
+      await expect(page).toHaveURL(path)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     }
   })
-  await context.setOffline(true)
-  for (const path of playPaths) {
-    await page.goto(path)
-    await expect(page).toHaveURL(path)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  }
 })

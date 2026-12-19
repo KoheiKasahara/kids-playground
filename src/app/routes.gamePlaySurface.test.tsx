@@ -48,6 +48,7 @@ function isPlayRoutePath(route: RouteObject & { path: string }): boolean {
     '/games/pukupuka-rescue',
     '/games/oekaki-korokoro',
     '/games/tsumiki-bowling',
+    '/games/eclipse-drift',
   ].includes(route.path)
 }
 

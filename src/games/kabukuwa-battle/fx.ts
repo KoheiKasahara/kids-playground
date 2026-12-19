@@ -4,7 +4,7 @@
 import type { Battle, BattleEvent } from './battle'
 import type { StageId } from './stages'
 
-export type ParticleKind = 'spark' | 'dust' | 'leaf' | 'star' | 'confetti' | 'ring' | 'drop' | 'glow' | 'burst' | 'lines' | 'flash'
+export type ParticleKind = 'chip' | 'sap' | 'spark' | 'dust' | 'leaf' | 'star' | 'confetti' | 'ring' | 'drop' | 'glow' | 'burst' | 'lines' | 'flash'
 
 export type Particle = {
   kind: ParticleKind
@@ -35,7 +35,7 @@ export function createFx(seed = 1, calm = false): Fx {
   }
 }
 
-function add(fx: Fx, p: Omit<Particle, 'max'>) {
+export function add(fx: Fx, p: Omit<Particle, 'max'>) {
   if (fx.calm && (p.kind === 'flash' || p.kind === 'lines' || p.kind === 'burst' || p.kind === 'ring')) return
   if (fx.parts.length >= 260) fx.parts.shift()
   fx.parts.push({ ...p, ...(fx.calm ? { vu: 0, vv: 0, vz: 0 } : {}), max: p.life })
@@ -126,6 +126,18 @@ function techniqueTrail(fx: Fx, e: Extract<BattleEvent, { type: 'hit' }>, battle
 /** たたかいの できごとに あわせて つぶを だす。 */
 export function spawnFx(fx: Fx, e: BattleEvent, battle: Battle) {
   const stage: StageId = battle.stage
+  if (!fx.calm && (e.type === 'clash' || (e.type === 'hit' && e.big))) {
+    if (stage === 'branch') {
+      for (const p of fx.parts) {
+        if (p.kind !== 'glow' || Math.abs(p.u - e.u) > 90) continue
+        p.vu = p.u < e.u ? -32 : 32
+        p.vz = 16
+      }
+      burst(fx, 'glow', e.u, 35, 12, 6, ['#d8ff8a'], 46, 1.2, 10)
+    } else if (stage === 'log' && e.type === 'clash') {
+      burst(fx, 'leaf', e.u, e.v, 0, 6, LEAF, 39, .8, 12)
+    }
+  }
   switch (e.type) {
     case 'windup': {
       const f = battle.f[e.side]
@@ -214,7 +226,7 @@ export function updateFx(fx: Fx, dt: number) {
       case 'dust': p.vu *= .9; p.vv *= .9; p.vz = 6; break
       case 'leaf': p.vz = Math.max(p.vz - 40 * dt, -18); p.vu = Math.sin(p.life * 3) * 14; break
       case 'confetti': p.vz = Math.max(p.vz - 120 * dt, -30); p.vu *= .97; p.vv *= .97; break
-      case 'drop': p.vz -= 200 * dt; break
+      case 'chip': case 'sap': case 'drop': p.vz -= 200 * dt; break
       default: break
     }
   }

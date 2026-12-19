@@ -5,7 +5,8 @@ import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { primeAudio } from '../../audio/sound'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import { vibrate } from '../../utils/haptics'
-import { createBattle, drainEvents, DT, planCutIn, stepBattle, type Battle, type BattleEvent, type CutInKind, type EndReason } from './battle'
+import { cheer, CHEER_TICKS, createBattle, drainEvents, DT, planCutIn, stepBattle, type Battle, type BattleEvent, type CutInKind, type EndReason } from './battle'
+import { BattleClock } from './direction'
 import { ambient, createFx, spawnFx, updateFx } from './fx'
 import { makeCanvas } from './pixel'
 import { leagueMatches, playMatch, rankTable, type RankRow } from './ranking'
@@ -24,9 +25,10 @@ const TITLE = 'カブクワ バトル'
 const GROUPS: readonly BeetleGroup[] = ['kabuto', 'kuwagata']
 
 type Screen =
-  | { kind: 'pick'; step: 'mine' | 'foe' }
+  /** rematch: けっかから「じぶんを かえる」で きた とき（あいては そのまま、えらんだら ばしょへ）。 */
+  | { kind: 'pick'; step: 'mine' | 'foe'; rematch?: boolean }
   | { kind: 'stage' }
-  | { kind: 'ranking' }
+  | { kind: 'ranking'; rematch?: boolean }
   | { kind: 'battle'; stage: Stage; seed: number }
 
 function randomSeed() {
@@ -78,7 +80,11 @@ function SoundButton({ sound: on, onToggle }: { sound: boolean; onToggle: () => 
 
 // ---------------- むしを えらぶ ----------------
 
-const Dex = forwardRef<HTMLElement, { sp: Species }>(function Dex({ sp }, ref) {
+/**
+ * ずかん カード。スマホでも したの むしが みえる ように、ふだんは 絵・なまえ・つよさ だけを ちいさく みせ、
+ * わざや まめちしきは「くわしく」で ひらく。
+ */
+const Dex = forwardRef<HTMLElement, { sp: Species; open: boolean; onToggle: () => void }>(function Dex({ sp, open, onToggle }, ref) {
   return <section ref={ref} className={`${styles.window} ${styles.dex}`} aria-labelledby="kabukuwa-dex-name" data-group={sp.group}>
     <div className={styles.dexPicture}>
       <BeetlePicture key={sp.id} sp={sp} dot={2} className={styles.dexCanvas} />
@@ -86,6 +92,13 @@ const Dex = forwardRef<HTMLElement, { sp: Species }>(function Dex({ sp }, ref) {
     <div className={styles.dexBody}>
       <p className={styles.dexGroup}>{GROUP_LABEL[sp.group]}</p>
       <h2 id="kabukuwa-dex-name" className={styles.dexName}>{sp.name}</h2>
+      <p className={styles.dexSize}>からだ <span>{sp.lengthMm[0]}〜{sp.lengthMm[1]}mm</span></p>
+      <StatBars sp={sp} />
+    </div>
+    <button type="button" className={styles.dexMore} aria-expanded={open} aria-controls="kabukuwa-dex-more" onClick={onToggle}>
+      {open ? 'とじる' : 'わざ・くわしく みる'} <span aria-hidden="true">{open ? '▲' : '▼'}</span>
+    </button>
+    {open && <div id="kabukuwa-dex-more" className={styles.dexDetails}>
       <dl className={styles.dexFacts}>
         <div><dt>すんでいる ところ</dt><dd>{sp.home}</dd></div>
         <div><dt>からだの ながさ（オス）</dt><dd>{sp.lengthMm[0]}〜{sp.lengthMm[1]}mm</dd></div>
@@ -100,17 +113,19 @@ const Dex = forwardRef<HTMLElement, { sp: Species }>(function Dex({ sp }, ref) {
           </li>
         })}
       </ul>
-      <StatBars sp={sp} />
       <p className={styles.dexFact}>{sp.fact}</p>
-    </div>
+    </div>}
   </section>
 })
 
-function PickScreen({ step, mine, focus, onFocus, onPick, onRandom, onBack, onRanking, soundOn, onSound }: {
-  step: 'mine' | 'foe'; mine: Species | null; focus: Species; onFocus: (sp: Species) => void; onPick: (sp: Species) => void
+function PickScreen({ step, mine, foe, focus, onFocus, onPick, onRandom, onBack, onRanking, soundOn, onSound }: {
+  step: 'mine' | 'foe'; mine: Species | null; foe: Species | null; focus: Species; onFocus: (sp: Species) => void; onPick: (sp: Species) => void
   onRandom: () => void; onBack: (() => void) | null; onRanking: () => void; soundOn: boolean; onSound: () => void
 }) {
   const dexRef = useRef<HTMLElement>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+  // いま たたかう あいてが きまって いる（けっかから じぶんだけ かえる）とき。
+  const keptFoe = step === 'mine' ? foe : null
   const focusOn = (sp: Species) => {
     onFocus(sp)
     // したの ほうで えらんだときは、ずかんカードが みえる ところまで もどる。
@@ -125,22 +140,25 @@ function PickScreen({ step, mine, focus, onFocus, onPick, onRandom, onBack, onRa
     </header>
     <ol className={styles.steps} aria-label="じゅんばん">
       <li aria-current={step === 'mine' ? 'step' : undefined} data-done={step !== 'mine'}>じぶん</li>
-      <li aria-current={step === 'foe' ? 'step' : undefined}>あいて</li>
+      <li aria-current={step === 'foe' ? 'step' : undefined} data-done={keptFoe !== null}>あいて</li>
       <li>ばしょ</li>
     </ol>
     {step === 'mine' && <button type="button" className={`${styles.window} ${styles.rankingButton}`} onClick={onRanking}>
       <span aria-hidden="true">🏆</span> つよさ ランキング
     </button>}
     <p className={styles.lead}>
-      {step === 'mine' ? 'たたかわせる むしを えらぼう' : <>{mine?.short}と たたかう <strong>あいて</strong>を えらぼう</>}
+      {step === 'foe' ? <>{mine?.short}と たたかう <strong>あいて</strong>を えらぼう</>
+        : keptFoe ? <><strong>{keptFoe.short}</strong>と たたかう じぶんの むしを えらぼう</>
+        : 'たたかわせる むしを えらぼう'}
     </p>
-    <Dex ref={dexRef} sp={focus} />
+    <Dex ref={dexRef} sp={focus} open={detailOpen} onToggle={() => setDetailOpen(open => !open)} />
     {GROUPS.map(group => <section key={group} className={styles.group} aria-labelledby={`kabukuwa-group-${group}`}>
       <h2 id={`kabukuwa-group-${group}`} className={styles.groupTitle}>{GROUP_LABEL[group]}</h2>
       <ul className={styles.grid}>
         {speciesOfGroup(group).map(sp => <li key={sp.id}>
           <button type="button" className={styles.pickCard} aria-pressed={focus.id === sp.id} data-mine={step === 'foe' && mine?.id === sp.id}
             aria-label={`${sp.name}（${sp.home}）`} onClick={() => focusOn(sp)}>
+            {step === 'foe' && mine?.id === sp.id && <span className={styles.pickBadge} aria-hidden="true">じぶん</span>}
             <span className={styles.pickPicture}><BeetlePicture sp={sp} className={styles.pickCanvas} /></span>
             <span className={styles.pickName}>{sp.short}</span>
             <span className={styles.pickSize}>〜{sp.lengthMm[1]}mm</span>
@@ -353,12 +371,14 @@ function reducedMotion() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetry, onChangeFoe, onChangeStage }: {
+function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetry, onChangeMine, onChangeFoe, onChangeStage }: {
   mine: Species; foe: Species; stage: Stage; seed: number; soundOn: boolean; onSound: () => void
-  onQuit: () => void; onRetry: () => void; onChangeFoe: () => void; onChangeStage: () => void
+  onQuit: () => void; onRetry: () => void; onChangeMine: () => void; onChangeFoe: () => void; onChangeStage: () => void
 }) {
   useGameIntroPlaying(true)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const cheerRef = useRef<(() => void) | null>(null)
+  const [ticks, setTicks] = useState<number | null>(null)
   const [hud, setHud] = useState<Hud>({ st: [100, 100] })
   const [banner, setBanner] = useState<Banner>('ready')
   const [message, setMessage] = useState('はっけよい…')
@@ -379,7 +399,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
   useEffect(() => {
     const battle = createBattle(mine, foe, stage.id, seed, stage.startU)
     // おなじ たねで さきに すすめて おき、きめての わざが きまった ところで カットイン → とばす。
-    const plan = planCutIn(createBattle(mine, foe, stage.id, seed, stage.startU))
+    let prediction = planCutIn(createBattle(mine, foe, stage.id, seed, stage.startU))
     if (import.meta.env.DEV) (window as unknown as { __kabukuwaBattle?: Battle }).__kabukuwaBattle = battle
     const scene = new Scene(stage)
     const still = reducedMotion()
@@ -405,12 +425,16 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
     window.addEventListener('resize', measure)
     sound.playReady()
     /** わざが きまった ときの ひとやすみ（ヒットストップ）と、しょうぶが ついた ときの スロー。 */
-    let stop = 0, slow = 0, popId = 0
+    const clock = new BattleClock(still)
+    let popId = 0
     const pop = (text: string, u: number, v: number, z: number, big: boolean, tone: Pop['tone']) => {
       const at = scene.toScreen(u, v, z)
       if (!at) return
       const id = ++popId
-      setPops(list => [...list.slice(-3), { id, text, x: Math.max(8, Math.min(92, at[0] * 100)), y: Math.max(14, Math.min(90, at[1] * 100)), big, tone }])
+      // 大きなかけ声は投げの軌道と上端のゲージを避けて左右へ。
+      const x = big ? (at[0] < .5 ? 25 : 75) : Math.max(16, Math.min(84, at[0] * 100))
+      const y = Math.max(big ? 43 : 36, Math.min(80, at[1] * 100))
+      setPops(list => [...list.slice(-3), { id, text, x, y, big, tone }])
       timers.push(setTimeout(() => setPops(list => list.filter(p => p.id !== id)), 900))
     }
     const at = (side: 0 | 1, up = 30) => [battle.f[side].u, battle.f[side].v, battle.f[side].z + up] as const
@@ -419,19 +443,29 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
     const showCutIn = (winner: 0 | 1, kind: CutInKind, move: Technique | null = null) => {
       const variant = cutInStyle(move)
       cutInShown = true
-      stop = CUT_IN_SECONDS
-      // スローは カットインの あいだ（とまって いる あいだ）も へるので、そのぶん ながく する。
-      if (!still) slow = CUT_IN_SECONDS + 1.2
+      clock.emphasize(CUT_IN_SECONDS, 1.2, true)
       sound.playCutIn()
-      sound.bgmCutIn(CUT_IN_SECONDS)
+      sound.bgmCutIn(CUT_IN_SECONDS, kind === 'comeback')
       vibrate('impact')
       setCutIn({ side: winner, kind, variant })
       setMessage(kind === 'comeback' ? `${name(winner)}の ぎゃくてん！ ${CUT_IN_STYLES[variant].shout}` : `${name(winner)}が せっせんを せいした！ ${CUT_IN_STYLES[variant].shout}`)
       timers.push(setTimeout(() => setCutIn(null), CUT_IN_SECONDS * 1000))
     }
 
+    cheerRef.current = () => {
+      if (cutInShown || !cheer(battle)) return
+      // おうえんで 勝敗が かわるので、事前予測を破棄し end で判定する。
+      prediction = null
+      setTicks(battle.cheerTicks)
+      sound.playBuzz(mine.voice)
+      vibrate('tap')
+      pop('おせーっ！', ...at(0), true, 'special')
+      setMessage('おうえん！ おす ちからが アップ！')
+    }
+
     const onEvent = (e: BattleEvent) => {
       spawnFx(fx, e, battle)
+      const force = scene.direction.impact(battle, e, fx, clock)
       switch (e.type) {
         case 'go': sound.playGo(); setBanner('go'); setMessage('のこった！'); timers.push(setTimeout(() => setBanner(b => (b === 'go' ? null : b)), 900)); break
         case 'clash': sound.playClash(); vibrate('tap'); setMessage('ガシッ！ くみあった！'); pop('ガシッ！', e.u, e.v, 34, false, 'clash'); break
@@ -456,12 +490,14 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
             : e.move === 'charge' ? 'を ふっとばした！' : 'を なげた！'
           setMessage(special ? 'うっちゃり！ ぎゃくてんの なげ！' : `${technique.name}！ ${def}${action}`)
           pop(technique.cue, e.u, e.v, 40, e.big || special, special ? 'special' : 'hit')
-          if ((e.big || special) && !still) stop = .16
+          const attacker = battle.f[e.side]
+          if (attacker.sp.id === 'caucasus') sound.playCue('step', attacker)
+          if (attacker.sp.id === 'miyama') sound.playCue('snap', attacker)
           break
         }
         case 'block': sound.playBlock(); setMessage(`${name(e.side)}は ふんばった！`); pop('ガッ！', ...at(e.side), false, 'soft'); break
         case 'dodge': sound.playBlock(); setMessage(`${name(e.side)}は ひらりと かわした！`); pop('ひらり', ...at(e.side), false, 'soft'); break
-        case 'land': sound.playLand(); if (e.flipped) { setMessage(`${name(e.side)}が ひっくりかえった！`); pop('ドサッ！', e.u, e.v, 20, false, 'soft') } break
+        case 'land': sound.playLand(force); if (e.flipped) { setMessage(`${name(e.side)}が ひっくりかえった！`); pop('ドサッ！', e.u, e.v, 20, false, 'soft') } break
         case 'recover': setMessage(`${name(e.side)}は おきあがった！`); break
         case 'cling': sound.playCling(); setMessage(`${name(e.side)}は えだに しがみついた！`); pop('ぎゅっ！', ...at(e.side, -10), false, 'soft'); break
         case 'climb': setMessage(`${name(e.side)}は えだに もどった！`); break
@@ -476,7 +512,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
           const late = e.cutIn !== null && !cutInShown
           if (late) showCutIn(e.winner, e.cutIn!)
           const lag = late ? CUT_IN_SECONDS * 1000 : 0
-          if (!still) slow = Math.max(slow, lag / 1000 + 1.2)
+          clock.emphasize(0, 1.2)
           setResult({ winner: e.winner, reason: e.reason })
           setActiveMoves([null, null])
           if (late) timers.push(setTimeout(() => setBanner('end'), lag))
@@ -499,27 +535,29 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       previous = now
       if (typeof document !== 'undefined' && document.hidden) return
       time += dt
-      if (stop > 0) stop -= dt
-      else acc += dt * (slow > 0 ? .35 : 1)
-      slow = Math.max(0, slow - dt)
+      // 光と集中線は停止中も実時間で消す。技の停止を重ねても画面を白く覆い続けない。
+      ambient(fx, stage.id, dt, scene.camU)
+      updateFx(fx, dt)
+      acc += clock.advance(dt)
+      const plan = prediction
       let steps = 0
       while (acc >= DT && steps < 6) {
         stepBattle(battle)
+        scene.direction.step(battle, fx, sound.playCue)
         acc -= DT
         steps++
-        // きめての ところで とめて、とんで いく まえに カットインを みせる。
-        if (++count === plan?.step) { acc = 0; break }
+        count++
+        const events = drainEvents(battle)
+        for (const e of events) onEvent(e)
+        if (plan && count === plan.step && !cutInShown && events.some(e =>
+          (e.type === 'hit' && e.side === plan.winner) || (e.type === 'fall' && e.side !== plan.winner) || e.type === 'end')) {
+          const hit = events.find(e => e.type === 'hit' && e.side === plan.winner)
+          showCutIn(plan.winner, plan.kind, hit?.type === 'hit' ? hit.move : null)
+        }
+        if (clock.stop > 0) { acc = 0; break }
       }
       if (steps === 6) acc = 0
-      const events = drainEvents(battle)
-      for (const e of events) onEvent(e)
-      if (plan && count === plan.step && !cutInShown && events.some(e =>
-        (e.type === 'hit' && e.side === plan.winner) || (e.type === 'fall' && e.side !== plan.winner) || e.type === 'end')) {
-        const hit = events.find(e => e.type === 'hit' && e.side === plan.winner)
-        showCutIn(plan.winner, plan.kind, hit?.type === 'hit' ? hit.move : null)
-      }
-      if (!still) ambient(fx, stage.id, dt, scene.camU)
-      updateFx(fx, dt)
+      setTicks(battle.loserReason || cutInShown ? 0 : battle.cheerTicks)
       const pct = (side: 0 | 1) => Math.max(0, Math.round(battle.f[side].st / battle.f[side].maxSt * 100))
       setHud(prev => (prev.st[0] === pct(0) && prev.st[1] === pct(1) ? prev : { st: [pct(0), pct(1)] }))
       if (!ctx) return
@@ -543,6 +581,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
     }
     raf = requestAnimationFrame(tick)
     return () => {
+      cheerRef.current = null
       cancelAnimationFrame(raf)
       observer?.disconnect()
       window.removeEventListener('resize', measure)
@@ -587,6 +626,11 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       </div>
       <SoundButton sound={soundOn} onToggle={onSound} />
     </header>
+    {fighting && banner !== 'ready' && ticks !== 0 &&
+      <button type="button" className={styles.cheer} disabled={ticks !== null} onClick={() => cheerRef.current?.()}>
+        {ticks === null ? '📣 おうえん ×1' : '🔥 おせーっ！'}
+        {ticks !== null && <span style={{ width: `${100 * ticks / CHEER_TICKS}%` }} />}
+      </button>}
     <p className={`${styles.window} ${styles.message}`} role="status" aria-live="polite">{message}</p>
     {result && showResult && winnerSp && <div className={styles.resultLayer}>
       <section className={`${styles.window} ${styles.result}`} aria-labelledby="kabukuwa-result" style={{ '--team': TEAM_COLORS[result.winner] } as CSSProperties}>
@@ -596,6 +640,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
         <p className={styles.resultReason}>{resultText(stage.id, loserName, result.reason)}</p>
         <div className={styles.resultButtons}>
           <button type="button" className={`${styles.window} ${styles.primary}`} autoFocus onClick={onRetry}>もういちど</button>
+          <button type="button" className={styles.window} onClick={onChangeMine}>じぶんを かえる</button>
           <button type="button" className={styles.window} onClick={onChangeFoe}>あいてを かえる</button>
           <button type="button" className={styles.window} onClick={onChangeStage}>ばしょを かえる</button>
         </div>
@@ -623,7 +668,16 @@ export default function KabukuwaBattlePlay() {
 
   const tap = () => { primeAudio(); sound.playSelect() }
   const choose = (sp: Species) => { primeAudio(); sound.playBuzz(sp.voice); setFocusId(sp.id) }
+  const rematch = (screen.kind === 'pick' || screen.kind === 'ranking') && screen.rematch === true && foe !== null
   const pickMine = (sp: Species) => {
+    if (rematch) {
+      // けっかから じぶんだけ かえた ときは、あいては そのまま ばしょ えらびへ。
+      primeAudio()
+      sound.playDecide()
+      setMineId(sp.id)
+      setScreen({ kind: 'stage' })
+      return
+    }
     tap()
     setMineId(sp.id)
     // あいては にている つよさの べつの むしを さいしょに みせる。
@@ -653,6 +707,7 @@ export default function KabukuwaBattlePlay() {
     return <BattleScreen key={screen.seed} mine={mine} foe={foe} stage={screen.stage} seed={screen.seed} {...soundProps}
       onQuit={() => { tap(); setScreen({ kind: 'stage' }) }}
       onRetry={() => startBattle(stageById(screen.stage.id) ?? screen.stage)}
+      onChangeMine={() => { tap(); setFocusId(mine.id); setScreen({ kind: 'pick', step: 'mine', rematch: true }) }}
       onChangeFoe={() => { tap(); setFocusId(foe.id); setScreen({ kind: 'pick', step: 'foe' }) }}
       onChangeStage={() => { tap(); setScreen({ kind: 'stage' }) }} />
   }
@@ -661,11 +716,12 @@ export default function KabukuwaBattlePlay() {
       onBack={() => { tap(); setFocusId(foe.id); setScreen({ kind: 'pick', step: 'foe' }) }} />
   }
   if (screen.kind === 'ranking') {
-    return <RankingScreen {...soundProps} onBack={() => { tap(); setScreen({ kind: 'pick', step: 'mine' }) }} />
+    return <RankingScreen {...soundProps} onBack={() => { tap(); setScreen({ kind: 'pick', step: 'mine', rematch }) }} />
   }
   const step = screen.kind === 'pick' && mine ? screen.step : 'mine'
-  return <PickScreen step={step} mine={mine} focus={focus} onFocus={choose} onRandom={randomFoe} {...soundProps}
-    onRanking={() => { tap(); setScreen({ kind: 'ranking' }) }}
+  const backFromMine = rematch ? () => { tap(); setScreen({ kind: 'stage' }) } : null
+  return <PickScreen step={step} mine={mine} foe={rematch ? foe : null} focus={focus} onFocus={choose} onRandom={randomFoe} {...soundProps}
+    onRanking={() => { tap(); setScreen({ kind: 'ranking', rematch }) }}
     onPick={step === 'mine' ? pickMine : pickFoe}
-    onBack={step === 'foe' ? () => { tap(); if (mine) setFocusId(mine.id); setScreen({ kind: 'pick', step: 'mine' }) } : null} />
+    onBack={step === 'foe' ? () => { tap(); if (mine) setFocusId(mine.id); setScreen({ kind: 'pick', step: 'mine' }) } : backFromMine} />
 }

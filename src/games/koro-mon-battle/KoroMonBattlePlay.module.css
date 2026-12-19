@@ -1,0 +1,1165 @@
+/* コロコロ・モンバトル: スーパーファミコン後期の 説明書の ような、きいろい はこ・あおい ダイスマット・ドットの モンスター。 */
+
+.page {
+  --ink: #1d1a2e;
+  --sub: #4d4a66;
+  --box: #ffd23f;
+  --mat: #2d7fe0;
+  --mat-edge: #1f63b8;
+  --mat-dark: #173f80;
+  --red: #e8403a;
+  --red-dark: #b82e2e;
+  --card: #fffdf4;
+  --line: #d8d2b8;
+  --sky: #bfe6ff;
+  --grass: #7ec850;
+
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: calc(8px + var(--safe-top)) calc(10px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(10px + var(--safe-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  background: var(--box);
+  background-image: radial-gradient(circle at 20% 10%, #ffffff55 0 8%, transparent 9%), radial-gradient(circle at 80% 30%, #ffffff40 0 6%, transparent 7%);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow-x: clip;
+}
+
+.page *,
+.page *::before,
+.page *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.page[data-screen='battle'] {
+  background: linear-gradient(var(--sky), #e9f7ff 46%, var(--grass) 46.5%, #5fae3a);
+}
+
+.page canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  display: block;
+}
+
+.header {
+  width: 100%;
+  max-width: 1100px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(18px, 5vw, 30px);
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: .04em;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink), 3px 3px 0 var(--red);
+}
+
+.soundButton {
+  flex: 0 0 52px;
+  height: 52px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 4px 0 var(--ink);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- ボタン ---------- */
+
+.primary,
+.secondary,
+.rollButton,
+.stopButton {
+  min-height: 52px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.primary,
+.rollButton,
+.stopButton {
+  background: var(--red);
+  color: #ffffff;
+  border-bottom: 5px solid var(--red-dark);
+}
+
+.secondary {
+  background: #ffffff;
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-bottom-width: 5px;
+}
+
+.primary:active,
+.rollButton:active,
+.stopButton:active,
+.secondary:active {
+  transform: translateY(3px);
+  border-bottom-width: 2px;
+}
+
+.primary:disabled,
+.rollButton:disabled,
+.stopButton:disabled {
+  background: #b8b4c8;
+  border-bottom-color: #8a86a0;
+  cursor: default;
+  transform: none;
+}
+
+.page button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* ---------- タイトル ---------- */
+
+.titleScreen {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.titleArt {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 10px 0 4px;
+  background: radial-gradient(ellipse at 50% 100%, #2d7fe055, transparent 70%);
+}
+
+.titleSprite {
+  width: clamp(96px, 26vw, 144px);
+  height: auto;
+}
+
+.vs {
+  align-self: center;
+  font-size: 30px;
+  font-weight: 900;
+  color: var(--red);
+  text-shadow: 2px 2px 0 #ffffff;
+}
+
+.lead {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.panel {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.panel legend {
+  padding: 0 6px;
+  font-weight: 900;
+}
+
+.choiceRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choice {
+  min-height: 52px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.choiceOn {
+  background: #fff2a8;
+  box-shadow: inset 0 0 0 3px var(--red);
+}
+
+.winStar {
+  color: #d89a00;
+}
+
+.toggle {
+  display: grid;
+  gap: 2px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toggle b {
+  font-size: 17px;
+}
+
+.toggle small {
+  font-size: 13px;
+  color: var(--sub);
+}
+
+/* ---------- モンスター えらび ---------- */
+
+.pickScreen {
+  width: min(980px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stepTitle {
+  margin: 0;
+  font-size: clamp(18px, 4.6vw, 24px);
+  text-align: center;
+}
+
+.monGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.monCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 6px 4px 8px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.monCard b {
+  font-size: 17px;
+}
+
+.monCardOn {
+  background: #fff2a8;
+  box-shadow: inset 0 0 0 3px var(--red), 0 4px 0 var(--red-dark);
+}
+
+.cardSprite {
+  width: 80px;
+  height: 80px;
+}
+
+.randomCard {
+  justify-content: center;
+}
+
+.randomMark {
+  display: grid;
+  place-items: center;
+  width: 80px;
+  height: 80px;
+  font-size: 48px;
+  font-weight: 900;
+  color: var(--mat);
+}
+
+.cardTags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.tag,
+.weakTag,
+.evoTag,
+.guardTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: #ffffff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.weakTag span {
+  color: var(--sub);
+}
+
+.evoTag {
+  background: #fff2a8;
+  border-color: #c08a00;
+}
+
+.guardTag {
+  background: #e2f0ff;
+  border-color: var(--mat-edge);
+  padding-left: 8px;
+}
+
+.tagIcon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.detail {
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.detailLead {
+  margin: 0 0 4px;
+}
+
+.detailShape {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--sub);
+}
+
+.moveList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+
+.moveRow {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.moveTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 6px;
+}
+
+.moveName {
+  font-size: 15px;
+}
+
+.cost {
+  display: inline-flex;
+  flex: none;
+  white-space: nowrap;
+}
+
+.costIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.moveInfo {
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.moveDamage {
+  font-weight: 800;
+}
+
+.bottomBar {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.styleList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.styleCard {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 10px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.styleCard b {
+  font-size: 20px;
+}
+
+.styleCard small {
+  font-size: 14px;
+}
+
+.styleFaces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ---------- ダイス ---------- */
+
+.face {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid #2a2640;
+  display: grid;
+  place-items: center;
+  box-shadow: inset -3px -4px 0 #d8d4ea;
+  flex: none;
+}
+
+.faceTwo {
+  grid-template-columns: 1fr 1fr;
+  padding: 0 3px;
+}
+
+.faceHit {
+  background: #fff6c8;
+  border-color: #c08a00;
+}
+
+.faceIcon {
+  width: 24px;
+  height: 24px;
+}
+
+.faceTwo .faceIcon {
+  width: 19px;
+  height: 19px;
+}
+
+.styleFaces .face,
+.outcomeDice .face,
+.evoFaces .face {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+
+.evoFaces .face {
+  width: 32px;
+  height: 32px;
+}
+
+.evoFaces .faceIcon {
+  width: 18px;
+  height: 18px;
+}
+
+.rollArea {
+  display: grid;
+  gap: 8px;
+}
+
+.diceMat {
+  position: relative;
+  height: 168px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  padding-bottom: 22px;
+  overflow: hidden;
+  border: 4px solid var(--mat-edge);
+  border-radius: 18px;
+  background: var(--mat);
+  transition: background .25s;
+}
+
+.diceMat::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 55%, #ffffff40, transparent 60%);
+  opacity: 0;
+  transition: opacity .25s;
+  pointer-events: none;
+}
+
+.diceMatDark {
+  background: var(--mat-dark);
+  cursor: pointer;
+}
+
+.diceMatDark::before {
+  opacity: 1;
+}
+
+.diceZone {
+  position: relative;
+  will-change: transform;
+}
+
+.charaDie {
+  width: 64px;
+  height: auto;
+}
+
+.pop {
+  animation: pop .3s ease-out both;
+}
+
+@keyframes pop {
+  40% { transform: scale(1.35); }
+}
+
+.stamp {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  font-size: 44px;
+  font-weight: 900;
+  line-height: 1;
+  color: #ffffff;
+  text-shadow: 3px 3px 0 var(--red-dark), -2px -2px 0 var(--red-dark), 2px -2px 0 var(--red-dark), -2px 2px 0 var(--red-dark);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: stamp .6s ease-out forwards;
+}
+
+@keyframes stamp {
+  0% { transform: translateX(-50%) scale(2.4); opacity: 0; }
+  50% { transform: translateX(-50%) scale(.9); opacity: 1; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+.stopButton {
+  font-size: 24px;
+}
+
+/* ---------- バトル ---------- */
+
+.battle {
+  width: min(1100px, 100%);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.fighter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 16px;
+  transition: box-shadow .1s;
+}
+
+.fighterPlayer {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.fighterPlayer .spriteBox {
+  order: -1;
+}
+
+.rouletteLit {
+  box-shadow: 0 0 0 4px var(--red), 0 0 18px #ffffffcc;
+  background: #ffffff55;
+}
+
+.status {
+  padding: 6px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #ffffffee;
+  display: grid;
+  gap: 3px;
+}
+
+.statusTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.who {
+  font-size: 12px;
+  font-weight: 800;
+  color: #ffffff;
+  background: var(--ink);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+
+.monName {
+  font-size: 18px;
+}
+
+.turnBadge {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffffff;
+  background: var(--red);
+  border-radius: 6px;
+  padding: 0 6px;
+}
+
+.hpRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.hpLabel {
+  color: #d89a00;
+}
+
+.hpTrack {
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #e6e2d4;
+  overflow: hidden;
+}
+
+.hpFill {
+  display: block;
+  height: 100%;
+  transition: width .5s ease-out;
+}
+
+.hpHigh { background: #39c25a; }
+.hpMid { background: #ffb020; }
+.hpLow { background: #ef4a3a; }
+
+.hpNumber {
+  font-variant-numeric: tabular-nums;
+}
+
+.spriteBox {
+  position: relative;
+  display: grid;
+  place-items: end center;
+}
+
+.battleSprite {
+  width: 96px;
+  height: 96px;
+}
+
+.battleSpriteBig {
+  width: 112px;
+  height: 112px;
+}
+
+.shake {
+  animation: shake .4s steps(2);
+}
+
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(6px); filter: brightness(2.2); }
+  75% { transform: translateX(-4px); }
+}
+
+.evolving {
+  animation: evolve 1.2s ease-out;
+}
+
+@keyframes evolve {
+  0%, 30%, 60% { filter: brightness(3) saturate(0); }
+  15%, 45%, 100% { filter: none; }
+}
+
+.fxPop {
+  position: absolute;
+  left: 50%;
+  top: 8%;
+  font-size: 26px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 2px 2px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: rise 1s ease-out forwards;
+}
+
+.fx_hit { color: #ff6a5a; }
+.fx_heal { color: #6ef08a; }
+.fx_guard { color: #9ad6ff; font-size: 20px; }
+.fx_evolve { color: #ffe060; }
+
+@keyframes rise {
+  0% { transform: translate(-50%, 10px) scale(.6); opacity: 0; }
+  25% { transform: translate(-50%, 0) scale(1.15); opacity: 1; }
+  100% { transform: translate(-50%, -18px) scale(1); opacity: 0; }
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.message {
+  margin: 0;
+  min-height: 3.2em;
+  padding: 8px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.panelBox {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: #fffdf4ee;
+}
+
+.panelNote {
+  margin: 0;
+  text-align: center;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.evoFaces {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.moveGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.moveCard {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.moveCardOn {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--red);
+  background: #fff6e0;
+}
+
+.moveCard:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.chance {
+  font-size: 14px;
+  color: #c08a00;
+  letter-spacing: .05em;
+}
+
+.noRepeat {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--red-dark);
+}
+
+.actionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.evolveButton {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 2px solid var(--ink);
+  border-bottom-width: 5px;
+  border-radius: 14px;
+  background: var(--box);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.evolveButton:disabled {
+  background: #ece8d8;
+  color: var(--sub);
+  cursor: default;
+}
+
+.rollButton {
+  font-size: 22px;
+}
+
+.outcomeDice {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--mat);
+}
+
+.outcomeChara {
+  width: 56px;
+  height: auto;
+}
+
+/* ---------- けっか ---------- */
+
+.resultScreen {
+  width: min(560px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.resultTitle {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 3px 0 var(--ink), 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 -3px 0 var(--ink), 4px 4px 0 var(--red);
+}
+
+.resultArt {
+  padding: 12px 40px 6px;
+  background: radial-gradient(ellipse at 50% 100%, #2d7fe055, transparent 70%);
+}
+
+.resultArt .battleSprite {
+  width: 144px;
+  height: 144px;
+}
+
+.resultArt .battleSpriteBig {
+  width: 168px;
+  height: 168px;
+}
+
+.starLine {
+  margin: 0;
+  display: flex;
+  gap: 14px;
+  font-weight: 800;
+}
+
+.starLine span {
+  color: var(--ink);
+}
+
+.resultButtons {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cheer {
+    animation: cheer .8s steps(2) infinite;
+  }
+
+  @keyframes cheer {
+    50% { transform: translateY(-8px); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shake,
+  .evolving,
+  .pop,
+  .stamp,
+  .fxPop {
+    animation: none;
+  }
+
+  .fxPop {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  .stamp {
+    transform: translateX(-50%);
+  }
+
+  .hpFill,
+  .diceMat,
+  .diceMat::before {
+    transition: none;
+  }
+}
+
+/* モンスターえらびの けっていボタンは、スクロールしても いつも 見える。 */
+.pickScreen > .bottomBar {
+  position: sticky;
+  bottom: calc(8px + var(--safe-bottom));
+  z-index: 2;
+}
+
+.pickScreen > .bottomBar .primary {
+  box-shadow: 0 6px 16px #1d1a2e55;
+}
+
+/* ひろい がめん・よこむき：ひだりに モンスターと メッセージ、みぎに そうさ。 */
+@media (min-width: 760px), (orientation: landscape) and (max-height: 560px) {
+  .battle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+
+  .side {
+    display: contents;
+  }
+
+  .field {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .message {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .panelBox {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* ひくい よこむき（スマホを よこに した とき）。 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .page {
+    gap: 6px;
+    padding-top: calc(4px + var(--safe-top));
+  }
+
+  .battle {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: 6px 8px;
+  }
+
+  .stamp {
+    top: 6%;
+    font-size: 34px;
+  }
+
+  .battleSprite {
+    width: 72px;
+    height: 72px;
+  }
+
+  .battleSpriteBig {
+    width: 84px;
+    height: 84px;
+  }
+
+  .status {
+    padding: 4px 8px;
+  }
+
+  .monName {
+    font-size: 16px;
+  }
+
+  .message {
+    min-height: 0;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+
+  .diceMat {
+    height: 132px;
+    padding-bottom: 14px;
+  }
+
+  .moveInfo {
+    font-size: 12px;
+  }
+
+  .titleScreen {
+    width: min(720px, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .titleArt,
+  .titleScreen > .lead {
+    grid-column: 1;
+  }
+
+  .titleArt {
+    grid-row: 1 / span 2;
+  }
+
+  .titleScreen > .lead {
+    grid-row: 3;
+  }
+
+  .titleScreen > .panel,
+  .titleScreen > .toggle,
+  .titleScreen > .primary {
+    grid-column: 2;
+  }
+
+  .titleSprite {
+    width: 88px;
+  }
+
+  .resultScreen {
+    width: min(760px, 100%);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 16px;
+    align-items: center;
+  }
+
+  .resultTitle,
+  .lead,
+  .starLine,
+  .resultButtons {
+    grid-column: 2;
+  }
+
+  .resultScreen > .lead {
+    text-align: left;
+  }
+
+  .resultArt {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+  }
+
+  .resultButtons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .resultButtons button {
+    padding: 8px 6px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .moveGrid {
+    gap: 4px;
+  }
+
+  .moveCard {
+    padding: 5px 6px;
+  }
+
+  .diceMat {
+    gap: 6px;
+  }
+
+  .face {
+    width: 46px;
+    height: 46px;
+  }
+
+  .charaDie {
+    width: 52px;
+  }
+}

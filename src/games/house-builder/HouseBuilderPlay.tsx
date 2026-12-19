@@ -15,6 +15,7 @@ import {
   type Cell, type HouseDesign, type PlacedRoom, type RoomPick,
 } from './plan'
 import { randomDesign } from './random'
+import { PLAN_TEMPLATES, applyPlanTemplate, type PlanTemplateId } from './templates'
 import { ALBUM_LIMIT, changeAlbum, readAlbum, readDraft, sameDesign, writeDraft, type AlbumChange, type SavedHouse } from './save'
 import { ROOM_VOICE, playHouseSound, startBgm, type HouseSound } from './sounds'
 import PlanBoard, { type Ghost } from './PlanBoard'
@@ -33,6 +34,7 @@ type Screen = 'type' | 'shape' | 'plan' | 'outside' | 'done'
 type Ask =
   | { kind: 'restart' }
   | { kind: 'random' }
+  | { kind: 'template'; templateId: PlanTemplateId }
   | { kind: 'open'; id: number }
   | { kind: 'remove'; id: number }
   | { kind: 'full' }
@@ -147,6 +149,19 @@ export default function HouseBuilderPlay() {
     go('done')
   }
 
+  /** おてほんの まどりを つかう。すでに へやが あれば さきに たしかめる。 */
+  function applyTemplate(templateId: PlanTemplateId, confirmed = false) {
+    if (!design) return
+    if (!confirmed && design.rooms.length > 0) {
+      sfx('tap')
+      setAsk({ kind: 'template', templateId })
+      return
+    }
+    setAsk(null)
+    setDesign(applyPlanTemplate(design, templateId))
+    sfx('place', 'success')
+  }
+
   function commitAlbum(change: AlbumChange) {
     if (savingAlbum) return
     setSavingAlbum(true)
@@ -232,6 +247,7 @@ export default function HouseBuilderPlay() {
       <PlanScreen
         design={design}
         onChange={setDesign}
+        onTemplate={(templateId) => applyTemplate(templateId)}
         onNext={() => {
           sfx('floor', 'tap')
           go('outside')
@@ -286,6 +302,14 @@ export default function HouseBuilderPlay() {
     dialog = (
       <Dialog title="いまの おうちを けして、おまかせで つくる？">
         <button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={() => makeRandom(true)}>けして つくる</button>
+        <button type="button" className={styles.btn} onClick={cancelAsk} autoFocus>やめる</button>
+      </Dialog>
+    )
+  } else if (ask?.kind === 'template') {
+    const template = PLAN_TEMPLATES.find((t) => t.id === ask.templateId)!
+    dialog = (
+      <Dialog title={`いまの まどりを かえて、「${template.name}」の おてほんに する？`}>
+        <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => applyTemplate(template.id, true)}>おてほんに する</button>
         <button type="button" className={styles.btn} onClick={cancelAsk} autoFocus>やめる</button>
       </Dialog>
     )
@@ -543,9 +567,14 @@ function StylePicker({ type, value, w, h, onPick }: { type: RoomTypeId; value: s
   )
 }
 
-const MESSAGE_START = 'へやを えらんで、おきたい ところを タップしてね。おいた へやは ひっぱると うごかせるよ'
+const MESSAGE_START = 'へやを えらんで、おきたい ところを タップしてね。あいている マスは ろうかに なるよ'
 
-function PlanScreen({ design, onChange, onNext }: { design: HouseDesign; onChange: (design: HouseDesign) => void; onNext: () => void }) {
+function PlanScreen({ design, onChange, onTemplate, onNext }: {
+  design: HouseDesign
+  onChange: (design: HouseDesign) => void
+  onTemplate: (templateId: PlanTemplateId) => void
+  onNext: () => void
+}) {
   const floors = floorCount(design)
   const [floorState, setFloor] = useState(0)
   const floor = Math.min(floorState, floors - 1)
@@ -635,7 +664,13 @@ function PlanScreen({ design, onChange, onNext }: { design: HouseDesign; onChang
     }
     onChange(next)
     sfx(okSound, 'tap')
-    if (patch.style) {
+    if (patch.type) {
+      const updated = next.rooms.find((r) => r.id === selected.id)
+      if (updated) {
+        setStyleOf((s) => ({ ...s, [updated.type]: updated.style }))
+        setMessage(`${findRoomStyle(updated.type, updated.style).name}に かえたよ`)
+      }
+    } else if (patch.style) {
       setStyleOf((s) => ({ ...s, [selected.type]: patch.style }))
       setMessage(`${findRoomStyle(selected.type, patch.style).name}に したよ`)
     }
@@ -706,11 +741,50 @@ function PlanScreen({ design, onChange, onNext }: { design: HouseDesign; onChang
                 }}
               >できた</button>
             </div>
+            <ul className={styles.scrollRow} aria-label="へやを かえる">
+              {ROOM_TYPES.map((type) => (
+                <li key={type.id}>
+                  <button
+                    type="button"
+                    className={styles.roomChip}
+                    aria-pressed={selected.type === type.id}
+                    onClick={() => {
+                      if (selected.type === type.id) return
+                      edit({ type: type.id, style: styleFor(type.id) }, 'place')
+                    }}
+                  >
+                    <span className={styles.roomChipArt}><RoomSwatch type={type.id} style={styleFor(type.id)} /></span>
+                    <span>{type.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
             <StylePicker type={selected.type} value={selected.style} {...roomSize(selected)} onPick={(style) => edit({ style }, 'paint')} />
             <SizePicker type={selected.type} size={selected.size} turned={selected.turned} onSize={(s) => edit({ size: s }, 'place')} onTurn={() => edit({ turned: !selected.turned }, 'turn')} />
           </div>
         ) : (
           <div className={styles.pickPanel}>
+            <div className={styles.templateBar} role="group" aria-label="おてほん まどり">
+              <span className={styles.templateLabel}>おてほん</span>
+              <div className={styles.templateButtons}>
+                {PLAN_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className={styles.templateBtn}
+                    onClick={() => {
+                      setSelectedId(null)
+                      setPopId(null)
+                      onTemplate(template.id)
+                      setMessage(`「${template.name}」の おてほんを いれたよ！ へやを タップして かえられるよ`)
+                    }}
+                  >
+                    {template.name}
+                  </button>
+                ))}
+              </div>
+              <span className={styles.corridorHint}>あいている マスは ろうかだよ</span>
+            </div>
             <ul className={styles.scrollRow} aria-label="へやの しゅるい">
               {ROOM_TYPES.map((type) => (
                 <li key={type.id}>
@@ -913,16 +987,22 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
 }) {
   const [view, setView] = useState<'outside' | 'inside'>('outside')
   const [bubble, setBubble] = useState<{ key: number; text: string } | null>(null)
+  const [insideFloorState, setInsideFloor] = useState(0)
   const [roomId, setRoomId] = useState<number | null>(null)
   const [status, setStatus] = useState<'ready' | 'error'>('ready')
   const [generation, setGeneration] = useState(0)
   const floors = floorCount(design)
   const total = design.rooms.length
+  const counts = roomCounts(design)
   const rooms = useMemo(() => orderedRooms(design), [design])
-  const room = rooms.find((r) => r.id === roomId) ?? rooms[0] ?? null
-  const roomKey = room?.id ?? null
-  const scene = useMemo<HouseView>(() => (view === 'inside' && roomKey !== null ? { kind: 'room', roomId: roomKey } : { kind: 'outside' }), [view, roomKey])
-  const show3d = status === 'ready' && (view === 'outside' || room !== null)
+  const room = roomId !== null ? rooms.find((r) => r.id === roomId) ?? null : null
+  const activeFloor = Math.min(insideFloorState, floors - 1)
+  const scene = useMemo<HouseView>(() => {
+    if (view !== 'inside' || total === 0) return { kind: 'outside' }
+    if (room) return { kind: 'room', roomId: room.id }
+    return { kind: 'floor', floor: activeFloor }
+  }, [view, total, room, activeFloor])
+  const show3d = status === 'ready' && (view === 'outside' || total > 0)
 
   const say = (text: string, sound: HouseSound) => {
     sfx(sound, 'tap')
@@ -932,10 +1012,22 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
   const switchView = (next: 'outside' | 'inside') => {
     setView(next)
     setBubble(null)
+    if (next === 'inside') {
+      setRoomId(null)
+      setInsideFloor(rooms[0]?.floor ?? 0)
+    }
     sfx(next === 'inside' ? 'bell' : 'tap', 'tap')
   }
 
+  const pickFloor = (nextFloor: number) => {
+    setInsideFloor(nextFloor)
+    setRoomId(null)
+    setBubble(null)
+    sfx('floor', 'tap')
+  }
+
   const pickRoom = (next: PlacedRoom) => {
+    setInsideFloor(next.floor)
     setRoomId(next.id)
     sfx('floor', 'tap')
     setBubble(null)
@@ -950,6 +1042,15 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
   const talk = (target: PlacedRoom) => say(`${findRoomStyle(target.type, target.style).name}「${ROOM_TALK[target.type]}」`, ROOM_VOICE[target.type])
 
   const onSpot = (spot: SceneSpot) => {
+    if (typeof spot === 'object') {
+      const target = rooms.find((r) => r.id === spot.roomId)
+      if (target) {
+        setInsideFloor(target.floor)
+        setRoomId(target.id)
+        talk(target)
+      }
+      return
+    }
     if (spot === 'room') {
       if (room) talk(room)
       return
@@ -959,7 +1060,17 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
 
   const hint = view === 'outside'
     ? '1ほんゆびで まわす。2ほんゆびで ずらす・ちかづく。ドアや いぬ、くるまを タップしてみてね'
-    : room ? 'ゆびで うごかすと まわるよ。へやを タップしてみてね' : 'へやを タップしてみてね'
+    : total === 0
+      ? 'へやを タップしてみてね'
+      : room
+        ? 'ゆびで うごかすと まわるよ。へやを タップしてみてね'
+        : 'ゆびで まわして なかを みよう。へやを タップすると アップで みられるよ'
+
+  const stageLabel = scene.kind === 'room' && room
+    ? `${roomTitle(room)}（3D）`
+    : scene.kind === 'floor'
+      ? `${activeFloor + 1}かいの なか（3D）`
+      : 'できあがった おうち（3D）'
 
   let stage: ReactNode
   if (show3d) {
@@ -970,14 +1081,14 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
             key={generation}
             design={design}
             view={scene}
-            label={scene.kind === 'room' && room ? `${roomTitle(room)}（3D）` : 'できあがった おうち（3D）'}
+            label={stageLabel}
             onSpot={onSpot}
             onStatus={setStatus}
           />
         </Suspense>
       </div>
     )
-  } else if (view === 'inside' && !room) {
+  } else if (view === 'inside' && total === 0) {
     stage = <p className={styles.hint}>へやが まだ ないよ。「まどりを なおす」で へやを おいてね</p>
   } else if (view === 'outside') {
     stage = (
@@ -1023,12 +1134,32 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
         <p className={styles.bubble} role="status" aria-live="polite" key={bubble?.key ?? 0} data-show={bubble ? true : undefined}>
           {bubble?.text ?? hint}
         </p>
-        {view === 'inside' && room && status === 'ready' && (
-          <div className={styles.roomNav}>
-            <button type="button" className={styles.navButton} aria-label="まえの へや" onClick={() => stepRoom(-1)}><span aria-hidden="true">◀</span></button>
-            <p className={styles.roomNow}>{roomTitle(room)}</p>
-            <button type="button" className={styles.navButton} aria-label="つぎの へや" onClick={() => stepRoom(1)}><span aria-hidden="true">▶</span></button>
-          </div>
+        {view === 'inside' && total > 0 && status === 'ready' && (
+          room ? (
+            <div className={styles.roomNavWrap}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSmall} ${styles.backToFloorBtn}`}
+                onClick={() => pickFloor(room.floor)}
+              >
+                <span aria-hidden="true">← </span>{`${room.floor + 1}かい ぜんたい`}
+              </button>
+              <div className={styles.roomNav}>
+                <button type="button" className={styles.navButton} aria-label="まえの へや" onClick={() => stepRoom(-1)}><span aria-hidden="true">◀</span></button>
+                <p className={styles.roomNow}>{roomTitle(room)}</p>
+                <button type="button" className={styles.navButton} aria-label="つぎの へや" onClick={() => stepRoom(1)}><span aria-hidden="true">▶</span></button>
+              </div>
+            </div>
+          ) : floors > 1 ? (
+            <div className={styles.floorTabs} role="group" aria-label="みる かい">
+              {Array.from({ length: floors }, (_, i) => i).map((i) => (
+                <button key={i} type="button" className={styles.floorTab} aria-pressed={activeFloor === i} onClick={() => pickFloor(i)}>
+                  {`${i + 1}かい`}
+                  <span className={styles.floorCount} aria-label={`へや ${counts[i]}こ`}>{counts[i]}</span>
+                </button>
+              ))}
+            </div>
+          ) : null
         )}
       </div>
       {stage}
@@ -1047,15 +1178,23 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
             >もういちど 3Dで みる</button>
           </div>
         )}
-        {view === 'inside' && room && status === 'ready' && (
+        {view === 'inside' && total > 0 && status === 'ready' && (
           <div className={styles.roomPicker} role="group" aria-label="みる へや">
             {Array.from({ length: floors }, (_, floor) => floor).filter((floor) => rooms.some((r) => r.floor === floor)).map((floor) => (
               <div key={floor} className={styles.pickerFloor}>
-                <span className={styles.pickerLabel}>{floor + 1}かい</span>
+                <button
+                  type="button"
+                  className={styles.pickerLabelBtn}
+                  aria-pressed={!room && activeFloor === floor}
+                  aria-label={`${floor + 1}かい ぜんたいを みる`}
+                  onClick={() => pickFloor(floor)}
+                >
+                  {floor + 1}かい
+                </button>
                 <ul className={styles.scrollRow} aria-label={`${floor + 1}かいの へや`}>
                   {rooms.filter((r) => r.floor === floor).map((r) => (
                     <li key={r.id}>
-                      <button type="button" className={styles.roomChip} aria-pressed={r.id === room.id} aria-label={roomTitle(r)} onClick={() => pickRoom(r)}>
+                      <button type="button" className={styles.roomChip} aria-pressed={r.id === room?.id} aria-label={roomTitle(r)} onClick={() => pickRoom(r)}>
                         <span className={styles.roomChipArt}><RoomSwatch type={r.type} style={r.style} {...roomSize(r)} /></span>
                         <span aria-hidden="true">{findRoomType(r.type).short}</span>
                       </button>

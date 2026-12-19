@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="red" x2="0.18" y2="1">
+      <stop stop-color="#ff9581"/>
+      <stop offset=".62" stop-color="#ff4853"/>
+      <stop offset="1" stop-color="#e31649"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#ffef78"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="rotate(12 50 50)">
+        <path d="M15 23H38C28 -1 74 0 62 23H82V41C106 30 99 73 82 61V85H12V64C38 74 35 34 14 44Z" fill="url(#gold)" stroke="#19274b" stroke-width="2.6"/>
+        <g transform="translate(52 54) scale(0.57) translate(-50 -50)">
+          <ellipse cx="50" cy="50" rx="36" ry="36" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+          <ellipse cx="50" cy="50" rx="17" ry="17" fill="url(#red)"/>
+          <path d="M23 42Q25 31 36 25" fill="none" stroke="#fff" stroke-width="4"/>
+        </g>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

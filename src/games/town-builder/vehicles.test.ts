@@ -89,6 +89,40 @@ describe('vehicles', () => {
     }
   })
 
+  it('connects each scaled or regular service building to the road and removes its vehicle when erased', () => {
+    const random = seeded(5)
+    let town = line('road', 5, 2, 13)
+    town = applyTool(town, at(2, 3), 'fire', 2)
+    town = applyTool(town, at(5, 4), 'police')
+    town = applyTool(town, at(7, 4), 'hospital')
+    town = applyTool(town, at(9, 4), 'post-office')
+    town = applyTool(town, at(11, 4), 'station')
+    town = applyTool(town, at(13, 3), 'fire')
+    const vehicles = syncVehicles(town, [], random)
+    const services = vehicles.filter(({ source }) => source !== undefined)
+    expect(services.map(({ kind }) => kind)).toEqual(['fire-engine', 'police-car', 'ambulance', 'mail-van', 'bus'])
+    expect(services.every(({ index }) => index >= at(2, 5) && index <= at(13, 5))).toBe(true)
+    town = applyTool(town, at(3, 4), 'erase')
+    expect(syncVehicles(town, vehicles, random).some(({ kind }) => kind === 'fire-engine')).toBe(false)
+  })
+
+  it('sails in broad water, avoids bridges and removes vessels when their lake is filled in', () => {
+    const random = seeded(9)
+    let town = createEmptyTown()
+    for (const row of [4, 5]) for (const col of [1, 2, 3, 4, 5, 6]) town = applyTool(town, at(col, row), 'water')
+    for (const col of [4, 5, 6]) town = applyTool(town, at(col, 4), 'road')
+    let vehicles = syncVehicles(town, [], random)
+    expect(vehicles.map(({ kind }) => kind)).toEqual(['car', 'boat', 'yacht'])
+    for (let step = 0; step < 30; step += 1) {
+      vehicles = stepVehicles(town, vehicles, random)
+      for (const { index, kind } of vehicles) {
+        if (kind === 'boat' || kind === 'yacht') expect(town[index]).toEqual({ ground: 'water', part: null })
+      }
+    }
+    town = applyTool(town, at(2, 4), 'erase')
+    expect(syncVehicles(town, vehicles, random).map(({ kind }) => kind)).toEqual(['car'])
+  })
+
   it('draws cars on the left lane of their direction and trains in the middle', () => {
     const north = vehiclePose({ id: 1, kind: 'car', index: at(3, 3), dir: 0, variant: 0 })
     expect(north.x).toBeLessThan(3.5)

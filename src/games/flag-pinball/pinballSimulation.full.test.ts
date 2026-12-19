@@ -13,10 +13,39 @@ const RAPID_TAP_INTERVAL_MS = 100
 /** ゾーン網羅は3つのseed範囲を残しつつ、各盤面48回で十分な分布を確認する。 */
 const ZONE_COVERAGE_TRIAL_COUNT = 16
 
+const boardCacheIds = new WeakMap<object, number>()
+let nextBoardCacheId = 1
+const simulationCache = new Map<string, ReturnType<typeof simulatePinballRun>>()
+
+/**
+ * 同じ盤面・タップ間隔・シードの決定的シミュレーション結果をファイル内で再利用する。
+ * 決定性そのものを検証するテストでは生の simulatePinballRun を直接呼ぶ。
+ */
+function cachedSimulatePinballRun(
+  seed: number,
+  options: Parameters<typeof simulatePinballRun>[1] = {},
+) {
+  let boardKey = 0
+  if (options.boardConfig) {
+    boardKey = boardCacheIds.get(options.boardConfig) ?? 0
+    if (boardKey === 0) {
+      boardKey = nextBoardCacheId++
+      boardCacheIds.set(options.boardConfig, boardKey)
+    }
+  }
+  const key = `${boardKey}:${options.toyTapIntervalMs ?? 'null'}:${seed}`
+  let result = simulationCache.get(key)
+  if (!result) {
+    result = simulatePinballRun(seed, options)
+    simulationCache.set(key, result)
+  }
+  return result
+}
+
 describe('pinball fixed-step play-time simulation', () => {
   it('おもちゃをタップしない32個のシード付き試行が、従来と同程度の時間で完了する', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null }),
     )
     const seconds = results.map((result) => result.durationSeconds).sort((a, b) => a - b)
     const median = (seconds[TRIAL_COUNT / 2 - 1] + seconds[TRIAL_COUNT / 2]) / 2
@@ -42,7 +71,7 @@ describe('pinball fixed-step play-time simulation', () => {
 
   it('おもちゃを100ms間隔で連打しても、安全タイマーなしで全試行が完了する', () => {
     const results = Array.from({ length: RAPID_TAP_TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, {
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, {
         toyTapIntervalMs: RAPID_TAP_INTERVAL_MS,
       }),
     )
@@ -68,7 +97,7 @@ describe('pinball fixed-step play-time simulation', () => {
   it('scoredZoneIdsが球数と一致し、すべて既知のゾーンIDになる', () => {
     const knownZoneIds = new Set(SCORE_ZONES.map((zone) => zone.id))
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null }),
     )
 
     for (const result of results) {
@@ -94,7 +123,7 @@ describe('pinball fixed-step play-time simulation', () => {
 describe('pinball 宇宙盤面（spaceBoard）のシミュレーション', () => {
   it('おもちゃをタップしない32個のシード付き試行が、安全タイマーに頼らず全球得点確定する', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
     )
     const seconds = results.map((result) => result.durationSeconds).sort((a, b) => a - b)
     const median = (seconds[TRIAL_COUNT / 2 - 1] + seconds[TRIAL_COUNT / 2]) / 2
@@ -118,7 +147,7 @@ describe('pinball 宇宙盤面（spaceBoard）のシミュレーション', () =
 
   it('おもちゃを100ms間隔で連打しても、安全タイマーなしで全試行が完了する', () => {
     const results = Array.from({ length: RAPID_TAP_TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, {
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, {
         toyTapIntervalMs: RAPID_TAP_INTERVAL_MS,
         boardConfig: spaceBoard,
       }),
@@ -137,7 +166,7 @@ describe('pinball 宇宙盤面（spaceBoard）のシミュレーション', () =
 
   it('3球が時間差射出のあいだ同時に盤面上へ存在する（射出間隔は通常テーマと共通のため）', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
     )
     expect(results.every((result) => result.maxConcurrentBalls > 1)).toBe(true)
   })
@@ -145,7 +174,7 @@ describe('pinball 宇宙盤面（spaceBoard）のシミュレーション', () =
   it('scoredZoneIdsが球数と一致し、すべて既知のゾーンIDになる', () => {
     const knownZoneIds = new Set(SCORE_ZONES.map((zone) => zone.id))
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
     )
 
     for (const result of results) {
@@ -164,7 +193,7 @@ describe('pinball 宇宙盤面（spaceBoard）のシミュレーション', () =
     const zoneCounts = new Map<string, number>(SCORE_ZONES.map((zone) => [zone.id, 0]))
     for (const seedBase of seedBases) {
       const results = Array.from({ length: ZONE_COVERAGE_TRIAL_COUNT }, (_, index) =>
-        simulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
+        cachedSimulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: spaceBoard }),
       )
       for (const result of results) {
         for (const zoneId of result.scoredZoneIds) {
@@ -190,7 +219,7 @@ describe('pinball 宇宙盤面（spaceBoard）のシミュレーション', () =
 describe('pinball 海盤面（oceanBoard）のシミュレーション', () => {
   it('おもちゃをタップしない32個のシード付き試行が、安全タイマーに頼らず全球得点確定する', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
     )
     const seconds = results.map((result) => result.durationSeconds).sort((a, b) => a - b)
     const median = (seconds[TRIAL_COUNT / 2 - 1] + seconds[TRIAL_COUNT / 2]) / 2
@@ -214,7 +243,7 @@ describe('pinball 海盤面（oceanBoard）のシミュレーション', () => {
 
   it('おもちゃを100ms間隔で連打しても、安全タイマーなしで全試行が完了する', () => {
     const results = Array.from({ length: RAPID_TAP_TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, {
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, {
         toyTapIntervalMs: RAPID_TAP_INTERVAL_MS,
         boardConfig: oceanBoard,
       }),
@@ -231,7 +260,7 @@ describe('pinball 海盤面（oceanBoard）のシミュレーション', () => {
 
   it('3球が時間差射出のあいだ同時に盤面上へ存在する（射出間隔は通常テーマと共通のため）', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
     )
     expect(results.every((result) => result.maxConcurrentBalls > 1)).toBe(true)
   })
@@ -239,7 +268,7 @@ describe('pinball 海盤面（oceanBoard）のシミュレーション', () => {
   it('scoredZoneIdsが球数と一致し、すべて既知のゾーンIDになる', () => {
     const knownZoneIds = new Set(SCORE_ZONES.map((zone) => zone.id))
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
     )
 
     for (const result of results) {
@@ -256,7 +285,7 @@ describe('pinball 海盤面（oceanBoard）のシミュレーション', () => {
     const zoneCounts = new Map<string, number>(SCORE_ZONES.map((zone) => [zone.id, 0]))
     for (const seedBase of seedBases) {
       const results = Array.from({ length: ZONE_COVERAGE_TRIAL_COUNT }, (_, index) =>
-        simulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
+        cachedSimulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: oceanBoard }),
       )
       for (const result of results) {
         for (const zoneId of result.scoredZoneIds) {
@@ -274,7 +303,7 @@ describe('pinball 海盤面（oceanBoard）のシミュレーション', () => {
 describe('pinball おかし盤面（candyBoard）のシミュレーション', () => {
   it('おもちゃをタップしない32個のシード付き試行が、安全タイマーに頼らず全球得点確定する', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
     )
     const seconds = results.map((result) => result.durationSeconds).sort((a, b) => a - b)
     const median = (seconds[TRIAL_COUNT / 2 - 1] + seconds[TRIAL_COUNT / 2]) / 2
@@ -298,7 +327,7 @@ describe('pinball おかし盤面（candyBoard）のシミュレーション', (
 
   it('おもちゃを100ms間隔で連打しても、安全タイマーなしで全試行が完了する', () => {
     const results = Array.from({ length: RAPID_TAP_TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, {
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, {
         toyTapIntervalMs: RAPID_TAP_INTERVAL_MS,
         boardConfig: candyBoard,
       }),
@@ -315,7 +344,7 @@ describe('pinball おかし盤面（candyBoard）のシミュレーション', (
 
   it('3球が時間差射出のあいだ同時に盤面上へ存在する（射出間隔は通常テーマと共通のため）', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
     )
     expect(results.every((result) => result.maxConcurrentBalls > 1)).toBe(true)
   })
@@ -323,7 +352,7 @@ describe('pinball おかし盤面（candyBoard）のシミュレーション', (
   it('scoredZoneIdsが球数と一致し、すべて既知のゾーンIDになる', () => {
     const knownZoneIds = new Set(SCORE_ZONES.map((zone) => zone.id))
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
     )
 
     for (const result of results) {
@@ -340,7 +369,7 @@ describe('pinball おかし盤面（candyBoard）のシミュレーション', (
     const zoneCounts = new Map<string, number>(SCORE_ZONES.map((zone) => [zone.id, 0]))
     for (const seedBase of seedBases) {
       const results = Array.from({ length: ZONE_COVERAGE_TRIAL_COUNT }, (_, index) =>
-        simulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
+        cachedSimulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: candyBoard }),
       )
       for (const result of results) {
         for (const zoneId of result.scoredZoneIds) {
@@ -358,7 +387,7 @@ describe('pinball おかし盤面（candyBoard）のシミュレーション', (
 describe('pinball 空盤面（skyBoard）のシミュレーション', () => {
   it('おもちゃをタップしない32個のシード付き試行が、安全タイマーに頼らず全球得点確定する', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
     )
     const seconds = results.map((result) => result.durationSeconds).sort((a, b) => a - b)
     const median = (seconds[TRIAL_COUNT / 2 - 1] + seconds[TRIAL_COUNT / 2]) / 2
@@ -382,7 +411,7 @@ describe('pinball 空盤面（skyBoard）のシミュレーション', () => {
 
   it('おもちゃを100ms間隔で連打しても、安全タイマーなしで全試行が完了する', () => {
     const results = Array.from({ length: RAPID_TAP_TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, {
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, {
         toyTapIntervalMs: RAPID_TAP_INTERVAL_MS,
         boardConfig: skyBoard,
       }),
@@ -399,7 +428,7 @@ describe('pinball 空盤面（skyBoard）のシミュレーション', () => {
 
   it('3球が時間差射出のあいだ同時に盤面上へ存在する（射出間隔は通常テーマと共通のため）', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
     )
     expect(results.every((result) => result.maxConcurrentBalls > 1)).toBe(true)
   })
@@ -407,7 +436,7 @@ describe('pinball 空盤面（skyBoard）のシミュレーション', () => {
   it('scoredZoneIdsが球数と一致し、すべて既知のゾーンIDになる', () => {
     const knownZoneIds = new Set(SCORE_ZONES.map((zone) => zone.id))
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
     )
 
     for (const result of results) {
@@ -424,7 +453,7 @@ describe('pinball 空盤面（skyBoard）のシミュレーション', () => {
     const zoneCounts = new Map<string, number>(SCORE_ZONES.map((zone) => [zone.id, 0]))
     for (const seedBase of seedBases) {
       const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-        simulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
+        cachedSimulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: skyBoard }),
       )
       for (const result of results) {
         for (const zoneId of result.scoredZoneIds) {
@@ -447,7 +476,7 @@ describe('pinball 空盤面（skyBoard）のシミュレーション', () => {
 describe('pinball もり盤面（forestBoard）のシミュレーション', () => {
   it('おもちゃをタップしない32個のシード付き試行が、安全タイマーに頼らず全球得点確定する', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
     )
     const seconds = results.map((result) => result.durationSeconds).sort((a, b) => a - b)
     const median = (seconds[TRIAL_COUNT / 2 - 1] + seconds[TRIAL_COUNT / 2]) / 2
@@ -471,7 +500,7 @@ describe('pinball もり盤面（forestBoard）のシミュレーション', () 
 
   it('おもちゃを100ms間隔で連打しても、安全タイマーなしで全試行が完了する', () => {
     const results = Array.from({ length: RAPID_TAP_TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, {
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, {
         toyTapIntervalMs: RAPID_TAP_INTERVAL_MS,
         boardConfig: forestBoard,
       }),
@@ -488,7 +517,7 @@ describe('pinball もり盤面（forestBoard）のシミュレーション', () 
 
   it('3球が時間差射出のあいだ同時に盤面上へ存在する（射出間隔は通常テーマと共通のため）', () => {
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
     )
     expect(results.every((result) => result.maxConcurrentBalls > 1)).toBe(true)
   })
@@ -496,7 +525,7 @@ describe('pinball もり盤面（forestBoard）のシミュレーション', () 
   it('scoredZoneIdsが球数と一致し、すべて既知のゾーンIDになる', () => {
     const knownZoneIds = new Set(SCORE_ZONES.map((zone) => zone.id))
     const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-      simulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
+      cachedSimulatePinballRun(SEED_BASE + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
     )
 
     for (const result of results) {
@@ -513,7 +542,7 @@ describe('pinball もり盤面（forestBoard）のシミュレーション', () 
     const zoneCounts = new Map<string, number>(SCORE_ZONES.map((zone) => [zone.id, 0]))
     for (const seedBase of seedBases) {
       const results = Array.from({ length: TRIAL_COUNT }, (_, index) =>
-        simulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
+        cachedSimulatePinballRun(seedBase + index * SEED_STEP, { toyTapIntervalMs: null, boardConfig: forestBoard }),
       )
       for (const result of results) {
         for (const zoneId of result.scoredZoneIds) {

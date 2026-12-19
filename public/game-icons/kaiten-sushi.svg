@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="orange" x2="0.18" y2="1">
+      <stop stop-color="#ffcf45"/>
+      <stop offset=".62" stop-color="#ff7b25"/>
+      <stop offset="1" stop-color="#ee4120"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0.18" y2="1">
+      <stop stop-color="#54cfff"/>
+      <stop offset=".62" stop-color="#1761b6"/>
+      <stop offset="1" stop-color="#293cb7"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <ellipse cx="50" cy="72" rx="42" ry="14" fill="url(#blue)" stroke="#19274b" stroke-width="2.6"/>
+      <rect x="17" y="42" width="66" height="30" rx="12" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M10 52C8 15 80 15 90 40L86 55Q50 42 10 52Z" fill="url(#orange)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M30 33L39 45M47 29L58 45M65 31L76 47" fill="none" stroke="#fff1c8" stroke-width="5"/>
+      <path d="M17 43l6 -6" fill="none" stroke="#fff" stroke-width="4"/>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

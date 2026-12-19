@@ -1,37 +1,64 @@
+import { createAnimalNameplate, disposeAnimalNameplate } from './animalNameplate'
+import { createBeeMesh } from './beeMesh'
+import type { BeeFlight } from './bees'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { chooseAnimalStep, flies, MAX_HERD, type Animal, type AnimalKind, type Cell, type Herd } from './animals'
-import { hitBlock } from './raycast'
+import { blockShape, hitBlock, plantCenterY } from './raycast'
 import { createBlockGeometries, createTerrainMeshes, viewDepth, WALK_DRAW_DISTANCE } from './terrainMeshes'
 import { blockPixels, FACED, TEXTURE_SIZE, type Face } from './textures'
-import { materialCode, MATERIAL_DEFS, sinkAt, topBlock, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
+import { FLEECE } from './textiles'
+import type { Weather } from './weather'
+import { definitionAt, materialCode, MATERIAL_DEFS, settleWalker, sinkAt, topBlock, type Changes, type Dimensions, type Material, type Position, type WoolColor, type World } from './world'
 
 /** direction は みている むき（かいだんの むきを きめる）。 */
 type Pick = (position: Position, normal: Position, direction: Position) => void
 export type Heading = { x: number; z: number }
 export type SceneApi = {
+  animalCell: (id: number) => Cell | undefined
   /** あるく ときに むいている ほうこう（まえ・うしろ・ひだり・みぎの どれか）。 */
   heading: () => Heading
+  /** ななめを むいている ときは、つぎに ちかい むきも あわせて かえす。 */
+  headings: () => readonly Heading[]
   turn: (side: 'left' | 'right') => void
   /** がめんの まんなかの ブロックを おく・こわす（pick）か えらぶ（hold）。 */
   actAtCenter: (kind: 'pick' | 'hold') => void
   /** そらから ながめる カメラを、その ばしょの うえへ はこぶ（むきと きょりは そのまま）。 */
   focus: (x: number, z: number) => void
+  /** そらから ながめる カメラを 1だん うえ・したへ うごかす（むきと きょりは そのまま）。うごけば true。 */
+  lift: (dy: 1 | -1) => boolean
+  /** そらから ながめる カメラを、むいている ほうへ まえ・うしろに すべらせる（2ほんゆびで うごかすのと おなじ。たかさと むきは そのまま）。うごけば true。 */
+  slide: (direction: 1 | -1) => boolean
   /** ばくだんが はじけた ばしょに かけらを とばす。 */
   burst: (at: readonly Position[]) => void
   /** はなびを その ブロックから うちあげる。 */
   fireworks: (at: Position) => void
   /** その ブロックから きらきらが まいあがる（twinkle）か、まわりに ゆきが ふる（snow）。 */
   sparkle: (at: Position, kind: Sparkle) => void
+  /** おいた ブロックは ぽんっと でて、こわした ブロックは ちぢんで かけらが とぶ。 */
+  edited: (changes: Changes) => void
 }
 export type CraftSceneOptions = {
   world: World
   cursor: Position
+  /** さいごに タッチした ブロック。cursor と おなじ れつに ある あいだ、わくを その ブロックに だす。 */
+  aim?: Position | null
+  /** タッチすると うごく ブロック（わくの いろを かえる）。 */
+  touchable?: (position: Position) => boolean
+  /** あるく とき、まんなかで ねらっている ブロックが かわった。 */
+  onAim?: (position: Position | null) => void
+  buildStart?: Position
+  panelOpen?: boolean
   night?: boolean
+  onCompassHeading?: (heading: Heading) => void
+  viewing?: boolean
+  holdingTorch?: boolean
+  bee?: BeeFlight | null
   /** あるく モードの あしもと。null なら そらから ながめる。 */
   walker?: Position | null
+  cartHeading?: Heading | null
   /** せかいに いる どうぶつ。 */
   herd?: Herd
   /** ひるの そらの いろ（ちけいごとに かわる）。 */
@@ -40,8 +67,11 @@ export type CraftSceneOptions = {
   onHold?: (position: Position) => void
   /** どうぶつを タッチした。cell は いま いる ばしょ。 */
   onAnimal?: (animal: Animal, cell: Cell) => void
+  onInspectAnimal?: (animal: Animal, cell: Cell) => void
   /** ひが ついて、もうすぐ はじける ばくだん（ちかちか ひかる）。 */
   lit?: readonly Position[]
+  /** あめ・ゆきの ときは みている ばしょの まわりに つぶを ふらせる。 */
+  weather?: Weather
 }
 
 const DAY = { sky: '#c6eafa', hemisphere: 2.4, sun: 2.5, sunColor: '#fff5db', glow: 0.35 }
@@ -68,12 +98,40 @@ export const FIREWORK_SPARKS = 40
 export const ROCKET_LIFE = 0.85
 /** ドラゴンが 1かいに はく ひの つぶの かず。 */
 export const FLAME_SPARKS = 14
-export type Sparkle = 'twinkle' | 'snow'
+/** おいた・こわした ブロックの うごき：かずの じょうげん・うごく じかん [s]。 */
+export const MAX_POPS = 32
+const POP_LIFE = 0.18
+/** こわした ブロック 1つから とぶ かけらの かずと、かけらの かずの じょうげん。 */
+export const CHIPS_PER_BLOCK = 6
+export const MAX_CHIPS = 120
+const CHIP_LIFE = 0.55
+/** ふつうの わくと、タッチすると うごく ブロックの わく。 */
+const OUTLINE_COLOR = new THREE.Color('#ffef56')
+export const TOUCHABLE_OUTLINE_COLOR = new THREE.Color('#ff7ad9')
+/** grow は おいた ブロック（すこし おおきく でて おさまる）、そうでなければ こわした ブロック（ちぢんで きえる）。 */
+type Pop = { x: number; y: number; z: number; width: number; height: number; depth: number; life: number; color: THREE.Color; grow: boolean }
+export type Sparkle = 'twinkle' | 'snow' | 'splash' | 'smoke'
+/** あめつぶ・ゆきの つぶの かずと、ふらせる はんい（みている ばしょからの きょり）。 */
+export const MAX_WEATHER_DROPS = 400
+const WEATHER_REACH = { walking: 4, orbit: 14 }
+/** あるく ときは めの まえを とおる つぶが おおきく みえるので ちいさく する。 */
+const WALK_DROP_SCALE = 0.55
+const WEATHER_LOOK: Record<Exclude<Weather, 'clear'>, { color: string; size: [number, number, number]; speed: number; drift: number }> = {
+  rain: { color: '#8fb6db', size: [0.035, 0.55, 0.035], speed: 13, drift: 0 },
+  snow: { color: '#ffffff', size: [0.1, 0.1, 0.1], speed: 1.6, drift: 0.6 },
+}
+/** よるの そらの ほしの かず。 */
+export const STAR_COUNT = 180
+/** あめの ひは ひかりが すこし よわく なる。 */
+const RAIN_DIM = 0.72
+type Drop = { x: number; y: number; z: number; phase: number }
 /** プレゼント・ベル・オルゴールの きらきらや、ゆきだるまの ゆきの つぶの かず。 */
 export const SPARKLE_SPARKS = 18
 const SPARKLE_COLORS: Record<Sparkle, readonly THREE.Color[]> = {
   twinkle: ['#ffd23f', '#ff8fc7', '#7fe3ff', '#fff6b0'].map(color => new THREE.Color(color)),
   snow: ['#ffffff', '#e3f2ff', '#cfe8ff'].map(color => new THREE.Color(color)),
+  splash: ['#3fa9e8', '#7fd0f6', '#bfe9ff'].map(color => new THREE.Color(color)),
+  smoke: ['#8f949b', '#b4b8be', '#d5d8dc'].map(color => new THREE.Color(color)),
 }
 // ひるの そらでも みえる こい いろ
 const FIREWORK_COLORS = ['#ff3d7f', '#ffcc00', '#00c2e0', '#3ddc4a', '#a463ff', '#ff7a00', '#ff2e2e'].map(color => new THREE.Color(color))
@@ -103,6 +161,19 @@ export function clampTarget(target: THREE.Vector3, camera: THREE.Vector3, { size
   return true
 }
 
+/** まえ・うしろ ボタン 1かいで そらの カメラが すべる マス。 */
+export const SLIDE_STEP = 2
+
+/** あるく モードの しかく。たてがめん でも さゆうが せまく ならないよう たてのかくどを ひろげる。 */
+const WALK_BASE_FOV = 74
+const WALK_MIN_HORIZONTAL_FOV = 72
+const WALK_MAX_FOV = 90
+export function walkFov(aspect: number) {
+  const safeAspect = Math.max(0.25, aspect)
+  const minVertical = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(WALK_MIN_HORIZONTAL_FOV) / 2) / safeAspect) * 180 / Math.PI
+  return Math.min(WALK_MAX_FOV, Math.max(WALK_BASE_FOV, minVertical))
+}
+
 /** むいている かくどを、いちばん ちかい まえ・うしろ・ひだり・みぎ に そろえる。 */
 export function headingFromYaw(yaw: number): Heading {
   const x = -Math.sin(yaw)
@@ -110,13 +181,25 @@ export function headingFromYaw(yaw: number): Heading {
   return Math.abs(x) > Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) || -1 }
 }
 
+/** ななめを むいている ときは、しょうめんの むきに くわえて 2ばんめの じくも かえす（かどでの ひっかかりを やわらげる）。 */
+export function headingCandidatesFromYaw(yaw: number): readonly Heading[] {
+  const x = -Math.sin(yaw)
+  const z = -Math.cos(yaw)
+  const primary: Heading = Math.abs(x) > Math.abs(z) ? { x: Math.sign(x), z: 0 } : { x: 0, z: Math.sign(z) || -1 }
+  const secondary: Heading = primary.x !== 0 ? { x: 0, z: Math.sign(z) } : { x: Math.sign(x), z: 0 }
+  const minor = primary.x !== 0 ? Math.abs(z) : Math.abs(x)
+  return minor >= 0.34 && (secondary.x !== 0 || secondary.z !== 0) ? [primary, secondary] : [primary]
+}
+
+const woolTints = Object.fromEntries(FLEECE.map(({ id, tint }) => [id, tint])) as Record<WoolColor, string>
 const ANIMAL_COLORS = {
+  ...woolTints,
   wool: '#f4f1ea', face: '#4a4038', leg: '#5b4a3e', comb: '#e2463c', beak: '#f2b632', fur: '#c9a27e',
-  pink: '#f5a8c8', yellow: '#f3d75e', blue: '#8fcdf2', skin: '#efcdb9', heart: '#ff4f7b',
-  scale: '#e4572e', belly: '#f7c948', wing: '#b8322a', horn: '#fff1d0',
+  tabby: '#bf7e48', bib: '#f4debd', collar: '#c34646', tag: '#eac571',
+  skin: '#efcdb9', heart: '#ff4f7b',
+  pumpkin: '#ee8c32', scale: '#e4572e', belly: '#f7c948', wing: '#b8322a', horn: '#fff1d0',
 } as const
 type AnimalColor = keyof typeof ANIMAL_COLORS
-const WOOL_PART: Record<WoolColor, AnimalColor> = { white: 'wool', pink: 'pink', yellow: 'yellow', blue: 'blue' }
 /** なかよしの しるしの ハート（はこ 3つ）。 */
 const HEART_PARTS: readonly (readonly [readonly [number, number, number], readonly [number, number, number], number])[] = [
   [[0.16, 0.16, 0.08], [-0.08, 0.06, 0], 0], [[0.16, 0.16, 0.08], [0.08, 0.06, 0], 0], [[0.18, 0.18, 0.08], [0, -0.04, 0], Math.PI / 4],
@@ -125,6 +208,19 @@ const HEART_PARTS: readonly (readonly [readonly [number, number, number], readon
 type Part = readonly [AnimalColor, readonly [number, number, number], readonly [number, number, number], (1 | -1)?]
 /** はこを くみあわせた どうぶつ（まえが +z）。 */
 const ANIMAL_PARTS: Record<AnimalKind, readonly Part[]> = {
+  cat: [
+    ['fur', [0.36, 0.34, 0.7], [0, 0.41, 0]], ['fur', [0.38, 0.33, 0.34], [0, 0.65, 0.34]],
+    ['fur', [0.12, 0.16, 0.1], [-0.12, 0.86, 0.31]], ['fur', [0.12, 0.16, 0.1], [0.12, 0.86, 0.31]],
+    ['lime', [0.055, 0.06, 0.025], [-0.11, 0.67, 0.52]], ['lime', [0.055, 0.06, 0.025], [0.11, 0.67, 0.52]],
+    ['skin', [0.075, 0.05, 0.04], [0, 0.6, 0.53]],
+    ['fur', [0.095, 0.26, 0.12], [-0.12, 0.13, 0.23]], ['fur', [0.095, 0.26, 0.12], [0.12, 0.13, 0.23]],
+    ['fur', [0.1, 0.26, 0.13], [-0.12, 0.13, -0.24]], ['fur', [0.1, 0.26, 0.13], [0.12, 0.13, -0.24]],
+    ['fur', [0.1, 0.13, 0.32], [0, 0.46, -0.47]], ['face', [0.10, 0.27, 0.11], [0, 0.56, -0.61]],
+    ['face', [0.37, 0.1, 0.08], [0, 0.54, -0.12]], ['face', [0.37, 0.1, 0.08], [0, 0.54, 0.10]],
+    ['bib', [0.18, 0.09, 0.08], [0, 0.56, 0.49]], ['fur', [0.26, 0.22, 0.20], [0, 0.43, 0.29]],
+    ['skin', [0.065, 0.085, 0.025], [-0.12, 0.86, 0.36]], ['skin', [0.065, 0.085, 0.025], [0.12, 0.86, 0.36]],
+    ['collar', [0.39, 0.085, 0.32], [0, 0.48, 0.32]], ['tag', [0.075, 0.07, 0.035], [0, 0.42, 0.49]],
+  ],
   sheep: [
     ['wool', [0.7, 0.5, 0.9], [0, 0.55, 0]], ['face', [0.36, 0.36, 0.36], [0, 0.75, 0.5]],
     ['leg', [0.14, 0.3, 0.14], [0.22, 0.15, 0.3]], ['leg', [0.14, 0.3, 0.14], [-0.22, 0.15, 0.3]],
@@ -139,6 +235,13 @@ const ANIMAL_PARTS: Record<AnimalKind, readonly Part[]> = {
     ['fur', [0.4, 0.36, 0.56], [0, 0.28, 0]], ['fur', [0.3, 0.3, 0.3], [0, 0.48, 0.3]],
     ['fur', [0.08, 0.3, 0.06], [0.08, 0.75, 0.28]], ['fur', [0.08, 0.3, 0.06], [-0.08, 0.75, 0.28]],
     ['wool', [0.14, 0.14, 0.1], [0, 0.34, -0.3]],
+  ],
+  snow_golem: [
+    ['wool', [0.72, 0.54, 0.72], [0, 0.27, 0]], ['wool', [0.54, 0.45, 0.54], [0, 0.76, 0]],
+    ['pumpkin', [0.5, 0.44, 0.5], [0, 1.2, 0]],
+    ['face', [0.09, 0.09, 0.03], [-0.12, 1.24, 0.25]], ['face', [0.09, 0.09, 0.03], [0.12, 1.24, 0.25]],
+    ['face', [0.22, 0.05, 0.03], [0, 1.1, 0.25]],
+    ['leg', [0.28, 0.06, 0.06], [-0.38, 0.82, 0]], ['leg', [0.28, 0.06, 0.06], [0.38, 0.82, 0]],
   ],
   dragon: [
     ['scale', [0.5, 0.42, 0.78], [0, 0.5, 0]], ['belly', [0.4, 0.08, 0.6], [0, 0.27, 0.02]],
@@ -159,6 +262,7 @@ const MOUTH = new THREE.Vector3(0, 0.76, 0.86)
 type AnimalState = {
   data: Animal; from: Cell; to: Cell; t: number; wait: number; hop: number
   fromY: number; toY: number; x: number; y: number; z: number; yaw: number; visible: boolean
+  nameplate?: ReturnType<typeof createAnimalNameplate>
   heartTime?: number
 }
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -209,6 +313,9 @@ export function useCraftScene(options: CraftSceneOptions) {
     controls.update()
     const hemisphere = new THREE.HemisphereLight('#ffffff', '#74705a', DAY.hemisphere)
     scene.add(hemisphere)
+    const handLight = new THREE.PointLight('#ffd58a', 9, 8, 2)
+    handLight.visible = false
+    scene.add(handLight)
     const sun = new THREE.DirectionalLight(DAY.sunColor, DAY.sun)
     sun.position.set(6, 18, 12)
     scene.add(sun)
@@ -232,6 +339,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     // ワープの うずまきは まんなかを じくに まわる
     const portalTexture = textures[materialCode('portal') - 1]
     portalTexture.center.set(0.5, 0.5)
+    const swimTime = { value: 0 }
     const surfaces = MATERIAL_DEFS.map((m, i) => {
       const material = (map: THREE.Texture) => new THREE.MeshLambertMaterial({
         map,
@@ -245,7 +353,21 @@ export function useCraftScene(options: CraftSceneOptions) {
         emissiveIntensity: m.glow ? DAY.glow : 0,
       })
       const faced = FACED.indexOf(m.id as Material)
-      if (faced < 0) return material(textures[i])
+      if (faced < 0) {
+        const surface = material(textures[i])
+        if (m.id === 'cod' || m.id === 'salmon' || m.id === 'tropical_fish') {
+          surface.onBeforeCompile = shader => {
+            shader.uniforms.swimTime = swimTime
+            shader.vertexShader = 'uniform float swimTime;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+              #ifdef USE_INSTANCING
+                float phase = swimTime + instanceMatrix[3].x + instanceMatrix[3].z * 0.73;
+                transformed.x += sin(phase) * 0.12;
+                transformed.y += sin(phase * 1.7) * 0.045;
+              #endif`)
+          }
+        }
+        return surface
+      }
       // BoxGeometry の めんの じゅん：+x・-x・+y・-y・+z・-z
       const [sideFace, top, bottom] = [textures[i], ...capTextures[faced]].map(material)
       return [sideFace, sideFace, top, bottom, sideFace, sideFace]
@@ -257,14 +379,27 @@ export function useCraftScene(options: CraftSceneOptions) {
     const outlineBox = new THREE.BoxGeometry(1.04, 1.04, 1.04)
     const outlineGeometry = new THREE.EdgesGeometry(outlineBox)
     outlineBox.dispose()
-    const outlineMaterial = new THREE.LineBasicMaterial({ color: '#ffef56', depthTest: false })
+    const outlineMaterial = new THREE.LineBasicMaterial({ color: OUTLINE_COLOR, depthTest: false })
     const outline = new THREE.LineSegments(outlineGeometry, outlineMaterial)
     outline.renderOrder = 2
+    outline.name = 'outline'
     scene.add(outline)
+    /** タッチで うごく ブロックなら わくの いろを かえる。いろが かわったら true。 */
+    const paintOutline = (at: Position | null) => {
+      const color = at && latest.current.touchable?.(at) ? TOUCHABLE_OUTLINE_COLOR : OUTLINE_COLOR
+      if (outlineMaterial.color.equals(color)) return false
+      outlineMaterial.color.copy(color)
+      return true
+    }
+    const anchor = new THREE.LineSegments(outlineGeometry, new THREE.LineBasicMaterial({ color: '#38faff', depthTest: false }))
+    anchor.renderOrder = 3
+    anchor.visible = false
+    scene.add(anchor)
 
     // どうぶつ
     const unit = new THREE.BoxGeometry(1, 1, 1)
     const animalMaterial = new THREE.MeshLambertMaterial()
+    const bee = createBeeMesh(unit, animalMaterial)
     const animalColors = Object.fromEntries(Object.entries(ANIMAL_COLORS).map(([name, color]) => [name, new THREE.Color(color)])) as Record<AnimalColor, THREE.Color>
     const animalMesh = new THREE.InstancedMesh(unit, animalMaterial, MAX_HERD * PARTS_PER_ANIMAL)
     animalMesh.count = 0
@@ -276,7 +411,7 @@ export function useCraftScene(options: CraftSceneOptions) {
     const animals = new Map<number, AnimalState>()
     const groundTop = (cell: Cell) => {
       const { world } = latest.current
-      const y = Math.max(0, world.topY(cell.x, cell.z, true))
+      const y = cell.y === undefined ? Math.max(0, world.topY(cell.x, cell.z, true)) : settleWalker(world, { ...cell, y: cell.y }).y - 1
       return y + 0.5 - sinkAt(world, cell.x, y, cell.z)
     }
     const stepOptions = new Int8Array(4)
@@ -298,7 +433,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       })
     }
     const createAnimal = (data: Animal): AnimalState => {
-      const from = { x: data.x, z: data.z }
+      const from = { x: data.x, z: data.z, y: data.y }
       const y = groundTop(from)
       return { data, from, to: { ...from }, t: 1, wait: Math.random() * 2, hop: 0,
         fromY: y, toY: y, x: from.x, y, z: from.z, yaw: 0, visible: false }
@@ -309,9 +444,28 @@ export function useCraftScene(options: CraftSceneOptions) {
       if (herd === shownHerd) return false
       shownHerd = herd
       const ids = new Set(herd.map(a => a.id))
-      for (const id of animals.keys()) if (!ids.has(id)) animals.delete(id)
+      for (const [id, animal] of animals) {
+        if (ids.has(id)) continue
+        disposeAnimalNameplate(animal.nameplate)
+        animals.delete(id)
+      }
       for (const data of herd) {
-        const animal = animals.get(data.id) ?? createAnimal(data)
+        const previous = animals.get(data.id)
+        const animal = previous ?? createAnimal(data)
+        if (data.name !== previous?.data.name) {
+          disposeAnimalNameplate(animal.nameplate)
+          animal.nameplate = data.name ? createAnimalNameplate(data.name) : undefined
+          if (animal.nameplate) scene.add(animal.nameplate.sprite)
+        }
+        if (data.kind === 'cat' && ((!data.collar && data.y !== undefined && animal.data !== data) || animal.data.x !== data.x || animal.data.y !== data.y || animal.data.z !== data.z || animal.data.collar !== data.collar || animal.data.sitting !== data.sitting)) {
+          const nearby = Math.abs(animal.to.x - data.x) + Math.abs(animal.to.z - data.z) === 1
+          animal.from = nearby ? { ...animal.to } : { x: data.x, y: data.y, z: data.z }
+          animal.to = { x: data.x, y: data.y, z: data.z }
+          animal.t = nearby && !data.sitting ? 0 : 1
+          if (nearby) animal.yaw = Math.atan2(data.x - animal.from.x, data.z - animal.from.z)
+          animal.wait = 2
+          updateHeight(animal)
+        }
         animal.data = data
         animals.set(data.id, animal)
       }
@@ -338,10 +492,72 @@ export function useCraftScene(options: CraftSceneOptions) {
     sparkMesh.frustumCulled = false
     sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     sparkMesh.name = 'sparks'
+    const popMaterial = new THREE.MeshLambertMaterial()
+    const popMesh = new THREE.InstancedMesh(unit, popMaterial, MAX_POPS)
+    popMesh.count = 0
+    popMesh.frustumCulled = false
+    popMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    popMesh.name = 'pops'
+    const chipMaterial = new THREE.MeshLambertMaterial()
+    const chipMesh = new THREE.InstancedMesh(unit, chipMaterial, MAX_CHIPS)
+    chipMesh.count = 0
+    chipMesh.frustumCulled = false
+    chipMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    chipMesh.name = 'chips'
     const effects = new THREE.Group()
-    effects.add(flashMesh, debrisMesh, sparkMesh)
+    effects.add(flashMesh, debrisMesh, sparkMesh, popMesh, chipMesh)
+    effects.add(bee.mesh)
+    const weatherMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false })
+    const weatherMesh = new THREE.InstancedMesh(unit, weatherMaterial, MAX_WEATHER_DROPS)
+    weatherMesh.count = 0
+    weatherMesh.frustumCulled = false
+    weatherMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    weatherMesh.name = 'weather'
+    effects.add(weatherMesh)
+    // よるの そら：カメラと いっしょに うごく とおくの ほしと つき（きりで かくれない）
+    const starMaterial = new THREE.MeshBasicMaterial({ color: '#fffbe8', fog: false, depthWrite: false })
+    const stars = new THREE.InstancedMesh(unit, starMaterial, STAR_COUNT)
+    stars.name = 'stars'
+    stars.frustumCulled = false
+    const moonMaterial = new THREE.MeshBasicMaterial({ color: '#fff1b0', fog: false, depthWrite: false })
+    const moon = new THREE.Mesh(unit, moonMaterial)
+    moon.name = 'moon'
+    const nightSky = new THREE.Group()
+    nightSky.add(stars, moon)
+    nightSky.visible = false
+    nightSky.renderOrder = -1
+    scene.add(nightSky)
+    {
+      const reach = camera.far * 0.6
+      let seed = 7
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+      const pose = new THREE.Matrix4()
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const around = random() * Math.PI * 2, up = 0.08 + random() * 1.4
+        const size = reach * (0.004 + random() * 0.004)
+        pose.makeScale(size, size, size).setPosition(Math.cos(around) * Math.cos(up) * reach, Math.sin(up) * reach, Math.sin(around) * Math.cos(up) * reach)
+        stars.setMatrixAt(i, pose)
+      }
+      moon.position.set(0.45, 0.6, -0.66).normalize().multiplyScalar(reach)
+      moon.scale.setScalar(reach * 0.07)
+    }
+    const drops: Drop[] = []
+    const weatherCenter = new THREE.Vector3()
+    const weatherReach = () => walking ? WEATHER_REACH.walking : Math.min(WEATHER_REACH.orbit, latest.current.world.size / 2)
+    /** そらの たかい ところに つぶを おく（はじめは たかさを ばらばらに して、いっせいに おちないように）。 */
+    const dropFrom = (drop: Drop, spread: boolean) => {
+      const reach = weatherReach()
+      drop.x = weatherCenter.x + (Math.random() * 2 - 1) * reach
+      drop.z = weatherCenter.z + (Math.random() * 2 - 1) * reach
+      // あるく ときは めの ちかくに たくさん ふるように ひくい ところから
+      const top = walking ? 5 : 12
+      drop.y = weatherCenter.y + (spread ? Math.random() * (top + 3) - 3 : top + Math.random() * 3)
+      drop.phase = Math.random() * Math.PI * 2
+    }
     scene.add(effects)
     const debris: Debris[] = []
+    const chips: Debris[] = []
+    const pops: Pop[] = []
     const sparks: Spark[] = []
     /** ふえた つぶは さいごに たす。いっぱいなら、まだ ひらいていない はなびの たまを のこして ふるい つぶから きえる。 */
     const addSparks = (added: readonly Spark[]) => {
@@ -383,6 +599,18 @@ export function useCraftScene(options: CraftSceneOptions) {
       }
     }
     const effectPose = new THREE.Matrix4()
+    const batchWeather = () => {
+      const weather = latest.current.weather ?? 'clear'
+      weatherMesh.count = 0
+      if (weather === 'clear') return
+      const k = walking ? WALK_DROP_SCALE : 1
+      const [w, h, d] = WEATHER_LOOK[weather].size.map(n => n * k)
+      for (const drop of drops) {
+        effectPose.makeScale(w, h, d).setPosition(drop.x, drop.y, drop.z)
+        weatherMesh.setMatrixAt(weatherMesh.count++, effectPose)
+      }
+      weatherMesh.instanceMatrix.needsUpdate = true
+    }
     const noLit: readonly Position[] = []
     let shownLit: readonly Position[] | undefined
     const syncLit = (lit: readonly Position[]) => {
@@ -396,17 +624,71 @@ export function useCraftScene(options: CraftSceneOptions) {
       flashMesh.instanceMatrix.needsUpdate = true
       return true
     }
-    const batchDebris = () => {
-      debrisMesh.count = 0
-      for (const piece of debris) {
-        const scale = piece.size * Math.min(1, piece.life / DEBRIS_LIFE * 1.6)
+    const batchPieces = (mesh: THREE.InstancedMesh, pieces: readonly Debris[], life: number) => {
+      mesh.count = 0
+      for (const piece of pieces) {
+        const scale = piece.size * Math.min(1, piece.life / life * 1.6)
         effectPose.makeScale(scale, scale, scale).setPosition(piece.x, piece.y, piece.z)
-        debrisMesh.setMatrixAt(debrisMesh.count, effectPose)
-        debrisMesh.setColorAt(debrisMesh.count++, piece.color)
+        mesh.setMatrixAt(mesh.count, effectPose)
+        mesh.setColorAt(mesh.count++, piece.color)
       }
-      if (debrisMesh.count) {
-        debrisMesh.instanceMatrix.needsUpdate = true
-        debrisMesh.instanceColor!.needsUpdate = true
+      if (mesh.count) {
+        mesh.instanceMatrix.needsUpdate = true
+        mesh.instanceColor!.needsUpdate = true
+      }
+    }
+    const batchPops = () => {
+      popMesh.count = 0
+      for (const pop of pops) {
+        const t = 1 - pop.life / POP_LIFE
+        // おいた ブロックは すこし おおきく でて おさまり、こわした ブロックは ちいさく なって きえる
+        const scale = pop.grow ? 1.04 + 0.3 * (1 - t) * (1 - t) : 1 - t
+        effectPose.makeScale(pop.width * scale, pop.height * scale, pop.depth * scale).setPosition(pop.x, pop.y, pop.z)
+        popMesh.setMatrixAt(popMesh.count, effectPose)
+        popMesh.setColorAt(popMesh.count++, pop.color)
+      }
+      if (popMesh.count) {
+        popMesh.instanceMatrix.needsUpdate = true
+        popMesh.instanceColor!.needsUpdate = true
+      }
+    }
+    const fall = (pieces: Debris[], dt: number) => {
+      for (let i = pieces.length - 1; i >= 0; i--) {
+        const piece = pieces[i]
+        piece.life -= dt
+        if (piece.life <= 0) { pieces.splice(i, 1); continue }
+        piece.vy -= 16 * dt
+        piece.x += piece.vx * dt
+        piece.y += piece.vy * dt
+        piece.z += piece.vz * dt
+      }
+    }
+    const blockColors = MATERIAL_DEFS.map(def => new THREE.Color(def.color))
+    const WATERY = new Set([materialCode('water'), materialCode('lava')])
+    /** おいた・こわした ブロックの うごきと かけらを たす。おおすぎる ときは ふるい ものから けす。 */
+    const showEdits = (changes: Changes) => {
+      for (const { x, y, z, before, after } of changes.slice(-MAX_POPS)) {
+        const code = after || before
+        if (before === after || WATERY.has(code)) continue
+        const def = definitionAt(code)
+        const shape = blockShape(def)
+        const color = blockColors[code - 1]
+        if (pops.length >= MAX_POPS) pops.shift()
+        pops.push({
+          x: x + shape.offsetX, y: shape.height < 1 ? plantCenterY(y, shape.height) : y, z: z + shape.offsetZ,
+          width: shape.width, height: shape.height, depth: shape.depth, life: POP_LIFE, color, grow: !!after,
+        })
+        if (after) continue
+        for (let i = 0; i < CHIPS_PER_BLOCK; i++) {
+          if (chips.length >= MAX_CHIPS) chips.shift()
+          const angle = Math.random() * Math.PI * 2
+          const speed = 1.2 + Math.random() * 1.6
+          chips.push({
+            x: x + (Math.random() - 0.5) * 0.6, y: y + (Math.random() - 0.3) * 0.6, z: z + (Math.random() - 0.5) * 0.6,
+            vx: Math.cos(angle) * speed, vy: 2.5 + Math.random() * 2.5, vz: Math.sin(angle) * speed,
+            life: CHIP_LIFE * (0.7 + Math.random() * 0.3), size: 0.1 + Math.random() * 0.1, color,
+          })
+        }
       }
     }
 
@@ -450,13 +732,24 @@ export function useCraftScene(options: CraftSceneOptions) {
         putPart(animal, heart.matrix, 'heart')
       }
     }
-    const batchAnimals = (time: number, walking: boolean) => {
+    const batchAnimals = (time: number, limitDistance: boolean) => {
       animalMesh.count = 0
       for (const animal of animals.values()) {
         placeAnimal(animal)
         sphere.center.set(animal.x, animal.y + 0.6, animal.z)
-        animal.visible = (!walking || viewDepth(camera, sphere.center.x, sphere.center.y, sphere.center.z) - sphere.radius <= WALK_DRAW_DISTANCE)
+        animal.visible = (!limitDistance || viewDepth(camera, sphere.center.x, sphere.center.y, sphere.center.z) - sphere.radius <= WALK_DRAW_DISTANCE)
           && frustum.intersectsSphere(sphere)
+        const label = animal.nameplate
+        if (label) {
+          const distance = sphere.center.distanceTo(camera.position)
+          label.sprite.visible = animal.visible && distance < (latest.current.viewing ? 70 : 36)
+          if (label.sprite.visible) {
+            const height = Math.min(0.85, 36 * distance / (camera.projectionMatrix.elements[5] * (container.clientHeight || 360)))
+            const head = animal.data.kind === 'snow_golem' ? 1.55 : heartHeight(animal.data.kind)
+            label.sprite.scale.set(height * label.aspect, height, 1)
+            label.sprite.position.set(animal.x, animal.y + (head + (animal.data.love ? 0.4 : 0.1)) * (animal.data.baby ? 0.55 : 1), animal.z)
+          }
+        }
         if (!animal.visible) continue
         const { data } = animal
         setAnimalPose(animal)
@@ -475,9 +768,18 @@ export function useCraftScene(options: CraftSceneOptions) {
             part.position.set(...position)
             part.rotation.z = 0
           }
-          if (i === 0 && data.kind === 'sheep') {
+          if (data.kind === 'cat') {
+            if ((color === 'collar' || color === 'tag') && !data.collar) continue
+            if (data.sitting) {
+              if (position[2] <= 0.10) part.position.y = Math.max(size[1] / 2, part.position.y - 0.17)
+              if (i === 0) part.rotation.x = -0.18
+            }
+            const coat = color === 'fur' && data.id % 2 === 0 ? 'tabby' : color
+            putPart(animal, root.matrix, color === 'collar' ? data.collar! : coat)
+            part.rotation.x = 0
+          } else if (i === 0 && data.kind === 'sheep') {
             if (data.sheared) part.scale.set(0.5, 0.38, 0.76)
-            putPart(animal, root.matrix, data.sheared ? 'skin' : WOOL_PART[data.wool ?? 'white'])
+            putPart(animal, root.matrix, data.sheared ? 'skin' : (data.wool ?? 'white'))
           } else putPart(animal, root.matrix, color)
         }
         if (data.love) {
@@ -495,13 +797,22 @@ export function useCraftScene(options: CraftSceneOptions) {
     // あるく モード
     let walking: Position | null = null
     let yaw = 0
+    let lastCartHeading: Heading | null = null
     let yawTarget = 0
+    let compassHeading: Heading | undefined
+    const updateCompass = () => {
+      if (!latest.current.onCompassHeading) { compassHeading = undefined; return }
+      const heading = headingFromYaw(yawTarget)
+      if (heading.x === compassHeading?.x && heading.z === compassHeading.z) return
+      compassHeading = heading
+      latest.current.onCompassHeading(heading)
+    }
     let pitch = -0.1
     const orbitPosition = new THREE.Vector3()
     const orbitTarget = new THREE.Vector3()
     const eye = new THREE.Vector3()
     // はんぶんの うえでは めの たかさも はんぶん さがる
-    const eyeY = (p: Position) => p.y + EYE - sinkAt(latest.current.world, p.x, p.y - 1, p.z)
+    const eyeY = (p: Position) => p.y + EYE - (latest.current.cartHeading ? 0.35 : 0) - sinkAt(latest.current.world, p.x, p.y - 1, p.z)
     const aimCamera = (blend: number) => {
       if (!walking) return
       eye.set(walking.x, eyeY(walking), walking.z)
@@ -518,7 +829,7 @@ export function useCraftScene(options: CraftSceneOptions) {
           yaw = yawTarget = Math.atan2(-look.x, -look.z)
           pitch = -0.1
           controls.enabled = false
-          camera.fov = 70
+          camera.fov = walkFov(camera.aspect)
           camera.position.set(next.x, eyeY(next), next.z)
         } else {
           // あるいて きた ばしょを、まえと おなじ むき・きょりで ながめる
@@ -531,26 +842,55 @@ export function useCraftScene(options: CraftSceneOptions) {
         }
         camera.updateProjectionMatrix()
         outline.visible = !next
+        // あるく ときに ねらう ブロックは いつも いちばん てまえ。じめんの したに かくれた へんまで すけると、ずれて うかんで みえる
+        outlineMaterial.depthTest = !!next
       }
       walking = next
     }
 
+    // あるく ときは がめんの まんなかで ねらっている ブロックに わくを だす
+    let shownAim: Position | null = null
+    const look = new THREE.Vector3()
+    const aimAtCenter = () => {
+      const { world, viewing } = latest.current
+      camera.getWorldDirection(look)
+      const hit = viewing ? null : hitBlock(world, camera.position, look, REACH)
+      const at = hit?.position ?? null
+      outline.visible = !!at
+      if (at) {
+        outline.position.set(at.x, at.y, at.z)
+        paintOutline(at)
+      }
+      if (at?.x === shownAim?.x && at?.y === shownAim?.y && at?.z === shownAim?.z) return
+      shownAim = at
+      latest.current.onAim?.(at)
+    }
     let animatedTerrain = false
     let lastDraw = 0
     let time = 0
     let isNight = false
     const render = () => {
+      if (handLight.visible) handLight.position.copy(camera.position)
       camera.updateMatrixWorld()
+      if (walking) aimAtCenter()
       projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
       frustum.setFromProjectionMatrix(projection)
-      scene.fog = walking ? fog : null
+      const limitDistance = !!walking && !latest.current.viewing
+      scene.fog = limitDistance ? fog : null
       fog.color.copy(sky)
-      animatedTerrain = terrain.setVisibility(camera, frustum, !!walking, isNight)
-      batchAnimals(time, !!walking)
-      batchDebris()
+      animatedTerrain = terrain.setVisibility(camera, frustum, limitDistance, isNight)
+      batchAnimals(time, limitDistance)
+      bee.update(latest.current.bee, time)
+      batchPieces(debrisMesh, debris, DEBRIS_LIFE)
+      batchPieces(chipMesh, chips, CHIP_LIFE)
+      batchPops()
       batchSparks()
+      batchWeather()
+      nightSky.visible = isNight
+      nightSky.position.copy(camera.position)
       // ひの ついた ばくだんは ちかちか ひかる
       flashMaterial.opacity = Math.floor(time / 140) % 2 ? 0.75 : 0.1
+      swimTime.value = time * 0.0016
       waterTexture.offset.y = (time / 5000) % 1
       lavaTexture.offset.x = (time / 9000) % 1
       portalTexture.rotation = (time / 1600) % (Math.PI * 2)
@@ -572,28 +912,57 @@ export function useCraftScene(options: CraftSceneOptions) {
       watchGround(world)
       const herdChanged = syncHerd(herd)
       const litChanged = syncLit(lit)
-      hemisphere.intensity = theme.hemisphere
-      sun.intensity = theme.sun
+      const dim = !night && latest.current.weather === 'rain' ? RAIN_DIM : 1
+      hemisphere.intensity = theme.hemisphere * dim
+      sun.intensity = theme.sun * dim
       sun.color.set(theme.sunColor)
       const terrainChanged = terrain.update(world)
-      const top = topBlock(world, cursor.x, cursor.z)
-      const cursorChanged = !walker && (outline.position.x !== top.x || outline.position.y !== top.y || outline.position.z !== top.z)
-      outline.position.set(top.x, top.y, top.z)
+      // タッチした ブロックに わくを だす（こわして なくなったり、カーソルが うごいたら その れつの いちばん うえ）
+      const aim = latest.current.aim
+      const top = aim && aim.x === cursor.x && aim.z === cursor.z && world.codeAt(aim.x, aim.y, aim.z) ? aim : topBlock(world, cursor.x, cursor.z)
+      let cursorChanged = false
+      if (walker) {
+        if (shownAim && latest.current.touchable) cursorChanged = paintOutline(shownAim)
+      } else {
+        cursorChanged = outline.position.x !== top.x || outline.position.y !== top.y || outline.position.z !== top.z
+        outline.position.set(top.x, top.y, top.z)
+        if (paintOutline(top)) cursorChanged = true
+        if (shownAim) { shownAim = null; latest.current.onAim?.(null) }
+      }
+      const start = latest.current.buildStart
+      const anchorChanged = anchor.visible !== !!start || (start && !anchor.position.equals(start))
+      anchor.visible = !!start
+      if (start) anchor.position.set(start.x, start.y, start.z)
       const walkChanged = walker !== walking
       setWalking(walker)
+      if (!walker) outline.visible = !latest.current.viewing
+      const cartHeading = latest.current.cartHeading ?? null
+      const headingChanged = cartHeading !== lastCartHeading
+      if (cartHeading && headingChanged) {
+        const desired = Math.atan2(-cartHeading.x, -cartHeading.z)
+        yawTarget = yaw + Math.atan2(Math.sin(desired - yaw), Math.cos(desired - yaw))
+      }
+      lastCartHeading = cartHeading
+      updateCompass()
+      const zoom = latest.current.viewing ? 3 : 1
+      const zoomChanged = camera.zoom !== zoom
+      if (zoomChanged) { camera.zoom = zoom; camera.updateProjectionMatrix() }
+      const torchVisible = !!walker && !!latest.current.holdingTorch
+      const torchChanged = handLight.visible !== torchVisible
+      handLight.visible = torchVisible
       if (!frame) aimCamera(1)
-      if (terrainChanged || herdChanged || nightChanged || walkChanged || cursorChanged || litChanged) render()
+      if (terrainChanged || herdChanged || nightChanged || walkChanged || cursorChanged || anchorChanged || litChanged || torchChanged || headingChanged || zoomChanged) render()
     }
     let shownSky: string | undefined
 
     const tick = (dt: number) => {
       let moving = false
       for (const animal of animals.values()) {
-        if (!animal.visible) continue
+        if (!animal.visible && !(animal.data.kind === 'cat' && animal.data.collar && animal.t < 1)) continue
         if (animal.t < 1) {
           animal.t = Math.min(1, animal.t + dt / 0.55)
           moving = true
-        } else if ((animal.wait -= dt) <= 0) {
+        } else if (!animal.data.collar && animal.data.y === undefined && (animal.wait -= dt) <= 0) {
           const { from, to } = animal
           from.x = to.x
           from.z = to.z
@@ -612,17 +981,14 @@ export function useCraftScene(options: CraftSceneOptions) {
         if (animal.data.love) moving = true
       }
       if (flashMesh.count) moving = true
-      if (debris.length) {
+      if (debris.length || chips.length) {
         moving = true
-        for (let i = debris.length - 1; i >= 0; i--) {
-          const piece = debris[i]
-          piece.life -= dt
-          if (piece.life <= 0) { debris.splice(i, 1); continue }
-          piece.vy -= 16 * dt
-          piece.x += piece.vx * dt
-          piece.y += piece.vy * dt
-          piece.z += piece.vz * dt
-        }
+        fall(debris, dt)
+        fall(chips, dt)
+      }
+      if (pops.length) {
+        moving = true
+        for (let i = pops.length - 1; i >= 0; i--) if ((pops[i].life -= dt) <= 0) pops.splice(i, 1)
       }
       if (sparks.length) {
         moving = true
@@ -647,6 +1013,32 @@ export function useCraftScene(options: CraftSceneOptions) {
         }
         addSparks(added)
       }
+      const weather = latest.current.weather ?? 'clear'
+      if (weather !== 'clear') {
+        moving = true
+        const look = WEATHER_LOOK[weather]
+        weatherMaterial.color.set(look.color)
+        if (walking) weatherCenter.set(walking.x, eyeY(walking), walking.z)
+        else weatherCenter.copy(controls.target)
+        const reach = weatherReach() + 1
+        while (drops.length < MAX_WEATHER_DROPS) {
+          const drop = { x: 0, y: 0, z: 0, phase: 0 }
+          dropFrom(drop, true)
+          drops.push(drop)
+        }
+        const world = latest.current.world
+        for (const drop of drops) {
+          drop.y -= look.speed * dt
+          drop.phase += dt * 2
+          drop.x += Math.sin(drop.phase) * look.drift * dt
+          // はんいの そとに でた つぶ（あるきはじめた ときなど）は、たかさも ばらばらに おきなおす
+          if (Math.abs(drop.x - weatherCenter.x) > reach || Math.abs(drop.z - weatherCenter.z) > reach) dropFrom(drop, true)
+          else if (drop.y < world.topY(Math.round(drop.x), Math.round(drop.z)) + 0.5) dropFrom(drop, false)
+        }
+      } else if (drops.length) {
+        drops.length = 0
+        moving = true
+      }
       if (walking) {
         eye.set(walking.x, eyeY(walking), walking.z)
         if (camera.position.distanceToSquared(eye) > 1e-6 || Math.abs(yawTarget - yaw) > 1e-4) {
@@ -661,20 +1053,23 @@ export function useCraftScene(options: CraftSceneOptions) {
       time = now
       const dt = last ? Math.min(0.05, (time - last) / 1000) : 0
       last = time
-      if (tick(dt) || (animatedTerrain && time - lastDraw >= 80)) render()
+      if (tick(dt) || ((animatedTerrain || latest.current.bee || bee.mesh.visible) && time - lastDraw >= 80)) render()
       frame = requestAnimationFrame(loop)
     }
     let lost = false
     const stop = () => { cancelAnimationFrame(frame); frame = 0 }
-    const stopActivity = observeGameActivity(active => {
-      if (active && !lost && !frame) { last = 0; frame = requestAnimationFrame(loop) }
-      else if (!active) stop()
-    })
+    let pageActive = false
+    const syncAnimation = () => {
+      if (!pageActive || lost || latest.current.panelOpen) stop()
+      else if (!frame) { last = 0; frame = requestAnimationFrame(loop) }
+    }
+    const stopActivity = observeGameActivity(active => { pageActive = active; syncAnimation() })
 
     const resize = () => {
       const width = container.clientWidth || 320
       const height = container.clientHeight || 360
       camera.aspect = width / height
+      if (walking) camera.fov = walkFov(camera.aspect)
       camera.updateProjectionMatrix()
       renderer.setSize(width, height)
       render()
@@ -695,7 +1090,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       ndc.set(x, y)
       camera.updateMatrixWorld()
       raycaster.setFromCamera(ndc, camera)
-      raycaster.far = walking ? REACH : Infinity
+      raycaster.far = walking && !latest.current.viewing ? REACH : Infinity
       const { origin, direction } = raycaster.ray
       const block = hitBlock(latest.current.world, origin, direction, raycaster.far)
       animalHits.length = 0
@@ -703,7 +1098,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       try {
         // Three's old group raycast also tested hidden hearts. Add those parts only for picking.
         for (const animal of animals.values()) {
-          if (!animal.visible || animal.data.love) continue
+          if (latest.current.viewing || !animal.visible || animal.data.love) continue
           setAnimalPose(animal)
           putHeart(animal)
         }
@@ -740,6 +1135,11 @@ export function useCraftScene(options: CraftSceneOptions) {
     }
     const act = (hit: Hit | null, kind: 'pick' | 'hold') => {
       if (!hit) return
+      if (latest.current.viewing) {
+        if ('animal' in hit) latest.current.onInspectAnimal?.(hit.animal.data, hit.animal.t < 0.5 ? hit.animal.from : hit.animal.to)
+        else latest.current.onPick(hit.position, hit.normal, raycaster.ray.direction)
+        return
+      }
       if ('animal' in hit) {
         if (kind === 'hold') return
         hit.animal.hop = 1
@@ -756,11 +1156,13 @@ export function useCraftScene(options: CraftSceneOptions) {
     }
 
     let down: { x: number; y: number; lastX: number; lastY: number; id: number } | null = null
+    let pendingTouch: Hit | null = null
     let dragged = false
     let held = false
     let holdTimer: ReturnType<typeof setTimeout> | undefined
     const clearHold = () => { clearTimeout(holdTimer); holdTimer = undefined }
     const pointerDown = (event: PointerEvent) => {
+      pendingTouch = null
       if (down || !event.isPrimary || event.button !== 0) { dragged = true; clearHold(); return }
       down = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, id: event.pointerId }
       dragged = false
@@ -781,6 +1183,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       if (walking) {
         yaw -= (event.clientX - down.lastX) * 0.008
         yawTarget = yaw
+        updateCompass()
         pitch = THREE.MathUtils.clamp(pitch - (event.clientY - down.lastY) * 0.008, -1.2, 1)
         camera.rotation.set(pitch, yaw, 0)
         render()
@@ -796,21 +1199,36 @@ export function useCraftScene(options: CraftSceneOptions) {
       const skip = dragged || held
       down = null
       if (skip) return
-      act(hitAtClient(event.clientX, event.clientY), 'pick')
+      const hit = hitAtClient(event.clientX, event.clientY)
+      // タッチの click まで待つと、同じ指で開いたばかりの画面のボタンを押さずに済む。
+      if (event.pointerType === 'touch') pendingTouch = hit
+      else act(hit, 'pick')
+    }
+    const finishTouch = () => {
+      const hit = pendingTouch
+      pendingTouch = null
+      if (hit) act(hit, 'pick')
     }
     const canvas = renderer.domElement
     canvas.addEventListener('pointerdown', pointerDown)
     canvas.addEventListener('pointermove', pointerMove)
     canvas.addEventListener('pointerup', pointerUp)
+    canvas.addEventListener('click', finishTouch)
     canvas.addEventListener('pointercancel', cancel)
     canvas.addEventListener('lostpointercapture', cancel)
     const contextLost = (event: Event) => { event.preventDefault(); lost = true; stop(); setFailed(true) }
     canvas.addEventListener('webglcontextlost', contextLost)
 
     api.current = {
+      animalCell: id => {
+        const animal = animals.get(id)
+        return animal && { ...(animal.t < 0.5 ? animal.from : animal.to) }
+      },
       heading: () => headingFromYaw(yawTarget),
+      headings: () => headingCandidatesFromYaw(yawTarget),
       turn: side => {
         yawTarget += side === 'left' ? Math.PI / 2 : -Math.PI / 2
+        updateCompass()
         if (!frame) { aimCamera(1); render() }
       },
       actAtCenter: kind => act(hitAt(0, 0), kind),
@@ -823,6 +1241,33 @@ export function useCraftScene(options: CraftSceneOptions) {
         clampTarget(controls.target, camera.position, world)
         controls.update()
         render()
+      },
+      lift: dy => {
+        if (walking) return false
+        const before = controls.target.y
+        eye.set(0, dy, 0)
+        controls.target.add(eye)
+        camera.position.add(eye)
+        clampTarget(controls.target, camera.position, latest.current.world)
+        if (controls.target.y === before) return false
+        controls.update()
+        render()
+        return true
+      },
+      slide: direction => {
+        if (walking) return false
+        camera.getWorldDirection(eye)
+        eye.y = 0
+        if (eye.lengthSq() < 1e-6) return false
+        eye.normalize().multiplyScalar(direction * SLIDE_STEP)
+        const beforeX = controls.target.x, beforeZ = controls.target.z
+        controls.target.add(eye)
+        camera.position.add(eye)
+        clampTarget(controls.target, camera.position, latest.current.world)
+        if (controls.target.x === beforeX && controls.target.z === beforeZ) return false
+        controls.update()
+        render()
+        return true
       },
       burst: at => {
         for (const p of at) for (let i = 0; i < DEBRIS_PER_BLAST; i++) {
@@ -861,19 +1306,23 @@ export function useCraftScene(options: CraftSceneOptions) {
             })
             continue
           }
-          // ブロックの うえから ふわっと まいあがる
-          const speed = 0.6 + Math.random() * 0.9
+          // ブロックの うえから ふわっと まいあがる（みずは まわりへ とびちる）
+          const speed = (kind === 'splash' ? 1.8 : kind === 'smoke' ? 0.1 : 0.6) + Math.random() * (kind === 'smoke' ? 0.3 : 0.9)
           const life = 0.8 + Math.random() * 0.5
           added.push({
             x: at.x, y: at.y + 0.4, z: at.z, vx: Math.cos(around) * speed, vy: 2.2 + Math.random() * 1.4, vz: Math.sin(around) * speed,
-            life, max: life, size: 0.12 + Math.random() * 0.08, color, gravity: 1.2, drag: 1.2,
+            life, max: life, size: 0.12 + Math.random() * 0.08, color, gravity: kind === 'splash' ? 6 : kind === 'smoke' ? -1.2 : 1.2, drag: 1.2,
           })
         }
         addSparks(added)
         if (!frame) render()
       },
+      edited: changes => {
+        showEdits(changes)
+        if (!frame) render()
+      },
     }
-    sync.current = update
+    sync.current = () => { syncAnimation(); update() }
     resize()
     update()
     return () => {
@@ -888,6 +1337,7 @@ export function useCraftScene(options: CraftSceneOptions) {
       canvas.removeEventListener('pointerdown', pointerDown)
       canvas.removeEventListener('pointermove', pointerMove)
       canvas.removeEventListener('pointerup', pointerUp)
+      canvas.removeEventListener('click', finishTouch)
       canvas.removeEventListener('pointercancel', cancel)
       canvas.removeEventListener('lostpointercapture', cancel)
       canvas.removeEventListener('webglcontextlost', contextLost)
@@ -896,6 +1346,8 @@ export function useCraftScene(options: CraftSceneOptions) {
       textures.forEach(texture => texture.dispose())
       capTextures.flat().forEach(texture => texture.dispose())
       materials.forEach(material => material.dispose())
+      bee.mesh.dispose()
+      for (const animal of animals.values()) disposeAnimalNameplate(animal.nameplate)
       animalMesh.dispose()
       animalMaterial.dispose()
       flashMesh.dispose()
@@ -904,10 +1356,20 @@ export function useCraftScene(options: CraftSceneOptions) {
       debrisMaterial.dispose()
       sparkMesh.dispose()
       sparkMaterial.dispose()
+      weatherMesh.dispose()
+      weatherMaterial.dispose()
+      stars.dispose()
+      starMaterial.dispose()
+      moonMaterial.dispose()
+      popMesh.dispose()
+      popMaterial.dispose()
+      chipMesh.dispose()
+      chipMaterial.dispose()
       terrain.dispose()
       unwatchGround?.()
       outlineGeometry.dispose()
       outlineMaterial.dispose()
+      anchor.material.dispose()
       renderer.dispose()
       canvas.remove()
     }

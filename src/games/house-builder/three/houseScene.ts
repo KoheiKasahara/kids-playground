@@ -4,12 +4,13 @@
 import * as THREE from 'three'
 import type { HouseDesign } from '../plan'
 import { buildExterior } from './exterior'
+import { buildFloor } from './floorScene'
 import { fitExterior } from './framing'
 import type { Built } from './kit'
 import { buildRoom } from './rooms'
 
-export type HouseView = { kind: 'outside' } | { kind: 'room'; roomId: number }
-export type SceneSpot = 'door' | 'dog' | 'car' | 'room'
+export type HouseView = { kind: 'outside' } | { kind: 'floor'; floor: number } | { kind: 'room'; roomId: number }
+export type SceneSpot = 'door' | 'dog' | 'car' | 'room' | { kind: 'floor-room'; roomId: number }
 
 export type HouseSceneCallbacks = {
   status: (status: 'ready' | 'error') => void
@@ -29,6 +30,7 @@ type Orbit = { yaw: number; pitch: number; zoom: number }
 
 const LIMITS = {
   outside: { pitch: [.06, 1.2], start: { yaw: .42, pitch: .3, zoom: 1 } },
+  floor: { pitch: [.35, 1.38], start: { yaw: .48, pitch: .76, zoom: 1.05 } },
   room: { pitch: [.42, 1.4], start: { yaw: .62, pitch: .86, zoom: 1.1 } },
 } as const
 const ZOOM: readonly [number, number] = [.55, 1.9]
@@ -36,17 +38,20 @@ const INTRO_MS = 900
 /** さわって いない ときに うごく かざりを かきつづける じかん。 */
 const AMBIENT_MS = 15000
 const TAP_PX = 8
-const SKY = { outside: '#bfe6ff', room: '#f7eedd' }
+const SKY = { outside: '#bfe6ff', floor: '#f7eedd', room: '#f7eedd' }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const ease = (t: number) => 1 - Math.pow(1 - t, 3)
 
 function viewKey(view: HouseView) {
-  return view.kind === 'outside' ? 'outside' : `room-${view.roomId}`
+  if (view.kind === 'outside') return 'outside'
+  if (view.kind === 'floor') return `floor-${view.floor}`
+  return `room-${view.roomId}`
 }
 
 function build(design: HouseDesign, view: HouseView): Built | null {
   if (view.kind === 'outside') return buildExterior(design)
+  if (view.kind === 'floor') return buildFloor(design, view.floor)
   const room = design.rooms.find((r) => r.id === view.roomId)
   return room ? buildRoom(design, room) : null
 }
@@ -172,7 +177,7 @@ export function createHouseScene(host: HTMLDivElement, design: HouseDesign, view
       return
     }
     scene.add(built.root)
-    kind = nextView.kind === 'outside' ? 'outside' : 'room'
+    kind = nextView.kind
     scene.background = new THREE.Color(SKY[kind])
     scene.fog = kind === 'outside' ? new THREE.Fog(SKY.outside, built.radius * 5, built.radius * 12) : null
     // ひかり と かげの はんいを みる ものに あわせる。
@@ -266,7 +271,7 @@ export function createHouseScene(host: HTMLDivElement, design: HouseDesign, view
     if (pointers.size >= 2) {
       const [a, b] = [...pointers.values()]
       const d = Math.hypot(a.x - b.x, a.y - b.y)
-      if (kind === 'outside') {
+      if (kind === 'outside' || kind === 'floor') {
         // がめんの よこ・たてに そって、2ほんの ゆびの まんなかに あわせて ずらす。
         place(performance.now())
         const scale = 2 * viewDistance * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, host.clientHeight)

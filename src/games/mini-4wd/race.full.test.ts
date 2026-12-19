@@ -5,6 +5,7 @@ import type { Build } from './types'
 
 describe('every parts combination finishes every course with bounded stats and a valid result', () => {
   const timings: number[] = []
+  const ranksByCourse = new Map<string, Set<number>>(COURSES.map(course => [course.id, new Set<number>()]))
 
   // Keep the full Cartesian product, but give each body its own bounded case
   // so coverage and other simulations do not share one wall-clock deadline.
@@ -21,11 +22,13 @@ describe('every parts combination finishes every course with bounded stats and a
           for (let frame = 0; frame < 500 && race.phase !== 'finished'; frame++) stepRace(race, .1)
           const label = `${course.id}: ${JSON.stringify(build)}`
           expect(race.phase, label).toBe('finished')
-          expect(getRank(race), label).toBeGreaterThanOrEqual(1)
-          expect(getRank(race), label).toBeLessThanOrEqual(3)
+          const rank = getRank(race)
+          expect(rank, label).toBeGreaterThanOrEqual(1)
+          expect(rank, label).toBeLessThanOrEqual(3)
           expect(race.racers[0].finishTime, label).toBeGreaterThan(25)
           expect(race.racers[0].finishTime, label).toBeLessThan(40)
           timings.push(race.elapsed)
+          ranksByCourse.get(course.id)!.add(rank)
         }
       }
     }
@@ -34,5 +37,10 @@ describe('every parts combination finishes every course with bounded stats and a
   // Preserve the original spread check over all bodies and courses.
   afterAll(() => {
     expect(Math.max(...timings) - Math.min(...timings)).toBeGreaterThan(3)
+    for (const course of COURSES) {
+      const ranks = ranksByCourse.get(course.id)!
+      expect(ranks, `${course.id}: At least one available parts combination must be able to win`).toContain(1)
+      expect(ranks.size, `${course.id}: Parts choices must affect the outcome, rather than always winning or losing`).toBeGreaterThan(1)
+    }
   })
 })

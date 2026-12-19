@@ -192,6 +192,89 @@ export function innerDoorRuns(design: HouseDesign, room: PlacedRoom): WallRun[] 
     .map(({ side, line, from, to }) => ({ side, line, from, to }))
 }
 
+/** へやと へや（または ろうか）の さかいめに たてる うちかべ。 */
+export type InteriorWallRun = {
+  /** 'x' は よこに ながい かべ（y = line、x が from〜to）。'z' は たてに ながい かべ（x = line、y が from〜to）。 */
+  axis: 'x' | 'z'
+  line: number
+  from: number
+  to: number
+  /** ちいさいがわ（うら・ひだり）と おおきいがわ（おもて・みぎ）の へやID（あきマスは null）。 */
+  negRoomId: number | null
+  posRoomId: number | null
+}
+
+function shouldSeparate(a: PlacedRoom | undefined, b: PlacedRoom | undefined): boolean {
+  if (a?.id === b?.id) return false
+  // おいた ろうか と あきマス（自動ろうか）の あいだには かべを たてず、つうろと して つなげる。
+  if ((a?.type === 'hall' && !b) || (b?.type === 'hall' && !a)) return false
+  return true
+}
+
+/** その かいの へやの さかいめの かべを まとめる（3D フロアぜんたい ひょうじ よう）。 */
+export function interiorWallRuns(design: HouseDesign, floor: number): InteriorWallRun[] {
+  const shape = findShape(design.shape)
+  const runs: InteriorWallRun[] = []
+
+  // よこの さかい（ぎょう y-1 と y の あいだ）。
+  for (let y = 1; y < shape.height; y++) {
+    let start = -1
+    let negId: number | null = null
+    let posId: number | null = null
+    for (let x = 0; x <= shape.width; x++) {
+      const a = x < shape.width && isFloorCell(shape, x, y - 1) && isFloorCell(shape, x, y)
+        ? roomAt(design, floor, x, y - 1)
+        : undefined
+      const b = x < shape.width && isFloorCell(shape, x, y - 1) && isFloorCell(shape, x, y)
+        ? roomAt(design, floor, x, y)
+        : undefined
+      const on = x < shape.width && isFloorCell(shape, x, y - 1) && isFloorCell(shape, x, y) && shouldSeparate(a, b)
+      const nextNeg = a?.id ?? null
+      const nextPos = b?.id ?? null
+      if (on && start >= 0 && nextNeg === negId && nextPos === posId) continue
+      if (start >= 0) {
+        runs.push({ axis: 'x', line: y, from: start, to: x, negRoomId: negId, posRoomId: posId })
+        start = -1
+      }
+      if (on) {
+        start = x
+        negId = nextNeg
+        posId = nextPos
+      }
+    }
+  }
+
+  // たての さかい（れつ x-1 と x の あいだ）。
+  for (let x = 1; x < shape.width; x++) {
+    let start = -1
+    let negId: number | null = null
+    let posId: number | null = null
+    for (let y = 0; y <= shape.height; y++) {
+      const a = y < shape.height && isFloorCell(shape, x - 1, y) && isFloorCell(shape, x, y)
+        ? roomAt(design, floor, x - 1, y)
+        : undefined
+      const b = y < shape.height && isFloorCell(shape, x - 1, y) && isFloorCell(shape, x, y)
+        ? roomAt(design, floor, x, y)
+        : undefined
+      const on = y < shape.height && isFloorCell(shape, x - 1, y) && isFloorCell(shape, x, y) && shouldSeparate(a, b)
+      const nextNeg = a?.id ?? null
+      const nextPos = b?.id ?? null
+      if (on && start >= 0 && nextNeg === negId && nextPos === posId) continue
+      if (start >= 0) {
+        runs.push({ axis: 'z', line: x, from: start, to: y, negRoomId: negId, posRoomId: posId })
+        start = -1
+      }
+      if (on) {
+        start = y
+        negId = nextNeg
+        posId = nextPos
+      }
+    }
+  }
+
+  return runs
+}
+
 // ---------------- にわ ----------------
 
 /** マスの いち → メートル（いえの まんなかが 0、おもてが +z）。 */

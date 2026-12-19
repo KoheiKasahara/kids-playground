@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 112 112" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="violet" x2="0.18" y2="1">
+      <stop stop-color="#e7acff"/>
+      <stop offset=".62" stop-color="#9853ec"/>
+      <stop offset="1" stop-color="#5935bb"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fffdf6"/>
+      <stop offset="1" stop-color="#c6eaff"/>
+    </linearGradient>
+    <linearGradient id="ink" x2="0.18" y2="1">
+      <stop stop-color="#394f83"/>
+      <stop offset=".62" stop-color="#183354"/>
+      <stop offset="1" stop-color="#132042"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <g transform="rotate(-10 50 50)">
+        <rect x="9" y="32" width="82" height="51" rx="6" fill="url(#white)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M25 33V82M42 33V82M58 33V82M75 33V82" fill="none" stroke="#19274b" stroke-width="2"/>
+        <rect x="20" y="33" width="10" height="29" rx="2" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+        <rect x="37" y="33" width="10" height="29" rx="2" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+        <rect x="70" y="33" width="10" height="29" rx="2" fill="url(#ink)" stroke="#19274b" stroke-width="2.6"/>
+      </g>
+      <g transform="translate(63 30) scale(0.65) translate(-50 -50)">
+        <ellipse cx="31" cy="71" rx="16" ry="12" fill="url(#violet)" stroke="#19274b" stroke-width="2.6"/>
+        <ellipse cx="72" cy="62" rx="16" ry="12" fill="url(#violet)" stroke="#19274b" stroke-width="2.6"/>
+        <path d="M40 69V24L81 13V60H74V33L47 40V69Z" fill="url(#violet)" stroke="#19274b" stroke-width="2"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>

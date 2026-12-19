@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { createTown } from '../maps'
-import { applyTool, carriesRail, carriesRoad, COLS, createEmptyTown, type Town } from '../town'
-import type { Vehicle } from '../vehicles'
+import { applyTool, COLS, createEmptyTown, type Town } from '../town'
+import { isOnTrack, type Vehicle } from '../vehicles'
 import { tileAt } from './townLayout'
 import { advanceTracks, headingOf, startTracks, trackPose, type Track } from './vehicleTracks'
 
@@ -33,7 +33,7 @@ it('points the vehicle front (local -z) along the way it travels', () => {
   }
 })
 
-it('drives cars and trains smoothly: every step starts where the last one ended, on its own track', () => {
+it('moves surface vehicles smoothly: every step starts where the last one ended, on its own track', () => {
   const random = seeded(11)
   const town = railTown()
   let tracks = startTracks(town, random)
@@ -50,8 +50,9 @@ it('drives cars and trains smoothly: every step starts where the last one ended,
       expect(start.z).toBeCloseTo(end.z)
       expect(angleGap(start.heading, end.heading)).toBeLessThan(1e-6)
       const middle = trackPose(track, 0.5)
-      const part = town[tileAt(middle.x, middle.z)!].part
-      expect(track.lead.kind === 'car' ? carriesRoad(part) : carriesRail(part)).toBe(true)
+      const tile = tileAt(middle.x, middle.z)
+      expect(tile).not.toBeNull()
+      expect(isOnTrack(town, { ...track.lead, index: tile! })).toBe(true)
     })
     tracks = next
   }

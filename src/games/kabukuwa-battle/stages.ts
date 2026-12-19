@@ -34,8 +34,8 @@ export const STAGES: readonly Stage[] = [
     elevation: 36 * DEG, axis: 28 * DEG, viewW: 210, viewH: 120, startU: 52,
   },
   {
-    id: 'stump', name: 'きりかぶ どひょう', view: 'うえから', lead: 'まるい きりかぶの うえ。そとへ おしだせ！',
-    elevation: 90 * DEG, axis: 0, viewW: 200, viewH: 132, startU: 52,
+    id: 'stump', name: 'きりかぶ どひょう', view: 'ななめから', lead: 'まるい きりかぶの うえ。そとへ おしだせ！',
+    elevation: 45 * DEG, axis: -24 * DEG, viewW: 200, viewH: 132, startU: 52,
   },
 ]
 
