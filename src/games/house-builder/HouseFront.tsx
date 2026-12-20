@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import {
   OUTDOOR_EXTRAS, findDoor, findRoof, findShape, findWall, type OutdoorExtraId,
   type DoghouseId, type DoorId, type Exterior, type ExtraId, type GardenId, type ParkingId, type PoolId, type RoofId, type WallId, type WindowId,
@@ -222,7 +222,7 @@ function WallPattern({ wall, x, y, w, h }: { wall: WallId; x: number; y: number;
 
 // ---------------- まど と ドア ----------------
 
-const GLASS = '#bfe6fb'
+const GLASS = 'var(--house-glass, #bfe6fb)'
 
 function WindowArt({ style, x, y, w, h, frame = '#ffffff' }: { style: WindowId; x: number; y: number; w: number; h: number; frame?: string }) {
   const cx = x + w / 2, cy = y + h / 2
@@ -515,7 +515,7 @@ function Car({ x, y, color, label, onHit }: { x: number; y: number; color: strin
   return (
     <g {...hotspotProps(label, onHit)}>
       <path d={`M${x} ${y - 22} q 0 -24 26 -26 l 26 -26 h 64 q 14 0 26 22 l 22 4 q 18 4 18 20 v 6 z`} fill={color} stroke="#00000055" strokeWidth={3} />
-      <path d={`M${x + 58} ${y - 70} h 56 q 8 0 16 18 h -80 z`} fill={GLASS} />
+      <path d={`M${x + 58} ${y - 70} h 56 q 8 0 16 18 h -80 z`} fill="#bfe6fb" />
       <line x1={x + 94} y1={y - 72} x2={x + 94} y2={y - 52} stroke={color} strokeWidth={6} />
       <rect x={x + 168} y={y - 38} width={10} height={8} rx={2} fill="#fff59d" />
       <circle cx={x + 44} cy={y - 18} r={18} fill="#263238" />
@@ -776,7 +776,57 @@ function Fence({ lay }: { lay: Layout }) {
 
 // ---------------- ぜんたい ----------------
 
+/** 遠景は家の幅や階数に合わせ、庭の飾りより奥に描く。 */
+function Landscape({ lay, night, id }: { lay: Layout; night: boolean; id: string }) {
+  const { width: w, groundY: y } = lay
+  return (
+    <g aria-hidden="true" pointerEvents="none">
+      <defs>
+        <linearGradient id={id} x2="0" y2="1">
+          <stop stopColor={night ? '#192652' : '#69c5fa'} />
+          <stop offset="1" stopColor={night ? '#a78bc9' : '#fff9df'} />
+        </linearGradient>
+        <linearGradient id={`${id}-grass`} x2="0" y2="1">
+          <stop stopColor={night ? '#316664' : '#80bf61'} />
+          <stop offset="1" stopColor={night ? '#539688' : '#c1e578'} />
+        </linearGradient>
+        <linearGradient id={`${id}-glass`} x2=".25" y2="1">
+          <stop stopColor={night ? '#ffad49' : '#56abd9'} />
+          <stop offset=".62" stopColor={night ? '#ffdf81' : '#a5e2fc'} />
+          <stop offset="1" stopColor={night ? '#fff8ae' : '#edfaff'} />
+        </linearGradient>
+      </defs>
+      <rect width={w} height={y} fill={`url(#${id})`} />
+      {night && Array.from({ length: Math.ceil(w / 23) }, (_, i) => (
+        <path key={i} transform={`translate(${15 + i * 23} ${12 + (i * 71) % (y - 110)}) scale(${i % 3 === 0 ? 1 : .55})`} d="M0 -8 Q1 -1 6 0 Q1 1 0 8 Q-1 1 -6 0 Q-1 -1 0 -8" fill="#fffbd6" />
+      ))}
+      <g transform={`translate(${w - 70} 60)`} fill="#fff6b3">
+        <circle r={54} opacity=".16" />
+        <circle r={43} opacity=".24" />
+        {night
+          ? <path d="M12 -32 A34 34 0 1 0 32 12 A29 29 0 0 1 12 -32" />
+          : <circle r={33} fill="#ffe16a" />}
+      </g>
+      <g fill="white" opacity={night ? .16 : .92}>
+        <path className={styles.cloud} d="M54 87 C20 82 35 48 63 55 C74 15 128 20 135 53 C174 40 183 84 154 87Z" />
+        <g transform={`translate(${w * .56} 20)`}>
+          <path className={styles.cloudSlow} d="M0 24 Q-16 1 14 7 Q35 -20 57 7 Q87 3 80 24Z" />
+        </g>
+      </g>
+      <path d={`M0 ${y - 100} Q${w * .15} ${y - 167} ${w * .5} ${y - 22} Q${w * .82} ${y - 165} ${w} ${y - 83} V${y} H0Z`} fill={night ? '#53578e' : '#9ad4bd'} />
+      <path d={`M0 ${y - 56} Q${w * .25} ${y - 122} ${w * .6} ${y} Q${w * .87} ${y - 100} ${w} ${y - 75} V${y} H0Z`} fill={night ? '#375277' : '#b5df86'} />
+      {[0, w].map((x) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${x ? -1 : 1} 1)`}>
+          <path d="M0 0V-53 Q29 -66 37 -31 Q66 -49 76 -15 Q94 -20 102 0" fill={night ? '#285567' : '#559f68'} />
+          <path d="M0 0V-23 Q24 -39 38 -11 Q57 -24 72 0" fill={night ? '#408171' : '#83c85f'} />
+        </g>
+      ))}
+    </g>
+  )
+}
+
 type HouseFrontProps = {
+  night?: boolean
   design: HouseDesign
   /** うごく かざり（くも・けむり・しっぽ）。 */
   lively?: boolean
@@ -784,7 +834,7 @@ type HouseFrontProps = {
   title?: string
 }
 
-export function HouseFront({ design, lively = false, onHotspot, title }: HouseFrontProps) {
+export function HouseFront({ design, night = false, lively = false, onHotspot, title }: HouseFrontProps) {
   // ほぞんした おうちを ならべる ときも そらの いろが まざらない ように、え ごとに べつの id に する。
   const skyId = `house-sky-${useId().replace(/[^\w-]/g, '')}`
   const lay = layout(design)
@@ -910,43 +960,31 @@ export function HouseFront({ design, lively = false, onHotspot, title }: HouseFr
     <svg
       viewBox={`0 0 ${lay.width} ${lay.height}`}
       className={styles.front}
+      data-night={night || undefined}
+      style={{ '--house-glass': `url(#${skyId}-glass)` } as CSSProperties}
       role={onHotspot ? 'group' : 'img'}
       aria-label={label}
       data-lively={lively || undefined}
     >
-      <defs>
-        <linearGradient id={skyId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#8fd3ff" />
-          <stop offset="1" stopColor="#e6f7ff" />
-        </linearGradient>
-      </defs>
-      <rect x={0} y={0} width={lay.width} height={lay.height} fill={`url(#${skyId})`} />
-      <circle cx={lay.width - 70} cy={60} r={34} fill="#ffe066" />
-      <g className={styles.cloud}>
-        <ellipse cx={120} cy={70} rx={50} ry={20} fill="#ffffff" />
-        <ellipse cx={150} cy={58} rx={34} ry={20} fill="#ffffff" />
-      </g>
-      <g className={styles.cloudSlow}>
-        <ellipse cx={lay.width * .55} cy={46} rx={44} ry={16} fill="#ffffffdd" />
-        <ellipse cx={lay.width * .55 + 26} cy={36} rx={28} ry={16} fill="#ffffffdd" />
-      </g>
-      <path d={`M0 ${lay.groundY} Q ${lay.width * .25} ${lay.groundY - 70} ${lay.width * .5} ${lay.groundY} T ${lay.width} ${lay.groundY} Z`} fill="#b9e4a0" />
-
+      <Landscape lay={lay} night={night} id={skyId} />
       {backItems}
 
       <rect x={lay.houseX - 6} y={lay.groundY - BASE} width={lay.houseW + 12} height={BASE + 4} fill="#9e9e9e" />
       <WallPattern wall={ex.wall} x={lay.houseX} y={lay.wallTop} w={lay.houseW} h={lay.floors * FH} />
+      {night && <rect x={lay.houseX} y={lay.wallTop} width={lay.houseW} height={lay.floors * FH} fill="#302a61" opacity=".45" />}
       {recessed}
       <rect x={lay.houseX} y={lay.wallTop} width={lay.houseW} height={lay.floors * FH} fill="none" stroke="#00000044" strokeWidth={3} />
       <RoofArt roof={ex.roof} lay={lay} extras={ex.extras} />
-      {floorsArt}
+      <path d={`M${lay.houseX} ${lay.wallTop} h${lay.houseW} v14 l-${lay.houseW} 9Z`} fill="#482144" opacity=".13" />
+      <g className={styles.openings}>{floorsArt}</g>
       {onHotspot && (
         <rect x={doorX - 36} y={lay.groundY - BASE - 104} width={72} height={104} fill="transparent" {...hotspotProps('げんかんの ドア', hit('door'))} />
       )}
       {balcony}
 
-      <rect x={0} y={lay.groundY} width={lay.width} height={lay.ground} fill="#8bc34a" />
-      <rect x={0} y={lay.groundY} width={lay.width} height={8} fill="#7cb342" />
+      <rect x={0} y={lay.groundY} width={lay.width} height={lay.ground} fill={`url(#${skyId}-grass)`} />
+      <path d={`M${lay.houseX - 6} ${lay.groundY} h${lay.houseW + 12} l-32 24 H${lay.houseX - 34}Z`} fill="#244439" opacity=".18" />
+      <rect x={0} y={lay.groundY} width={lay.width} height={5} fill="#23463644" />
       <GardenFront garden={ex.garden} lay={lay} doorXs={[doorX]} />
       <path d={`M${doorX - 30} ${lay.groundY + 4} L ${doorX - PATH} ${lay.height} H ${doorX + PATH} L ${doorX + 30} ${lay.groundY + 4} Z`} fill="#e3d5c3" />
       {[0, 1, 2, 3, 4].filter((i) => 20 + i * 38 < lay.ground - 8).map((i) => (

@@ -13,6 +13,7 @@ type Props = {
   design: HouseDesign
   floor: number
   label: string
+  showLabels?: boolean
   selectedId?: number | null
   /** さっき おいた へや（ぽんっと でてくる）。 */
   popId?: number | null
@@ -45,7 +46,7 @@ function GardenCell({ x, y }: { x: number; y: number }) {
   )
 }
 
-export default function PlanBoard({ design, floor, label, selectedId = null, popId = null, ghost = null, onCell, onRoom, onHover, onMove, roomLabel, boardRef: outerRef }: Props) {
+export default function PlanBoard({ design, floor, label, showLabels = true, selectedId = null, popId = null, ghost = null, onCell, onRoom, onHover, onMove, roomLabel, boardRef: outerRef }: Props) {
   const shape = findShape(design.shape)
   const rooms = roomsOn(design, floor)
   const innerRef = useRef<HTMLDivElement>(null)
@@ -225,8 +226,8 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
         {shape.mask.map((row, y) => row.map((on, x) => (on
           ? (
             <g key={`${x}-${y}`}>
-              <rect x={x * CELL} y={y * CELL} width={CELL} height={CELL} fill="#f3e2c3" stroke="#d8bd94" strokeWidth={2} strokeDasharray="6 6" />
-              <path d={`M${x * CELL + 6} ${y * CELL + 25}h${CELL - 12}M${x * CELL + 6} ${y * CELL + 50}h${CELL - 12}M${x * CELL + 6} ${y * CELL + 75}h${CELL - 12}`} stroke="#e4cba4" strokeWidth={2} />
+              <rect x={x * CELL} y={y * CELL} width={CELL} height={CELL} fill={(x + y) % 2 ? '#f9e8ca' : '#f5dfbb'} stroke="#be986b" strokeWidth={2} strokeDasharray="6 6" />
+              <path d={`M${x * CELL + 6} ${y * CELL + 25}h${CELL - 12}M${x * CELL + 6} ${y * CELL + 50}h${CELL - 12}M${x * CELL + 6} ${y * CELL + 75}h${CELL - 12}`} stroke="#d1a473" opacity=".42" strokeWidth={2} />
             </g>
           )
           : <GardenCell key={`${x}-${y}`} x={x} y={y} />)))}
@@ -234,7 +235,7 @@ export default function PlanBoard({ design, floor, label, selectedId = null, pop
           const { w, h } = roomSize(room)
           return (
             <g key={room.id} className={room.id === popId ? styles.pop : undefined} opacity={room === dragRoom ? .35 : undefined} style={{ transformOrigin: `${(room.x + w / 2) * CELL}px ${(room.y + h / 2) * CELL}px` }}>
-              <RoomArt type={room.type} style={room.style} x={room.x} y={room.y} w={w} h={h} />
+              <RoomArt label={showLabels} type={room.type} style={room.style} x={room.x} y={room.y} w={w} h={h} />
             </g>
           )
         })}

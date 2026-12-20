@@ -1062,6 +1062,7 @@
 }
 
 .frontWrap {
+  position: relative;
   width: 100%;
   max-width: 760px;
   border: 3px solid var(--ink);
@@ -1202,6 +1203,8 @@
 
 .viewToggle {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -1784,8 +1787,60 @@
   .doneTitle { font-size: 16px; margin: 0; }
   .summary { font-size: 12px; padding: 2px 6px; }
   .bubble { font-size: 12px; padding: 4px; }
-  .viewToggle { flex-wrap: wrap; justify-content: center; gap: 4px; }
-  .viewToggle .tab { min-height: 44px; padding: 4px 10px; font-size: 14px; }
+  .viewToggle { gap: 4px; }
+  .viewToggle .tab { min-height: 44px; padding: 4px; font-size: 13px; }
   .doneExtras .btn { min-height: 44px; min-width: 0; font-size: 14px; padding: 5px; }
   .doneButtons { flex-direction: column; width: 100%; }
+}
+
+.daylight {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  min-height: 48px;
+  min-width: 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #fffaf0ed;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.daylight span { font-size: 20px; }
+
+.openings {
+  filter: drop-shadow(-2px 3px 1.5px #45264050);
+}
+
+.front[data-night] .openings {
+  filter: drop-shadow(0 0 7px #ffca6588);
+}
+
+@media (max-width: 410px) {
+  .summary { font-size: 14px; padding-inline: 8px; }
+  .viewToggle { gap: 5px; }
+  .viewToggle .tab { font-size: 14px; padding-inline: 7px; }
+  .title { font-size: clamp(14px, calc(16vw - 41px), 20px); letter-spacing: 0; }
+  .soundButton, .pauseButton { width: 46px; }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .doneIntro { gap: 4px; }
+  .doneTitle { font-size: 14px; }
+  .summary { font-size: 12px; padding-block: 0; }
+  .doneLayout { grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .insideFloor .board { width: min(100%, calc(70dvh * var(--aspect, 1))); }
+  .doneLayout > .inside { overflow-y: auto; }
+  .inside > * { flex-shrink: 0; }
+  .doneLayout > .frontWrap .front { height: 100%; max-height: none; }
 }

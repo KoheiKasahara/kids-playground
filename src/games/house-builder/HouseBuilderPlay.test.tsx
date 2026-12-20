@@ -555,6 +555,29 @@ describe('house-builder play', () => {
     expect(saved().exterior).toMatchObject({ garden: 'strawberries', pool: 'rectangle', extras: ['picnic', 'fountain'] })
   })
 
+  test('完成した家を絵でも見られ、昼夜や名前の表示を変えても同じ部屋を3Dで開ける', async () => {
+    openDone(SAVED_HOUSE)
+    await screen.findByRole('group', { name: /^できあがった おうち（3D）/ })
+    const before = saved()
+    click('えで みる')
+    const front = screen.getByRole('group', { name: 'できあがった おうちの そとがわ' })
+    expect(screen.queryByText(/3Dで みられない/)).toBeNull()
+    click('よるに する')
+    expect(front).toHaveAttribute('data-night')
+    click('ひるに する')
+    expect(front).not.toHaveAttribute('data-night')
+    click('なかを みる')
+    const floor = screen.getByRole('group', { name: '2かいの なか' })
+    expect(floor.querySelector('text')).not.toBeNull()
+    click('なまえを かくす')
+    expect(floor.querySelector('text')).toBeNull()
+    click('2かいの うちゅうの こどもべや')
+    expect(screen.getByText('うちゅうの こどもべや「なにして あそぶ？」')).toBeInTheDocument()
+    click('3Dで みる')
+    await screen.findByRole('group', { name: /^2かいの うちゅうの こどもべや（3D）/ })
+    expect(saved()).toEqual(before)
+  })
+
   test('3D で みられない ときは そと と かいごとの まどりを え で みせ、もういちど 3D に できる', async () => {
     scene.status = 'error'
     openDone(SAVED_HOUSE)
