@@ -7,6 +7,8 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 // いろ だけが ちがう ふつうの ざいりょう（mat(いろ)）は、ちょうてんに いろを もたせた 1つの ざいりょう（paint）に まとめる。
 // これで まちが にぎやかに なっても、えがく かいすうは いろの かずに よらず ほとんど ふえない。
 
+export const GLASS_RATIO = 0.84
+
 export type V3 = readonly [number, number, number]
 export type Mat = string | THREE.Material
 
@@ -355,6 +357,33 @@ export class TownKit implements Sink {
       this.geos.set(key, geometry)
     }
     return geometry
+  }
+
+  petal(): THREE.BufferGeometry {
+    return this.geo('petal', () => new THREE.SphereGeometry(1, 6, 3))
+  }
+
+  plane(): THREE.BufferGeometry {
+    return this.geo('plane', () => new THREE.PlaneGeometry())
+  }
+
+  /** 外周からガラスまで傾斜する窓枠。壁に埋まる裏面とガラスの裏は作らない。 */
+  windowFrame(): THREE.BufferGeometry {
+    return this.geo('window-frame', () => {
+      const geometry = new THREE.BufferGeometry()
+      const positions: number[] = []
+      const indices: number[] = []
+      for (const [radius, z] of [[0.5, 0], [GLASS_RATIO / 2, 1]]) {
+        positions.push(-radius, -radius, z, radius, -radius, z, radius, radius, z, -radius, radius, z)
+      }
+      for (let i = 0; i < 4; i++) {
+        const next = (i + 1) % 4
+        indices.push(i, next, next + 4, i, next + 4, i + 4)
+      }
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+      geometry.setIndex(indices)
+      return geometry
+    })
   }
 
   box(): THREE.BufferGeometry {

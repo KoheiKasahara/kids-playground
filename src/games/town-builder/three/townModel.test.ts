@@ -293,3 +293,21 @@ it.each(MAPS.map((map) => [map.id]))('keeps the %s map light to draw: few meshes
   expect(meshCount(model.root)).toBeLessThan(80)
   model.dispose()
 })
+
+it('keeps framed windows visible on all four sides with a smaller vertex budget than solid boxes', () => {
+  const kit = new TownKit()
+  const frame = kit.windowFrame()
+  const glass = kit.plane()
+  expect(frame.attributes.position.count + glass.attributes.position.count).toBeLessThan(kit.box().attributes.position.count)
+  expect(frame.index!.count + glass.index!.count).toBeLessThan(kit.box().index!.count)
+  kit.dispose()
+
+  const model = buildTownModel(applyTool(createEmptyTown(), at(COLS / 2, ROWS / 2), 'tower'))
+  const windows = meshes(model.root).find((mesh) => mesh.material === model.kit.glow('windowOff'))!
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const origin = new THREE.Vector3(0.5 + x + z * 0.1, 0.32, 0.5 + z + x * 0.1)
+    const ray = new THREE.Raycaster(origin, new THREE.Vector3(-x, 0, -z))
+    expect(ray.intersectObject(windows)[0].distance).toBeCloseTo(0.76)
+  }
+  model.dispose()
+})

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Ground } from '../town'
 import type { BuildingId } from '../parts'
-import type { Frame, Mat } from './townKit'
+import { GLASS_RATIO, type Frame, type Mat, type V3 } from './townKit'
 
 // たてもの・しぜん・あそびばの 3D。いろは 2D の え（PartArt.tsx）に あわせる。
 // しょうめんは ローカルの +z、じめんは y=0。1マスの ものは -0.5〜0.5、
@@ -51,12 +51,19 @@ function windowMat(f: Frame, c: BuildContext): THREE.Material {
   return f.kit.glow(c.lit ? 'window' : 'windowOff')
 }
 
+function framedWindow(f: Frame, glass: Mat, width: number, height: number, at: V3, angle: number): void {
+  const rotation: V3 = [0, angle, 0]
+  f.flatPut(f.kit.windowFrame(), '#536d82', at, [width, height, 0.01], rotation)
+  const [x, y, z] = at
+  f.flatPut(f.kit.plane(), glass, [x + Math.sin(angle) * 0.01, y, z + Math.cos(angle) * 0.01], [width * GLASS_RATIO, height * GLASS_RATIO, 1], rotation)
+}
+
 /** しょうめん（+z）と うしろの かべの まど。z は かべの まんなか、depth は おくゆき。 */
 function frontWindows(f: Frame, c: BuildContext, depth: number, list: readonly Win[], z = 0, back = false): void {
   const material = windowMat(f, c)
   for (const [x, y, width, height] of list) {
-    f.flatBox(material, [width, height, 0.02], [x, y - height / 2, z + depth / 2])
-    if (back) f.flatBox(material, [width, height, 0.02], [x, y - height / 2, z - depth / 2])
+    framedWindow(f, material, width, height, [x, y, z + depth / 2], 0)
+    if (back) framedWindow(f, material, width, height, [x, y, z - depth / 2], Math.PI)
   }
 }
 
@@ -64,12 +71,18 @@ function frontWindows(f: Frame, c: BuildContext, depth: number, list: readonly W
 function sideWindows(f: Frame, c: BuildContext, width: number, list: readonly Win[], x = 0): void {
   const material = windowMat(f, c)
   for (const [z, y, size, height] of list) {
-    for (const side of [-1, 1]) f.flatBox(material, [0.02, height, size], [x + (side * width) / 2, y - height / 2, z])
+    for (const side of [-1, 1]) framedWindow(f, material, size, height, [x + (side * width) / 2, y, z], side * Math.PI / 2)
   }
 }
 
 function door(f: Frame, material: Mat, width: number, height: number, x: number, depth: number, z = 0): void {
   f.flatBox(material, [width, height, 0.02], [x, 0, z + depth / 2])
+}
+
+function awning(f: Frame, color: string, y: number): void {
+  for (let i = -3; i <= 3; i++) {
+    f.box(i % 2 ? color : '#fff8e8', [0.08, 0.026, 0.13], [i * 0.08, y, 0.31], [0.35, 0, 0])
+  }
 }
 
 /** かべに はりつけた まるい とけい。 */
@@ -80,9 +93,9 @@ function clock(f: Frame, x: number, y: number, z: number, radius: number): void 
 }
 
 function tree(f: Frame, leaves: string, light: string, x: number, z: number, size: number): void {
-  f.cyl('#8d5a2b', 0.045 * size, 0.24 * size, [x, 0, z], 7)
+  f.cyl('#8d5a2b', 0.045 * size, 0.26 * size, [x, 0, z], 5, 0.62)
   f.ball(leaves, 0.23 * size, [x, 0.38 * size, z], 0)
-  f.ball(light, 0.11 * size, [x - 0.08 * size, 0.47 * size, z + 0.08 * size], 0)
+  f.ball(light, 0.155 * size, [x - 0.065 * size, 0.535 * size, z + 0.045 * size], 0, 0.85)
 }
 
 function grove(f: Frame, c: BuildContext, leaves: string, light: string): void {
@@ -147,7 +160,10 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   house: (f, c) => {
     f.box('#fff3d6', [0.56, 0.36, 0.48], [0, 0, 0])
     f.gable('#ef5a4f', [0.66, 0.26, 0.62], [0, 0.36, 0])
-    f.box('#a65b3e', [0.08, 0.2, 0.08], [0.16, 0.42, -0.1])
+    f.box('#a65b3e', [0.08, 0.23, 0.08], [0.16, 0.39, -0.1])
+    f.box('#824630', [0.11, 0.035, 0.11], [0.16, 0.62, -0.1])
+    f.box('#fff0cf', [0.65, 0.032, 0.61], [0, 0.33, 0])
+    f.box('#d9c1a4', [0.16, 0.025, 0.22], [0, 0, 0.35])
     door(f, '#b9773f', 0.11, 0.2, 0, 0.48)
     frontWindows(f, c, 0.48, [[-0.17, 0.22, 0.11, 0.1], [0.17, 0.22, 0.11, 0.1]])
     sideWindows(f, c, 0.56, [[0, 0.2, 0.12, 0.1]])
@@ -155,6 +171,9 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   'house-blue': (f, c) => {
     f.box('#f4f0ff', [0.52, 0.42, 0.5], [0, 0, 0])
     f.pyramid('#4d8be8', [0.64, 0.24, 0.62], [0, 0.42, 0])
+    f.box('#fff8e8', [0.62, 0.03, 0.6], [0, 0.39, 0])
+    f.box('#426db5', [0.2, 0.03, 0.14], [0.14, 0.21, 0.3])
+    f.box('#ddd2bf', [0.16, 0.025, 0.22], [0.14, 0, 0.36])
     door(f, '#7a5a44', 0.1, 0.19, 0.14, 0.5)
     frontWindows(f, c, 0.5, [[-0.13, 0.31, 0.11, 0.1], [0.13, 0.31, 0.11, 0.1], [-0.13, 0.13, 0.11, 0.1]])
     sideWindows(f, c, 0.52, [[0, 0.28, 0.12, 0.1]])
@@ -202,6 +221,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.cyl('#fff8f0', 0.16, 0.12, [0, 0.4, 0], 14)
     f.cyl('#ff9ec0', 0.166, 0.035, [0, 0.5, 0], 14)
     f.ball('#e53935', 0.045, [0, 0.58, 0], 0)
+    awning(f, '#f06d9b', 0.275)
     door(f, '#b26a4a', 0.12, 0.22, 0.18, 0.52)
     frontWindows(f, c, 0.52, [[-0.12, 0.15, 0.24, 0.14]])
   },
@@ -213,6 +233,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.ball('#ff8cc6', 0.065, [-0.035, 0.6, 0], 1)
     f.ball('#fff3bf', 0.06, [0.04, 0.6, 0.02], 1)
     f.ball('#8ce99a', 0.055, [0, 0.67, 0], 1)
+    awning(f, '#4dabf7', 0.31)
     door(f, '#c2255c', 0.12, 0.22, 0.18, 0.52)
     frontWindows(f, c, 0.52, [[-0.12, 0.22, 0.24, 0.14]])
   },
@@ -222,6 +243,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#8d5a2b', [0.08, 0.2, 0.08], [0.18, 0.42, -0.12])
     f.box('#ffffff', [0.24, 0.1, 0.02], [-0.12, 0.27, 0.27])
     f.ball('#e8a849', 0.06, [-0.12, 0.32, 0.29], 1, 0.5)
+    awning(f, '#da7042', 0.24)
     door(f, '#8d5a2b', 0.12, 0.2, 0.18, 0.52)
     frontWindows(f, c, 0.52, [[-0.12, 0.17, 0.22, 0.12]])
   },
@@ -337,7 +359,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#c8874f', [0.56, 0.36, 0.48], [0, 0, 0])
     for (const y of [0.09, 0.18, 0.27]) f.box('#8d5a2b', [0.57, 0.014, 0.49], [0, y, 0])
     f.gable('#2f9e44', [0.66, 0.26, 0.62], [0, 0.36, 0])
-    f.box('#868e96', [0.08, 0.2, 0.08], [0.16, 0.42, -0.1])
+    f.box('#868e96', [0.08, 0.23, 0.08], [0.16, 0.39, -0.1])
     door(f, '#6b3e1e', 0.11, 0.2, 0, 0.48)
     frontWindows(f, c, 0.48, [[-0.17, 0.24, 0.11, 0.1], [0.17, 0.24, 0.11, 0.1]])
     sideWindows(f, c, 0.56, [[0, 0.22, 0.12, 0.1]])
@@ -807,7 +829,9 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       f.cyl('#4f9a3a', 0.008, 0.07, [x, 0.04, z], 4)
-      f.flatBall(color, 0.045, [x, 0.12, z], 0, 0.6)
+      for (const turn of [0, Math.PI / 2]) {
+        f.flatPut(f.kit.petal(), color, [x, 0.12, z], [0.075, 0.021, 0.04], [0, turn + angle, 0])
+      }
       f.flatBall('#fff6cc', 0.018, [x, 0.14, z], 0)
     })
   },
@@ -827,6 +851,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     for (const x of [0.08, 0.2]) f.box('#ff8a3d', [0.03, 0.26, 0.03], [x, 0.02, -0.22])
     f.box('#ff8a3d', [0.16, 0.025, 0.1], [0.14, 0.26, -0.2])
     f.box('#ffb703', [0.1, 0.02, 0.38], [0.14, 0.14, 0.01], [0.6, 0, 0])
+    f.box('#a86d36', [0.22, 0.09, 0.018], [0.2, 0.1, 0.335])
     f.box('#8d5a2b', [0.22, 0.03, 0.07], [0.2, 0.09, 0.3])
     for (const x of [0.11, 0.29]) f.box('#6d4c2f', [0.02, 0.08, 0.05], [x, 0.02, 0.3])
   },
@@ -1019,7 +1044,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.cyl('#f2e2c4', 0.19, 0.5, [0, 0, 0], 8, 0.72)
     f.cone('#c0504d', 0.17, 0.18, [0, 0.5, 0], 8)
     door(f, '#8d5a2b', 0.09, 0.15, 0, 0.37)
-    frontWindows(f, c, 0.3, [[0, 0.32, 0.07, 0.08]])
+    frontWindows(f, c, 0.32, [[0, 0.32, 0.07, 0.08]])
     const holder = f.group([0, 0.47, 0.2])
     const { frame: m, cluster } = f.kit.moving()
     m.ball('#6d6875', 0.04, [0, 0, 0], 0)
@@ -2308,10 +2333,12 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   snowman: (f) => {
     f.ball('#ffffff', 0.2, [0, 0.17, 0], 1)
     f.ball('#ffffff', 0.14, [0, 0.44, 0], 1)
-    f.cyl('#e5484d', 0.115, 0.04, [0, 0.31, 0], 12)
-    f.cyl('#46404f', 0.13, 0.015, [0, 0.55, 0], 12)
-    f.cyl('#46404f', 0.085, 0.11, [0, 0.56, 0], 12)
+    f.cyl('#e5484d', 0.115, 0.04, [0, 0.31, 0], 8)
+    f.cyl('#46404f', 0.13, 0.015, [0, 0.55, 0], 8)
+    f.cyl('#46404f', 0.085, 0.11, [0, 0.56, 0], 8)
     f.cone('#ff922b', 0.025, 0.1, [0, 0.44, 0.13], 6, [Math.PI / 2, 0, 0])
+    f.box('#e5484d', [0.045, 0.125, 0.03], [0.065, 0.21, 0.16], [-0.4, 0, 0])
+    for (const side of [-1, 1]) f.cyl('#8d5a2b', 0.013, 0.18, [side * 0.14, 0.22, 0], 5, 0.7, [0, 0, -side])
     for (const x of [-0.05, 0.05]) f.ball('#46404f', 0.018, [x, 0.49, 0.125], 0)
   },
   pyramid: (f) => {
