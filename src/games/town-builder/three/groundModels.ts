@@ -87,7 +87,25 @@ function strip(f: Frame, segment: Segment, material: Mat, width: number, y0: num
   f.box(material, [length, y1 - y0, width], [(segment.ax + segment.bx) / 2 + nx * offset, y0, (segment.az + segment.bz) / 2 + nz * offset], [0, Math.atan2(-dz, dx), 0])
 }
 
-/** せんに そって ならべる こまかい もの（はくせん・まくらぎ）。 */
+/** 白線は上面だけ。交差点の各入口には横断歩道を描く。 */
+function markings(f: Frame, segment: Segment, junction: boolean, dead: boolean): void {
+  if (junction) {
+    const { x, z, angle } = sample(segment, 0.36)
+    const rotation = [-Math.PI / 2, 0, angle] as const
+    for (let i = -2; i <= 2; i++) {
+      const offset = i * 0.085
+      f.put(f.kit.plane(), LINE, [x + Math.sin(angle) * offset, 0.034, z + Math.cos(angle) * offset], [0.105, 0.05, 1], rotation)
+    }
+    return
+  }
+  const count = segment.kind === 'arc' ? 3 : dead ? 2 : 4
+  for (const t of steps(count)) {
+    const point = sample(segment, t)
+    f.put(f.kit.plane(), LINE, [point.x, 0.034, point.z], [0.09, 0.022, 1], [-Math.PI / 2, 0, point.angle])
+  }
+}
+
+/** まくらぎ。 */
 function along(f: Frame, segment: Segment, material: Mat, size: readonly [number, number, number], y: number, ts: readonly number[]): void {
   for (const t of ts) {
     const point = sample(segment, t)
@@ -101,8 +119,29 @@ function hub(f: Frame, material: Mat, width: number, y0: number, y1: number, rou
   else f.box(material, [width, y1 - y0, width], [0, y0, 0])
 }
 
-function steps(count: number, until = 1): number[] {
-  return Array.from({ length: count }, (_, index) => ((index + 0.5) / count) * until)
+function steps(count: number): number[] {
+  return Array.from({ length: count }, (_, index) => (index + 0.5) / count)
+}
+
+/** 直線の橋はアーチと支柱、曲線と行き止まりは道に沿った欄干。 */
+function bridgeRails(f: Frame, segments: Segment[], offset: number): void {
+  for (const segment of segments) {
+    for (const side of [-offset, offset]) {
+      if (segment.kind !== 'line' || lengthOf(segment) < 1) {
+        strip(f, segment, BRIDGE_RAIL, 0.035, 0, 0.1, side)
+        continue
+      }
+      // 円弧を垂直に立て、両端を橋げたに合わせる。
+      const { angle } = sample(segment, 0.5)
+      const rail = new Frame(f.kit, f.base.clone().multiply(matrixOf([0, 0, 0], [0, angle, 0])), false)
+      const span = Math.asin(0.48 / 0.7)
+      const arch = f.kit.arc(0, 0.51, 0.68, 0.7, -Math.PI / 2 - span, -Math.PI / 2 + span, -0.017, 0.017)
+      rail.put(arch, '#c85841', [0, 0, side], [1, 1, 1], [-Math.PI / 2, 0, 0])
+      for (const x of [-0.3, 0, 0.3]) {
+        rail.box(BRIDGE_RAIL, [0.035, x === 0 ? 0.18 : 0.11, 0.032], [x, 0, side])
+      }
+    }
+  }
 }
 
 function road(f: Frame, mask: number, bridge: boolean): void {
@@ -120,16 +159,13 @@ function road(f: Frame, mask: number, bridge: boolean): void {
   if (bridge) {
     for (const segment of segments) strip(f, segment, BRIDGE, 0.72, -0.07, 0)
     if (junction || dead) hub(f, BRIDGE, 0.72, -0.07, 0, dead)
-    if (!junction) for (const side of [-0.37, 0.37]) for (const segment of segments) strip(f, segment, BRIDGE_RAIL, 0.035, 0, 0.1, side)
+    if (!junction) bridgeRails(f, segments, 0.35)
   }
   for (const segment of segments) strip(f, segment, walk, ROAD.walk, 0, 0.02)
   if (junction || dead) hub(f, walk, ROAD.walk, 0, 0.02, dead)
   for (const segment of segments) strip(f, segment, ASPHALT, ROAD.asphalt, 0.02, 0.03)
   if (junction || dead) hub(f, ASPHALT, ROAD.asphalt, 0.02, 0.03, dead)
-  for (const segment of segments) {
-    const count = segment.kind === 'arc' ? 3 : junction ? 1 : dead ? 2 : 4
-    along(f, segment, LINE, [0.09, 0.004, 0.022], 0.03, steps(count, junction ? 0.5 : 1))
-  }
+  for (const segment of segments) markings(f, segment, junction, dead)
 }
 
 function rail(f: Frame, mask: number, bridge: boolean, overRoad: boolean): void {
@@ -137,7 +173,7 @@ function rail(f: Frame, mask: number, bridge: boolean, overRoad: boolean): void 
   if (bridge && !overRoad) {
     for (const segment of segments) strip(f, segment, BRIDGE, 0.56, -0.07, 0)
     if (junction) hub(f, BRIDGE, 0.56, -0.07, 0, false)
-    if (!junction) for (const side of [-0.29, 0.29]) for (const segment of segments) strip(f, segment, BRIDGE_RAIL, 0.03, 0, 0.09, side)
+    if (!junction) bridgeRails(f, segments, 0.27)
   }
   const base = overRoad ? 0.03 : 0.04
   if (!overRoad) {

@@ -3,17 +3,21 @@ import { CAR_COLORS, SERVICE_COLORS, TRAIN_COLORS, type AirKind, type SurfaceKin
 import type { TownKit } from './townKit'
 
 // くるまと でんしゃ。まえは ローカルの -z、y=0 が みちの うえ。
-// 1だいの ぶひんは ざいりょうごとに 1つに まとめる（くるま 1だいを 13こ → 5こ の Mesh で えがく）。
+// 1だいの ぶひんは ざいりょうごとに 1つに まとめる。
 
 function car(kit: TownKit, kind: SurfaceKind, variant: number): THREE.Group {
   const color = SERVICE_COLORS.get(kind) ?? CAR_COLORS[variant % CAR_COLORS.length]
   const { frame, flat, cluster } = kit.moving()
   frame.box(color, [0.15, 0.065, 0.27], [0, 0.025, 0])
-  frame.box(kit.glow('windowOff'), [0.13, 0.055, 0.14], [0, 0.09, 0.02])
-  frame.box(color, [0.136, 0.016, 0.146], [0, 0.145, 0.02])
+  frame.put(kit.cabin(), kit.glow('windowOff'), [0, 0.09, 0.007], [0.13, 0.055, 0.19])
+  frame.box(color, [0.136, 0.016, 0.137], [0, 0.145, 0.015])
+  frame.box(color, [0.135, 0.055, 0.014], [0, 0.09, 0.028])
+  flat.box('#394555', [0.055, 0.014, 0.01], [0, 0.044, -0.137])
   for (const z of [-0.085, 0.085]) {
-    flat.cyl('#2b2b2b', 0.03, 0.026, [0.09, 0.03, z], 10, 1, [0, 0, Math.PI / 2])
-    flat.cyl('#2b2b2b', 0.03, 0.026, [-0.09, 0.03, z], 10, 1, [0, 0, -Math.PI / 2])
+    for (const side of [-1, 1]) {
+      flat.cyl('#2b2b2b', 0.03, 0.026, [side * 0.09, 0.03, z], 8, 1, [0, 0, side * Math.PI / 2])
+      flat.put(kit.disc(8), '#cbd5de', [side * 0.091, 0.03, z], [0.016, 1, 0.016], [0, 0, -side * Math.PI / 2])
+    }
   }
   for (const x of [-0.045, 0.045]) {
     flat.box(kit.glow('headlight'), [0.032, 0.02, 0.01], [x, 0.055, -0.137])
@@ -60,9 +64,24 @@ function train(kit: TownKit, variant: number): THREE.Group {
   flat.box('#46404f', [0.18, 0.05, 0.74], [0, 0, 0])
   frame.box(color, [0.22, 0.16, 0.82], [0, 0.045, 0])
   frame.box('#e9ecef', [0.2, 0.025, 0.78], [0, 0.205, 0])
-  for (const side of [-0.111, 0.111]) flat.box(kit.glow('window'), [0.012, 0.06, 0.6], [side, 0.1, 0.04])
-  flat.box(kit.glow('window'), [0.16, 0.06, 0.012], [0, 0.11, -0.411])
-  flat.box(kit.glow('headlight'), [0.05, 0.022, 0.01], [0, 0.065, -0.413])
+  for (const z of [-0.19, 0.19]) frame.box('#97a6b5', [0.13, 0.022, 0.14], [0, 0.23, z])
+  // 集電舟を支える菱形のパンタグラフ。
+  for (const side of [-1, 1]) {
+    flat.box('#394555', [0.012, 0.078, 0.012], [0, 0.23, 0], [side * 0.95, 0, 0])
+    flat.box('#394555', [0.012, 0.078, 0.012], [0, 0.32, 0], [side * 0.95, 0, Math.PI])
+    for (const z of [-0.14, 0.14]) {
+      frame.put(kit.plane(), '#e6edf2', [side * 0.112, 0.123, z], [0.128, 0.15, 1], [0, side * Math.PI / 2, 0])
+      frame.put(kit.plane(), '#536477', [side * 0.114, 0.123, z], [0.006, 0.15, 1], [0, side * Math.PI / 2, 0])
+    }
+    for (let i = -2; i <= 2; i++) {
+      flat.put(kit.plane(), kit.glow('window'), [side * 0.113, 0.134, i * 0.14], [0.106, 0.065, 1], [0, side * Math.PI / 2, 0])
+    }
+    frame.put(kit.plane(), '#fff4cf', [side * 0.113, 0.082, 0], [0.82, 0.018, 1], [0, side * Math.PI / 2, 0])
+  }
+  flat.box('#394555', [0.16, 0.012, 0.02], [0, 0.32, 0])
+  flat.box('#344860', [0.2, 0.095, 0.018], [0, 0.103, -0.413])
+  for (const x of [-0.045, 0.045]) flat.put(kit.plane(), kit.glow('window'), [x, 0.147, -0.424], [0.08, 0.064, 1], [0, Math.PI, 0])
+  for (const x of [-0.065, 0.065]) flat.put(kit.plane(), kit.glow('headlight'), [x, 0.078, -0.414], [0.035, 0.022, 1], [0, Math.PI, 0])
   return cluster.build()
 }
 

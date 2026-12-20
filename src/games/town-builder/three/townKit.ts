@@ -7,6 +7,8 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 // いろ だけが ちがう ふつうの ざいりょう（mat(いろ)）は、ちょうてんに いろを もたせた 1つの ざいりょう（paint）に まとめる。
 // これで まちが にぎやかに なっても、えがく かいすうは いろの かずに よらず ほとんど ふえない。
 
+export const GLASS_RATIO = 0.84
+
 export type V3 = readonly [number, number, number]
 export type Mat = string | THREE.Material
 
@@ -355,6 +357,92 @@ export class TownKit implements Sink {
       this.geos.set(key, geometry)
     }
     return geometry
+  }
+
+  /** 花びらのくびれを輪郭だけで表す。 */
+  bloom(): THREE.BufferGeometry {
+    return this.geo('bloom', () => {
+      const geometry = new THREE.CircleGeometry(1, 12)
+      const positions = geometry.attributes.position
+      for (let i = 2; i < positions.count; i += 2) {
+        positions.setXYZ(i, positions.getX(i) * 0.55, positions.getY(i) * 0.55, 0.18)
+      }
+      positions.setZ(0, 0.32)
+      geometry.computeVertexNormals()
+      return geometry.rotateX(-Math.PI / 2)
+    })
+  }
+
+  /** 同じ稜線を共有する岩肌と雪。境目で面を重ねない。 */
+  mountain(snow: boolean): THREE.BufferGeometry {
+    return this.geo(snow ? 'snowcap' : 'rock', () => {
+      const base: V3[] = []
+      const ridge: V3[] = []
+      const count = 10
+      for (let i = 0; i < count; i++) {
+        const angle = i * Math.PI * 2 / count
+        const radius = i % 2 ? 0.8 : 1
+        const x = radius * Math.cos(angle)
+        const z = radius * Math.sin(angle)
+        const height = i % 2 ? 0.74 : 0.57 + i * 0.013
+        base.push([x, 0, z])
+        ridge.push([x * 0.38 + 0.08, height, z * 0.38])
+      }
+      const positions: number[] = []
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % count
+        if (snow) positions.push(...ridge[i], 0.15, 1, -0.04, ...ridge[j])
+        else positions.push(...base[i], ...ridge[i], ...base[j], ...base[j], ...ridge[i], ...ridge[j])
+      }
+      return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    })
+  }
+
+  /** ゴンドラの屋根と腰板は同色で一緒に動かす。 */
+  gondola(): THREE.BufferGeometry {
+    return this.geo('gondola', () => mergeParts([
+      { geometry: this.box(), matrix: matrixOf([0, 0, 0], ZERO, [0.094, 0.035, 0.094]) },
+      { geometry: this.pyramid(), matrix: matrixOf([0, 0.078, 0], ZERO, [0.114, 0.025, 0.114]) },
+    ]))
+  }
+
+  foliage(rows: 2 | 3): THREE.BufferGeometry {
+    return this.geo(`foliage${rows}`, () => new THREE.SphereGeometry(1, 5, rows))
+  }
+
+  cabin(): THREE.BufferGeometry {
+    return this.geo('cabin', () => {
+      const geometry = new THREE.BoxGeometry().translate(0, 0.5, 0)
+      const positions = geometry.attributes.position
+      for (let i = 0; i < positions.count; i++) {
+        if (positions.getY(i) > 0) positions.setZ(i, positions.getZ(i) * 0.68 + 0.04)
+      }
+      geometry.computeVertexNormals()
+      return geometry
+    })
+  }
+
+  plane(): THREE.BufferGeometry {
+    return this.geo('plane', () => new THREE.PlaneGeometry())
+  }
+
+  /** 外周からガラスまで傾斜する窓枠。壁に埋まる裏面とガラスの裏は作らない。 */
+  windowFrame(): THREE.BufferGeometry {
+    return this.geo('window-frame', () => {
+      const geometry = new THREE.BufferGeometry()
+      const positions: number[] = []
+      const indices: number[] = []
+      for (const [radius, z] of [[0.5, 0], [GLASS_RATIO / 2, 1]]) {
+        positions.push(-radius, -radius, z, radius, -radius, z, radius, radius, z, -radius, radius, z)
+      }
+      for (let i = 0; i < 4; i++) {
+        const next = (i + 1) % 4
+        indices.push(i, next, next + 4, i, next + 4, i + 4)
+      }
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+      geometry.setIndex(indices)
+      return geometry
+    })
   }
 
   box(): THREE.BufferGeometry {
