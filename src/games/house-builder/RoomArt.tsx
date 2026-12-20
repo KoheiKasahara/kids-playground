@@ -138,6 +138,13 @@ function Living({ b, s }: { b: Box; s: RoomStyle }) {
   }
   // ローテーブル
   items.push(<rect key="table" x={cx - 26} y={cy - 16} width={52} height={32} rx={6} fill={s.variant === 'pop' ? '#ffffff' : '#a0673a'} stroke="#00000033" strokeWidth={2} />)
+  items.push(
+    <g key="tea">
+      <rect x={cx - 18} y={cy - 9} width={15} height={18} rx={2} fill="#73bed2" stroke="#ffffff" strokeWidth={2} />
+      <circle cx={cx + 10} cy={cy} r={8} fill="#fff5df" stroke="#805440" strokeWidth={1.5} />
+      <circle cx={cx + 10} cy={cy} r={5} fill="#915b40" />
+    </g>,
+  )
   // ソファ と テレビ
   if (wide) {
     const sw = Math.min(b.w * .62, 230), sx = cx - sw / 2, sy = b.y + b.h - 46
@@ -147,6 +154,8 @@ function Living({ b, s }: { b: Box; s: RoomStyle }) {
         <rect x={sx} y={sy + 26} width={sw} height={14} rx={6} fill="#00000033" />
         <rect x={sx - 4} y={sy - 2} width={16} height={44} rx={7} fill={s.main} stroke="#00000033" strokeWidth={2} />
         <rect x={sx + sw - 12} y={sy - 2} width={16} height={44} rx={7} fill={s.main} stroke="#00000033" strokeWidth={2} />
+        <path d={`M${cx} ${sy}v26 M${sx + 14} ${sy + 4}h${sw - 28}`} stroke="#ffffff80" strokeWidth={3} />
+        {s.variant !== 'pop' && <rect x={sx + sw - 36} y={sy + 5} width={19} height={19} rx={5} fill={s.accent} stroke="#ffffff" strokeWidth={2} />}
         {s.variant === 'pop' && [.3, .5, .7].map((p, i) => <circle key={p} cx={sx + sw * p} cy={sy + 14} r={8} fill={['#ffd166', '#4dc9ff', '#06d6a0'][i]} />)}
       </g>,
       <g key="tv">
@@ -159,6 +168,7 @@ function Living({ b, s }: { b: Box; s: RoomStyle }) {
     items.push(
       <g key="sofa">
         <rect x={sx} y={sy} width={40} height={sh} rx={10} fill={s.main} />
+        <path d={`M${sx + 14} ${cy}h26 M${sx + 36} ${sy + 9}v${sh - 18}`} stroke="#ffffff80" strokeWidth={3} />
         <rect x={sx} y={sy} width={14} height={sh} rx={6} fill="#00000033" />
       </g>,
       <g key="tv">
@@ -369,6 +379,8 @@ function Bed({ x, y, w, h, s, kid = false }: { x: number; y: number; w: number; 
       <rect x={x + w * .15} y={y + 14} width={w * .7} height={Math.min(26, h * .18)} rx={8} fill="#ffffff" stroke="#00000022" strokeWidth={2} />
       <rect x={x + 3} y={y + h * .42} width={w - 6} height={h * .55} rx={8} fill={kid ? '#ffffff' : s.accent} opacity={kid ? 1 : .9} />
       {kid && <rect x={x + 3} y={y + h * .42} width={w - 6} height={h * .55} rx={8} fill={s.accent} opacity={.55} />}
+      <rect x={x + 3} y={y + h * .42} width={w - 6} height={h * .09} rx={4} fill="white" opacity=".55" />
+      <rect x={x + 9} y={y + h * .57} width={w - 18} height={h * .33} rx={4} fill="none" stroke="white" strokeWidth={2} strokeDasharray="5 4" opacity=".7" />
     </g>
   )
 }
@@ -621,13 +633,16 @@ export function RoomArt({ type, style, x, y, w, h, label = true }: RoomArtProps)
   const s = findRoomStyle(type, style)
   const outer: Box = { x: x * CELL, y: y * CELL, w: w * CELL, h: h * CELL }
   const room = inset(outer, 3)
+  const furniture = inset(room, 6)
   const Furniture = FURNITURE[type]
   const name = findRoomType(type).short
-  const fontSize = Math.min(24, (outer.w - 16) / name.length)
+  const fontSize = Math.min(h === 1 ? 18 : 23, (outer.w - 26) / name.length)
   return (
     <g>
       <Floor b={room} s={s} />
-      <Furniture b={inset(room, 4)} s={s} />
+      <path d={`M${room.x} ${room.y} h${room.w} l-9 10 H${room.x + 9} V${room.y + room.h - 8} l-9 8Z`} fill="#553321" opacity=".17" />
+      <path d={`M${room.x} ${room.y + room.h} l8 -7 H${room.x + room.w - 7} V${room.y + 8} l7 -8 v${room.h}Z`} fill="white" opacity=".46" />
+      <Furniture b={furniture} s={s} />
       <rect x={room.x} y={room.y} width={room.w} height={room.h} fill="none" stroke={WALL} strokeWidth={6} />
       {label && (
         <g>

@@ -945,7 +945,19 @@ const CATEGORIES: readonly { id: ExteriorCategory | 'style'; name: string; optio
   { id: 'extras', name: 'おまけ', options: EXTRAS },
 ]
 
+function DaylightButton({ night, onChange }: { night: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <button type="button" className={styles.daylight} aria-label={night ? 'ひるに する' : 'よるに する'} onClick={() => {
+      sfx('tap', 'tap')
+      onChange(!night)
+    }}>
+      <span aria-hidden="true">{night ? '☀️' : '🌙'}</span>{night ? 'ひる' : 'よる'}
+    </button>
+  )
+}
+
 function OutsideScreen({ design, onChange, onDone }: { design: HouseDesign; onChange: (design: HouseDesign) => void; onDone: () => void }) {
+  const [night, setNight] = useState(false)
   const [category, setCategory] = useState<ExteriorCategory | 'style'>('style')
   const [message, setMessage] = useState('かべや やねを えらんで、おうちの そとがわを つくろう')
   const ex = design.exterior
@@ -986,7 +998,8 @@ function OutsideScreen({ design, onChange, onDone }: { design: HouseDesign; onCh
   return (
     <section className={styles.outsideLayout} aria-label="そとがわを つくる">
       <div className={styles.frontWrap}>
-        <HouseFront design={design} lively title="いま つくっている おうちの そとがわ" />
+        <DaylightButton night={night} onChange={setNight} />
+        <HouseFront design={design} night={night} lively title="いま つくっている おうちの そとがわ" />
       </div>
       <p className={styles.srOnly} role="status" aria-live="polite">{message}</p>
       <div className={styles.panel}>
@@ -1078,6 +1091,9 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
   const [bubble, setBubble] = useState<{ key: number; text: string } | null>(null)
   const [insideFloorState, setInsideFloor] = useState(0)
   const [roomId, setRoomId] = useState<number | null>(null)
+  const [night, setNight] = useState(false)
+  const [picture, setPicture] = useState(false)
+  const [labels, setLabels] = useState(true)
   const [status, setStatus] = useState<'ready' | 'error'>('ready')
   const [generation, setGeneration] = useState(0)
   const floors = floorCount(design)
@@ -1091,7 +1107,7 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
     if (room) return { kind: 'room', roomId: room.id }
     return { kind: 'floor', floor: activeFloor }
   }, [view, total, room, activeFloor])
-  const show3d = status === 'ready' && (view === 'outside' || total > 0)
+  const show3d = !picture && status === 'ready' && (view === 'outside' || total > 0)
 
   const say = (text: string, sound: HouseSound) => {
     sfx(sound, 'tap')
@@ -1147,10 +1163,10 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
     say(HOTSPOT[spot].text, HOTSPOT[spot].sound)
   }
 
-  const hint = view === 'outside'
-    ? '1ほんゆびで まわす。2ほんゆびで ずらす・ちかづく。ドアや いぬ、くるまを タップしてみてね'
-    : total === 0
-      ? 'へやを タップしてみてね'
+  const hint = !show3d
+    ? view === 'outside' ? 'ドアを タップしてみてね' : total ? 'へやを タップしてみてね' : 'まどりを なおしてみよう'
+    : view === 'outside'
+      ? '1ほんゆびで まわす。2ほんゆびで ずらす・ちかづく。ドアや いぬ、くるまを タップしてみてね'
       : room
         ? 'ゆびで うごかすと まわるよ。へやを タップしてみてね'
         : 'ゆびで まわして なかを みよう。へやを タップすると アップで みられるよ'
@@ -1182,12 +1198,17 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
   } else if (view === 'outside') {
     stage = (
       <div className={styles.frontWrap} data-big>
-        <HouseFront design={design} lively title="できあがった おうちの そとがわ" onHotspot={(spot) => say(HOTSPOT[spot].text, HOTSPOT[spot].sound)} />
+        <DaylightButton night={night} onChange={setNight} />
+        <HouseFront design={design} night={night} lively title="できあがった おうちの そとがわ" onHotspot={(spot) => say(HOTSPOT[spot].text, HOTSPOT[spot].sound)} />
       </div>
     )
   } else {
     stage = (
       <div className={styles.inside}>
+        <button type="button" className={styles.tab} onClick={() => {
+          setLabels(!labels)
+          sfx('tap', 'tap')
+        }}>{labels ? 'なまえを かくす' : 'なまえを だす'}</button>
         <RoofCap design={design} />
         {Array.from({ length: floors }, (_, i) => floors - 1 - i).map((floor) => (
           <div key={floor} className={styles.insideFloor}>
@@ -1197,7 +1218,13 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
               design={design}
               floor={floor}
               label={`${floor + 1}かいの なか`}
-              onRoom={talk}
+              showLabels={labels}
+              selectedId={roomId}
+              onRoom={(target) => {
+                setRoomId(target.id)
+                setInsideFloor(target.floor)
+                talk(target)
+              }}
               roomLabel={(r) => `${floor + 1}かいの ${findRoomStyle(r.type, r.style).name}`}
             />
           </div>
@@ -1219,11 +1246,18 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
         <div className={styles.viewToggle} role="group" aria-label="みかた">
           <button type="button" className={styles.tab} aria-pressed={view === 'outside'} onClick={() => switchView('outside')}>そとから みる</button>
           <button type="button" className={styles.tab} aria-pressed={view === 'inside'} onClick={() => switchView('inside')}>なかを みる</button>
+          {status === 'ready' && (
+            <button type="button" className={styles.tab} onClick={() => {
+              setPicture(!picture)
+              setBubble(null)
+              sfx('tap', 'tap')
+            }}>{picture ? '3Dで みる' : 'えで みる'}</button>
+          )}
         </div>
         <p className={styles.bubble} role="status" aria-live="polite" key={bubble?.key ?? 0} data-show={bubble ? true : undefined}>
           {bubble?.text ?? hint}
         </p>
-        {view === 'inside' && total > 0 && status === 'ready' && (
+        {view === 'inside' && total > 0 && show3d && (
           room ? (
             <div className={styles.roomNavWrap}>
               <button
@@ -1261,13 +1295,15 @@ function DoneScreen({ design, saved, note, onSave, onEditPlan, onEditOutside, on
               className={styles.btn}
               onClick={() => {
                 sfx('tap')
+                setRoomId(null)
+                setBubble(null)
                 setStatus('ready')
                 setGeneration((g) => g + 1)
               }}
             >もういちど 3Dで みる</button>
           </div>
         )}
-        {view === 'inside' && total > 0 && status === 'ready' && (
+        {view === 'inside' && total > 0 && show3d && (
           <div className={styles.roomPicker} role="group" aria-label="みる へや">
             {Array.from({ length: floors }, (_, floor) => floor).filter((floor) => rooms.some((r) => r.floor === floor)).map((floor) => (
               <div key={floor} className={styles.pickerFloor}>
