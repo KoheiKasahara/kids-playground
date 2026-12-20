@@ -79,6 +79,15 @@ function door(f: Frame, material: Mat, width: number, height: number, x: number,
   f.flatBox(material, [width, height, 0.02], [x, 0, z + depth / 2])
 }
 
+function balconies(f: Frame, width: number, roof: number, floors: number[]): void {
+  for (const y of floors) {
+    f.box('#c98d5c', [width, 0.025, 0.1], [0, y, 0.325])
+    f.flatBox('#fff4dc', [width, 0.058, 0.015], [0, y + 0.025, 0.367])
+  }
+  f.box('#edd5b4', [0.19, 0.09, 0.16], [-width * 0.24, roof, -0.1])
+  f.flatBox('#89776c', [0.21, 0.02, 0.18], [-width * 0.24, roof + 0.09, -0.1])
+}
+
 function awning(f: Frame, color: string, y: number): void {
   for (let i = -3; i <= 3; i++) {
     f.box(i % 2 ? color : '#fff8e8', [0.08, 0.026, 0.13], [i * 0.08, y, 0.31], [0.35, 0, 0])
@@ -94,8 +103,9 @@ function clock(f: Frame, x: number, y: number, z: number, radius: number): void 
 
 function tree(f: Frame, leaves: string, light: string, x: number, z: number, size: number): void {
   f.cyl('#8d5a2b', 0.045 * size, 0.26 * size, [x, 0, z], 5, 0.62)
-  f.ball(leaves, 0.23 * size, [x, 0.38 * size, z], 0)
-  f.ball(light, 0.155 * size, [x - 0.065 * size, 0.535 * size, z + 0.045 * size], 0, 0.85)
+  f.put(f.kit.foliage(3), leaves, [x, 0.38 * size, z], [0.215 * size, 0.22 * size, 0.22 * size])
+  f.flatPut(f.kit.foliage(2), light, [x - 0.09 * size, 0.525 * size, z + 0.045 * size], [0.165 * size, 0.145 * size, 0.165 * size])
+  f.flatPut(f.kit.foliage(2), leaves, [x + 0.145 * size, 0.415 * size, z - 0.035 * size], [0.125 * size, 0.14 * size, 0.13 * size])
 }
 
 function grove(f: Frame, c: BuildContext, leaves: string, light: string): void {
@@ -165,7 +175,12 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#fff0cf', [0.65, 0.032, 0.61], [0, 0.33, 0])
     f.box('#d9c1a4', [0.16, 0.025, 0.22], [0, 0, 0.35])
     door(f, '#b9773f', 0.11, 0.2, 0, 0.48)
-    frontWindows(f, c, 0.48, [[-0.17, 0.22, 0.11, 0.1], [0.17, 0.22, 0.11, 0.1]])
+    for (const x of [-0.17, 0.17]) {
+      f.box('#fff8e7', [0.15, 0.145, 0.06], [x, 0.145, 0.265])
+      f.flatBox('#c85844', [0.17, 0.018, 0.085], [x, 0.29, 0.275])
+      f.flatBall('#65ab53', 0.085, [x, 0.05, 0.34], 0, 0.82)
+    }
+    frontWindows(f, c, 0.59, [[-0.17, 0.22, 0.11, 0.1], [0.17, 0.22, 0.11, 0.1]])
     sideWindows(f, c, 0.56, [[0, 0.2, 0.12, 0.1]])
   },
   'house-blue': (f, c) => {
@@ -182,7 +197,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#f6d7a7', [0.66, 0.92, 0.56], [0, 0, 0])
     f.box('#b97a4b', [0.72, 0.06, 0.62], [0, 0.92, 0])
     door(f, '#7b5a43', 0.12, 0.17, 0, 0.56)
-    for (const y of [0.31, 0.51, 0.71]) f.box('#c98d5c', [0.66, 0.025, 0.07], [0, y, 0.31])
+    balconies(f, 0.66, 0.98, [0.31, 0.51, 0.71])
     frontWindows(f, c, 0.56, [...grid([-0.2, 0, 0.2], [0.42, 0.62, 0.82], 0.12, 0.1), [-0.2, 0.15, 0.12, 0.1], [0.2, 0.15, 0.12, 0.1]], 0, true)
     sideWindows(f, c, 0.66, grid([-0.13, 0.13], [0.2, 0.42, 0.62, 0.82], 0.1, 0.1))
   },
@@ -200,7 +215,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   'big-apartment': (f, c) => {
     f.box('#f9e0b8', [1.76, 0.8, 0.56], [0, 0, 0])
     f.box('#b97a4b', [1.84, 0.06, 0.62], [0, 0.8, 0])
-    for (const y of [0.3, 0.55]) f.box('#c98d5c', [1.76, 0.025, 0.07], [0, y, 0.31])
+    balconies(f, 1.76, 0.86, [0.3, 0.55])
     door(f, '#7b5a43', 0.16, 0.18, 0, 0.56)
     frontWindows(f, c, 0.56, [...grid([-0.72, -0.5, -0.28, 0.28, 0.5, 0.72], [0.45, 0.7], 0.13, 0.1), ...grid([-0.72, -0.5, 0.5, 0.72], [0.2], 0.13, 0.1)], 0, true)
     sideWindows(f, c, 1.76, grid([-0.13, 0.13], [0.45, 0.7], 0.1, 0.1))
@@ -302,7 +317,10 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.box('#8d6e63', [0.88, 0.04, 0.48], [0, 0.36, 0.04])
     f.box('#fff1d6', [0.22, 0.26, 0.22], [0, 0.36, 0.04])
     f.pyramid('#e57373', [0.28, 0.16, 0.28], [0, 0.62, 0.04])
-    clock(f, 0, 0.49, 0.15, 0.07)
+    f.box('#aa6748', [0.26, 0.035, 0.26], [0, 0.585, 0.04])
+    clock(f, 0, 0.495, 0.15, 0.076)
+    f.gable('#d86254', [0.19, 0.085, 0.25], [0, 0.215, 0.34], [0, Math.PI / 2, 0])
+    for (const x of [-0.095, 0.095]) f.box('#fff9eb', [0.03, 0.215, 0.03], [x, 0, 0.405])
     door(f, '#a0703c', 0.13, 0.19, 0, 0.44, 0.04)
     frontWindows(f, c, 0.44, grid([-0.33, -0.18, 0.18, 0.33], [0.12, 0.27], 0.11, 0.09), 0.04, true)
     f.cyl('#adb5bd', 0.01, 0.42, [0.36, 0, 0.36], 6)
@@ -311,8 +329,11 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   hospital: (f, c) => {
     f.box('#ffffff', [0.7, 0.6, 0.56], [0, 0, 0])
     f.box('#9fb3c8', [0.74, 0.05, 0.6], [0, 0.6, 0])
-    f.box('#e53935', [0.06, 0.2, 0.02], [0, 0.3, 0.285])
-    f.box('#e53935', [0.2, 0.06, 0.02], [0, 0.37, 0.285])
+    f.box('#e53935', [0.06, 0.2, 0.06], [0, 0.3, 0.305])
+    for (const x of [-0.065, 0.065]) f.box('#e53935', [0.07, 0.06, 0.06], [x, 0.37, 0.305])
+    f.box('#e53935', [0.32, 0.035, 0.2], [0, 0.215, 0.37])
+    for (const x of [-0.13, 0.13]) f.box('#d9e4ed', [0.026, 0.215, 0.026], [x, 0, 0.44])
+    f.flatBox('#b3c6d2', [0.24, 0.012, 0.21], [0, 0, 0.385])
     f.cyl('#7c8a99', 0.17, 0.01, [0, 0.65, 0], 16)
     for (const x of [-0.045, 0.045]) f.box('#ffffff', [0.02, 0.006, 0.12], [x, 0.66, 0])
     f.box('#ffffff', [0.09, 0.006, 0.02], [0, 0.66, 0])
@@ -344,7 +365,16 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
   station: (f, c) => {
     f.box('#f2e4c9', [0.8, 0.36, 0.5], [0, 0, 0])
     f.pyramid('#5f7d95', [0.92, 0.2, 0.62], [0, 0.36, 0])
-    clock(f, 0, 0.27, 0.25, 0.055)
+    f.box('#f2e4c9', [0.2, 0.21, 0.17], [0, 0.405, 0.115])
+    f.pyramid('#41647c', [0.24, 0.095, 0.21], [0, 0.615, 0.115])
+    clock(f, 0, 0.531, 0.2, 0.069)
+    f.box('#c6b6a2', [0.88, 0.035, 0.22], [0, 0, 0.36])
+    f.flatBox('#ffd253', [0.88, 0.008, 0.025], [0, 0.035, 0.435])
+    f.box('#497c94', [0.88, 0.03, 0.21], [0, 0.26, 0.37], [0.12, 0, 0])
+    for (const x of [-0.36, 0.36]) f.box('#426078', [0.03, 0.24, 0.03], [x, 0.03, 0.42])
+    f.flatBox('#fffefa', [0.22, 0.075, 0.02], [0, 0.19, 0.46])
+    f.flatBox('#21966e', [0.22, 0.025, 0.022], [0, 0.2, 0.46])
+    f.flatBox('#30485b', [0.08, 0.013, 0.022], [0, 0.237, 0.46])
     frontWindows(f, c, 0.5, [[-0.27, 0.18, 0.12, 0.1], [0.27, 0.18, 0.12, 0.1], [0, 0.1, 0.18, 0.2]], 0, true)
     sideWindows(f, c, 0.8, [[0, 0.18, 0.14, 0.1]])
   },
@@ -829,9 +859,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
       const x = Math.cos(angle) * radius
       const z = Math.sin(angle) * radius
       f.cyl('#4f9a3a', 0.008, 0.07, [x, 0.04, z], 4)
-      for (const turn of [0, Math.PI / 2]) {
-        f.flatPut(f.kit.petal(), color, [x, 0.12, z], [0.075, 0.021, 0.04], [0, turn + angle, 0])
-      }
+      f.flatPut(f.kit.bloom(), color, [x, 0.11, z], [0.064, 0.064, 0.064], [0, angle, 0])
       f.flatBall('#fff6cc', 0.018, [x, 0.14, z], 0)
     })
   },
@@ -905,10 +933,13 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.put(f.kit.ball(1), '#e03131', [0.62, 0.07, 0.72], [0.05, 0.03, 0.05])
   },
   mountain: (f) => {
-    f.cone('#94b86f', 0.78, 1.3, [-0.2, 0, 0.18], 10)
-    f.cone('#ffffff', 0.25, 0.42, [-0.2, 0.88, 0.18], 10)
-    f.cone('#7c9a5e', 0.66, 1.0, [0.38, 0, -0.38], 10)
-    f.cone('#ffffff', 0.22, 0.33, [0.38, 0.67, -0.38], 10)
+    for (const [x, z, radius, height, turn, color] of [
+      [-0.2, 0.18, 0.78, 1.3, 0, '#92ac72'], [0.38, -0.38, 0.61, 1, 2.3, '#718a68'],
+    ] as const) {
+      for (const snow of [false, true]) {
+        f.put(f.kit.mountain(snow), snow ? '#fffaff' : color, [x, 0, z], [radius, height, radius], [0, turn, 0])
+      }
+    }
     for (const [x, z] of [[-0.8, 0.8], [0.78, 0.72], [0.82, 0.2], [-0.75, -0.75]] as const) tree(f, '#3f7d34', '#5cb85c', x, z, 0.75)
   },
   ferris: (f, c) => {
@@ -919,6 +950,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
       f.box('#6d6875', [0.035, length, 0.035], [-0.25, 0, z], [0, 0, -tilt])
       f.box('#6d6875', [0.035, length, 0.035], [0.25, 0, z], [0, 0, tilt])
     }
+    for (const z of [-0.08, 0.08]) f.box('#f2b849', [0.4, 0.036, 0.04], [0, 0.135, z])
     f.cyl('#46404f', 0.03, 0.2, [0, 0.62, -0.1], 10, 1, [Math.PI / 2, 0, 0])
     const kit = f.kit
     // むきを もつ はこの なかで まわす（はこ じたいの かいてんを かきかえない）。わは 1つに まとめる。
@@ -938,7 +970,7 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     const wheel = cluster.build()
     holder.add(wheel)
     // ゴンドラは いつも まっすぐ さがる ので、わと べつに 8つを 1かいで えがく。
-    const bodies = kit.instanced(kit.box(), kit.mat('#ffffff'), GONDOLA_COLORS.length)
+    const bodies = kit.instanced(kit.gondola(), kit.mat('#ffffff'), GONDOLA_COLORS.length)
     GONDOLA_COLORS.forEach((color, index) => bodies.setColorAt(index, scratch.color.set(color)))
     const glass = kit.instanced(kit.box(), windowMat(f, c), GONDOLA_COLORS.length, false)
     const rods = kit.instanced(kit.box(), '#46404f', GONDOLA_COLORS.length, false)
@@ -949,9 +981,9 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
         const angle = (index * Math.PI) / 4 + wheel.rotation.z
         const x = Math.cos(angle) * 0.42
         const y = Math.sin(angle) * 0.42
-        setInstance(rods, index, x, y - 0.04, 0, 0.008, 0.04, 0.008)
-        setInstance(bodies, index, x, y - 0.12, 0, 0.09, 0.08, 0.09)
-        setInstance(glass, index, x, y - 0.1, 0, 0.095, 0.03, 0.07)
+        setInstance(rods, index, x, y - 0.024, 0, 0.008, 0.024, 0.008)
+        setInstance(bodies, index, x, y - 0.125, 0, 1)
+        setInstance(glass, index, x, y - 0.09, 0, 0.082, 0.043, 0.082)
       }
       rods.instanceMatrix.needsUpdate = true
       bodies.instanceMatrix.needsUpdate = true
@@ -1006,11 +1038,16 @@ const BUILDERS: Record<BuildingId, (f: Frame, c: BuildContext) => void> = {
     f.cone('#e64980', 0.21, 0.32, [0, 0.58, -0.08], 8)
     for (const x of [-0.3, 0.3]) {
       f.cyl('#ddd4c4', 0.1, 0.56, [x, 0, 0.06], 10)
+      f.cyl('#f6c453', 0.105, 0.045, [x, 0.515, 0.06], 10, 1.16)
       f.cone('#5c7cfa', 0.13, 0.26, [x, 0.56, 0.06], 10)
       f.cyl('#46404f', 0.006, 0.12, [x, 0.8, 0.06], 4)
       f.box('#ffd43b', [0.08, 0.05, 0.008], [x + 0.04, 0.87, 0.06])
     }
-    f.box('#7b5a3c', [0.12, 0.17, 0.02], [0, 0, 0.21])
+    f.box('#afa596', [0.78, 0.085, 0.35], [0, 0, 0.05])
+    for (const x of [-0.09, 0.09]) f.box('#bcac95', [0.04, 0.17, 0.06], [x, 0, 0.235])
+    f.cyl('#bcac95', 0.11, 0.055, [0, 0.15, 0.21], 12, 1, [Math.PI / 2, 0, 0])
+    f.cyl('#784c36', 0.07, 0.06, [0, 0.15, 0.21], 12, 1, [Math.PI / 2, 0, 0])
+    f.box('#784c36', [0.14, 0.15, 0.045], [0, 0, 0.25])
     frontWindows(f, c, 0.28, [[0, 0.44, 0.07, 0.1]], -0.08)
     frontWindows(f, c, 0.2, [[-0.3, 0.38, 0.05, 0.08], [0.3, 0.38, 0.05, 0.08]], 0.06)
   },
