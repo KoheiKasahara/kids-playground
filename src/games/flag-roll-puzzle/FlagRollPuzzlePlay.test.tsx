@@ -250,7 +250,7 @@ describe('こっきコロコロパズル', () => {
     expect(trayPart('バンパー')).toBeEnabled()
     expect(trayPart('ひだりへ おす')).toBeEnabled()
     expect(trayPart('みぎへ おす')).toBeEnabled()
-    expect(trayPart('たいほう みぎ')).toBeEnabled()
+    expect(trayPart('たいほう')).toBeEnabled()
     expect(trayPart('かいてんばん')).toBeEnabled()
     expect(trayPart('おおきい かいてんばん')).toBeEnabled()
     expect(trayPart('ベルト コンベア')).toBeEnabled()
@@ -330,7 +330,7 @@ describe('こっきコロコロパズル', () => {
 
   test('特殊パーツのプレビューはカード内に収まる', async () => {
     await renderGame()
-    expect(trayPart('たいほう みぎ').querySelector('[data-preview-scale]')).toHaveAttribute('data-preview-scale', '1.1')
+    expect(trayPart('たいほう').querySelector('[data-preview-scale]')).toHaveAttribute('data-preview-scale', '1.1')
   })
 
   test('置き場の横スワイプは配置ドラッグを始めず、続けて盤面方向へはドラッグできる', async () => {
@@ -365,7 +365,7 @@ describe('こっきコロコロパズル', () => {
   test('キャノンは配置・選択・8方向回転ができる', async () => {
     const user = userEvent.setup()
     await renderGame()
-    await user.click(trayPart('たいほう みぎ'))
+    await user.click(trayPart('たいほう'))
     tapBoard(2, 3)
     expect(placedParts()[0]).toHaveAttribute('data-part-type', 'cannon')
     tapBoard(2, 3)

@@ -174,7 +174,8 @@
   border: 2px solid #d9480f;
   border-radius: 4px;
   box-sizing: border-box;
-  background: repeating-linear-gradient(135deg, #fff3bf 0 3px, #f76707 3px 6px);
+  /* 縦に立つばねなので、横じまをコイルの巻きに見立てる。 */
+  background: repeating-linear-gradient(180deg, #fff3bf 0 3px, #f76707 3px 5px);
 }
 .jumpRampBase.ghost,
 .jumpRampSpring.ghost { opacity: 0.42; }
@@ -402,3 +403,28 @@
   border: 2px dashed rgba(185, 101, 0, 0.56);
   box-shadow: none;
 }
+
+/*
+ * カーブのレール。SVGの原点をアンカーセルの中心へ合わせ、円弧を1本の線として描く。
+ * 縁取り・本体・つやの3本を重ね、ほかの樹脂パーツと同じ質感にそろえる。
+ */
+.arcRail {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  pointer-events: none;
+}
+.arcRail path {
+  fill: none;
+  stroke-linecap: round;
+}
+.arcRailOutline { stroke: #0c8595; }
+.arcRailBody { stroke: #1fb0c7; }
+.arcRailShine { stroke: rgba(214, 250, 255, 0.9); }
+.arcRail[data-variant='selected'] .arcRailOutline { stroke: #075985; }
+.arcRail[data-variant='selected'] .arcRailBody { stroke: #22b8cf; }
+.arcRail[data-variant='ghost'] { opacity: 0.62; }
+.arcRail[data-variant='ghost'] .arcRailOutline { stroke-dasharray: 5 4; stroke-linecap: butt; }
+.arcRail[data-variant='ghost'] .arcRailShine { display: none; }
