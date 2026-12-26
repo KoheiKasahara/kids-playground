@@ -21,7 +21,14 @@ export const timeLimit = 60
 export const levelTwo = 0.5
 export type Outcome = 'win' | 'loss' | 'draw'
 export type Result = { outcome: Outcome; reason: 'out' | 'flip' | 'ko' | 'time' }
-export type Hit = { target: number; damage: number; power: 'weak' | 'good' | 'super'; x: number; z: number }
+export type Hit = {
+  target: number
+  damage: number
+  power: 'weak' | 'good' | 'super'
+  counter: boolean
+  x: number
+  z: number
+}
 
 export function chargeLevel(charge: number) {
   return charge >= 1 ? 3 : charge >= levelTwo ? 2 : charge > 0 ? 1 : 0
@@ -38,7 +45,11 @@ export function verdict(out: boolean[], flipped: boolean[], hp: number[], time: 
   return { outcome: a === b ? 'draw' : a ? 'loss' : 'win', reason }
 }
 
-// 平らなリング上では重力と床の抗力を相殺。推進・衝突と転倒時の回転を固定刻みで解く。
+function wrapAngle(a: number) {
+  return Math.atan2(Math.sin(a), Math.cos(a))
+}
+
+// 平らなリング上では重力と床の抗力を相殺。推進・旋回・衝突と転倒時の回転を固定刻みで解く。
 export function createMatch(ids: number[]) {
   const world = new R.World({ x: 0, y: 0, z: 0 })
   world.timestep = step
@@ -46,7 +57,7 @@ export function createMatch(ids: number[]) {
     const stats = bugs[id]
     const body = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
-        .setTranslation(0, 0, i ? -3 : 3)
+        .setTranslation(i ? -0.45 : 0.45, 0, i ? -2.96 : 2.96)
         .setLinearDamping(2.6)
         .setAngularDamping(4),
     )
@@ -63,34 +74,41 @@ export function createMatch(ids: number[]) {
       stats,
       energy: 1,
       burst: 0,
-      heading: i ? Math.PI : 0,
+      heading: i ? Math.PI + 0.15 : 0.15,
       tilt: 0,
+      bank: 0,
+      speed: 0,
       hp: maxHp,
       charge: 0,
       special: false,
       hold: 0,
+      stun: 0,
     }
   })
   let time = 0
   let nextAttack = 2.2
   let cpuAmount = 0.7
   let lastHit = -1
+  let orbitDir = 1
   let result: Result | undefined
-  function aim(i: number) {
-    const a = cars[i].body.translation()
-    const b = cars[1 - i].body.translation()
-    return Math.atan2(a.x - b.x, a.z - b.z)
-  }
   function dash(i: number, amount: number) {
     const car = cars[i]
     car.special = amount >= 1
     const force = amount * (2.3 + car.stats.power * 0.28) * (car.special ? 1.35 : 1)
-    const angle = aim(i)
+    const a = car.body.translation()
+    const other = cars[1 - i].body
+    const b = other.translation()
+    const bv = other.linvel()
+    // 旋回中の相手を捉えやすいよう、わずかに進行方向を先読みして突進する。
+    const lead = 0.12
+    const angle = Math.atan2(a.x - (b.x + bv.x * lead), a.z - (b.z + bv.z * lead))
+    car.heading = angle
     car.body.applyImpulse({ x: -Math.sin(angle) * force, y: 0, z: -Math.cos(angle) * force }, true)
     car.burst = amount * (car.special ? 1.3 : 1)
     car.hold = 0.7
     car.energy = 1
     car.charge = 0
+    car.stun = 0
   }
   function collide(): Hit | undefined {
     const pos = cars.map((c) => c.body.translation())
@@ -100,6 +118,7 @@ export function createMatch(ids: number[]) {
     const strength = Math.max(0, attacker.burst - victim.burst)
     // 突進していない同士の押し合いは、ダメージも演出も出さない。
     if (strength < 0.08) return undefined
+    const counter = victim.charge > 0.15 || victim.burst > 0.15
     // 突進の差がそのままダメージ。体力が減るほど遠くへ飛ばされる。
     const damage = Math.min(
       victim.hp,
@@ -107,18 +126,26 @@ export function createMatch(ids: number[]) {
     )
     victim.hp -= damage
     attacker.hold = 0
+    victim.stun = 0.32 + strength * 0.22
     const dx = pos[target].x - pos[1 - target].x
     const dz = pos[target].z - pos[1 - target].z
     const len = Math.hypot(dx, dz) || 1
+    const nx = dx / len
+    const nz = dz / len
     const knock =
       strength * (1.2 + attacker.stats.power * 0.25) * (1 + (1 - victim.hp / maxHp) * 0.9) * (attacker.special ? 1.4 : 1)
-    victim.body.applyImpulse({ x: (dx / len) * knock, y: 0, z: (dz / len) * knock }, true)
-    // 連続で強い突進を受けると、姿勢を立て直す前に転倒する。
-    victim.body.applyTorqueImpulse({ x: (target ? -1 : 1) * strength * 0.72, y: 0, z: 0 }, true)
+    // ぶつかった勢いで少し斜めにも弾き飛ばし、リング全体を広く使う。
+    const glance = orbitDir * knock * 0.15
+    victim.body.applyImpulse({ x: nx * knock - nz * glance, y: 0, z: nz * knock + nx * glance }, true)
+    // 連続で強い突進を受けると、姿勢を立て直す前に転倒する（ローカルピッチ軸なので常に正方向）。
+    victim.body.applyTorqueImpulse({ x: strength * 0.72, y: 0, z: 0 }, true)
+    const power: Hit['power'] = attacker.special && strength > 0.3 ? 'super' : damage >= 9 ? 'good' : 'weak'
+    if (power !== 'weak') orbitDir = -orbitDir
     return {
       target,
       damage,
-      power: attacker.special && strength > 0.3 ? 'super' : damage >= 9 ? 'good' : 'weak',
+      power,
+      counter,
       x: (pos[0].x + pos[1].x) / 2,
       z: (pos[0].z + pos[1].z) / 2,
     }
@@ -135,16 +162,52 @@ export function createMatch(ids: number[]) {
       nextAttack = time + 2.6 + 0.5 * Math.sin(time)
     }
     cars.forEach((car, i) => {
-      const angle = aim(i)
-      // 突進中は あいてに向かって ロケットのように 加速しつづける。
-      const drive = (1.2 + car.stats.speed * 0.14) * (0.65 + car.energy * 0.5) + car.burst * 4
-      const drift = Math.sin(time * 2 + i) * 0.24
-      car.heading = angle
+      const p = car.body.translation()
+      const other = cars[1 - i].body.translation()
+      const toX = other.x - p.x
+      const toZ = other.z - p.z
+      const dist = Math.hypot(toX, toZ) || 1
+      const ux = toX / dist
+      const uz = toZ / dist
+      // 相手を軸にした接線方向へ回り込み、円形リングをぐるっと広く使って戦う。
+      const tx = -uz * orbitDir
+      const tz = ux * orbitDir
+      const dashing = car.burst > 0.12
+      const baseDrive = (1.15 + car.stats.speed * 0.14) * (0.65 + car.energy * 0.5)
+      const radial =
+        (dashing ? baseDrive + car.burst * 4.2 : baseDrive * (dist < 2.7 ? 0.45 : 0.9)) *
+        (car.stun > 0 ? 0.25 : 1)
+      const orbitWave = 0.82 + 0.18 * Math.sin(time * 1.5 + i * 2.1)
+      const tangent = (1.65 + car.stats.speed * 0.24) * orbitWave * (dashing ? 0.12 : 1) * (car.stun > 0 ? 0.2 : 1)
+      // 旋回中に自分で場外へ出ないよう、外周付近では中央へゆるやかに引き戻す（吹き飛び中は効かせない）。
+      const rFromCenter = Math.hypot(p.x, p.z)
+      const edgePull =
+        car.stun <= 0 && !dashing && rFromCenter > radius * 0.62
+          ? ((rFromCenter - radius * 0.62) / (radius * 0.38)) * 1.9
+          : 0
+      const cx = rFromCenter > 0.01 ? (-p.x / rFromCenter) * edgePull : 0
+      const cz = rFromCenter > 0.01 ? (-p.z / rFromCenter) * edgePull : 0
+
       car.body.applyImpulse(
-        { x: (-Math.sin(angle) * drive + drift) * step, y: 0, z: -Math.cos(angle) * drive * step },
+        { x: (ux * radial + tx * tangent + cx) * step, y: 0, z: (uz * radial + tz * tangent + cz) * step },
         true,
       )
+      const vel = car.body.linvel()
+      car.speed = Math.hypot(vel.x, vel.z)
+      const aimAngle = Math.atan2(-ux, -uz)
+      const moveAngle = car.speed > 0.35 ? Math.atan2(-vel.x, -vel.z) : aimAngle
+      const targetHeading =
+        dashing || car.charge > 0 ? aimAngle : aimAngle + wrapAngle(moveAngle - aimAngle) * 0.38
+      const turnDelta = wrapAngle(targetHeading - car.heading)
+      const turnRate = dashing ? 16 : 8.5
+      const stepTurn = Math.max(-turnRate * step, Math.min(turnRate * step, turnDelta))
+      car.heading = wrapAngle(car.heading + stepTurn)
+      // 旋回方向に合わせて車体を少し傾け、カーブの躍動感を出す。
+      const targetBank = Math.max(-0.26, Math.min(0.26, -turnDelta * 0.45))
+      car.bank += (targetBank - car.bank) * Math.min(1, step * 10)
+
       car.energy = Math.max(0, car.energy - step * 0.38)
+      car.stun = Math.max(0, car.stun - step)
       // 突進の勢いは当たるか しばらく走るまで保ち、遠くからでも ちゃんと効かせる。
       car.hold = Math.max(0, car.hold - step)
       if (!car.hold) car.burst = Math.max(0, car.burst - step * 0.9)
