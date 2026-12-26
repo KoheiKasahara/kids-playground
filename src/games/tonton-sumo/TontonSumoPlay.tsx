@@ -1,3 +1,4 @@
+import { useGameInterval } from '../../utils/useGameInterval'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
@@ -132,11 +133,9 @@ export default function TontonSumoPlay() {
   }, [sound, bouting])
 
   const computerActive = mode === 'solo' && match.taps > 0 && !match.winner
-  useEffect(() => {
-    if (!computerActive) return
-    const timer = window.setInterval(() => tap(computerTapPoint(matchRef.current), 'right', COMPUTER_STRENGTH), COMPUTER_INTERVAL_MS)
-    return () => window.clearInterval(timer)
-  }, [computerActive, tap])
+  useGameInterval(() => {
+    tap(computerTapPoint(matchRef.current), 'right', COMPUTER_STRENGTH)
+  }, computerActive ? COMPUTER_INTERVAL_MS : null)
 
   useEffect(() => {
     if (!mode || match.winner) return

@@ -75,3 +75,23 @@ describe('createStageProgressStore（Issue #784 A6）', () => {
     expect(write).not.toHaveBeenCalled()
   })
 })
+
+test('読み込みだけ失敗しても上書きせず、回復後に統合する', () => {
+  localStorage.setItem('test-progress', '{"old":3}')
+  const store = createStageProgressStore('test-progress')
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('denied') })
+  expect(store.recordWithStatus('a', 2)).toEqual({ progress: { a: 2 }, persisted: false })
+  expect(localStorage.getItem('test-progress')).toBe('{"old":3}')
+  expect(store.recordWithStatus('a', 1)).toEqual({ progress: { old: 3, a: 2 }, persisted: true })
+  vi.restoreAllMocks()
+})
+
+test('保存失敗中に消された過去の記録を復活させない', () => {
+  localStorage.setItem('test-progress', '{"old":3}')
+  const store = createStageProgressStore('test-progress')
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('quota') })
+  store.record('a', 2)
+  localStorage.clear()
+  expect(store.record('b', 1)).toEqual({ a: 2, b: 1 })
+  vi.restoreAllMocks()
+})

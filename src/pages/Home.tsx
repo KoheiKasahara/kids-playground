@@ -1,7 +1,7 @@
 import { HOME_INTRO_DESCRIPTION } from '../seo/siteMeta'
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { GAME_CATALOG, gameRoutePath, type GameCatalogEntry } from '../games/gameCatalog'
+import { GAME_CATALOG, PLAY_TAGS, gameRoutePath, type GameCatalogEntry, type PlayTag } from '../games/gameCatalog'
 import { canVibrate, setHapticsEnabled, useHapticsEnabled, vibrate } from '../utils/haptics'
 import {
   toggleFavoriteGame,
@@ -62,7 +62,7 @@ function GameIcon({ game }: { game: GameCatalogEntry }) {
   )
 }
 
-// 1行の名前も2行の名前も同じ高さの枠に収め、2行になるときはことばの切れ目で折り返す。
+// ことばの切れ目を優先して折り返す。
 function TileTitle({ title, split }: { title: string; split: TileTitleSplit | null }) {
   return (
     <span className={styles.tileTitle}>
@@ -86,7 +86,7 @@ type GameShelfProps = {
   icon: string
   title: string
   emptyText: string
-  variant: 'favorite' | 'recent'
+  variant: 'favorite' | 'recent' | 'new'
   gameIds: readonly string[]
 }
 
@@ -108,11 +108,9 @@ function GameShelf({ id, icon, title, emptyText, variant, gameIds }: GameShelfPr
         <ul className={styles.shelfTrack}>
           {entries.map(({ game, toneStyle, titleSplit }) => (
             <li key={game.id} className={styles.shelfItem} style={toneStyle}>
-              <Link to={gameRoutePath(game.slug)} className={styles.shelfLink}>
+              <Link to={gameRoutePath(game.slug)} className={styles.shelfLink} aria-label={`${game.title}（${title}）`}>
                 <GameIcon game={game} />
                 <TileTitle title={game.title} split={titleSplit} />
-                {/* 一覧のカードと同じリンク名にならないよう、読み上げ用に棚の名前を添える。 */}
-                <span className={styles.visuallyHidden}>（{title}）</span>
               </Link>
             </li>
           ))}
@@ -142,6 +140,8 @@ function HapticsSetting() {
 }
 
 export default function Home() {
+  const [tag, setTag] = useState<PlayTag | null>(null)
+  const entries = tag ? GAME_ENTRIES.filter(({ game }) => game.tags.includes(tag)) : GAME_ENTRIES
   const favoriteIds = useFavoriteGameIds()
   const recentIds = useRecentGameIds()
 
@@ -184,20 +184,39 @@ export default function Home() {
           />
         </div>
 
-        <section className={styles.allGames} aria-labelledby="all-games-heading">
-          <h2 id="all-games-heading" className={styles.sectionTitle}>
+        <GameShelf id="new-games" icon="✨" title="あたらしい ゲーム" variant="new"
+          emptyText="" gameIds={GAME_CATALOG.slice(-6).reverse().map(game => game.id)} />
+
+        <section aria-labelledby="play-tags-heading">
+          <h2 id="play-tags-heading" className={styles.sectionTitle}>あそびから えらぶ</h2>
+          <div className={styles.tags}>
+            {(Object.keys(PLAY_TAGS) as PlayTag[]).map(key => {
+              const [icon, label] = PLAY_TAGS[key]
+              return (
+                <button key={key} type="button" aria-pressed={tag === key} aria-controls="game-list"
+                  onClick={() => setTag(tag === key ? null : key)}>
+                  <span aria-hidden="true">{icon}</span>{label}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        <section id="game-list" className={styles.allGames} aria-labelledby="all-games-heading">
+          <h2 id="all-games-heading" aria-live="polite" className={styles.sectionTitle}>
             <span className={styles.sectionIcon} aria-hidden="true">
               🎮
             </span>
-            ぜんぶの ゲーム
-            <span className={styles.count}>{GAME_CATALOG.length}こ</span>
+            {tag ? PLAY_TAGS[tag][1] : 'ぜんぶの ゲーム'}
+            <span className={styles.count}>{entries.length}こ</span>
+            {tag && <button className={styles.reset} type="button" onClick={() => setTag(null)}>ぜんぶ みる</button>}
           </h2>
           <ul className={styles.grid}>
-            {GAME_ENTRIES.map(({ game, toneStyle, titleSplit }) => {
+            {entries.map(({ game, toneStyle, titleSplit }) => {
               const isFavorite = favoriteIds.includes(game.id)
               return (
                 <li key={game.id} className={styles.tile} style={toneStyle}>
-                  <Link to={gameRoutePath(game.slug)} className={styles.tileLink}>
+                  <Link to={gameRoutePath(game.slug)} className={styles.tileLink} aria-label={game.title}>
                     <GameIcon game={game} />
                     <TileTitle title={game.title} split={titleSplit} />
                   </Link>

@@ -131,3 +131,10 @@ describe('保存できない・保存内容が壊れている場合', () => {
     expect(recents.result.current).toEqual(['crane-game'])
   })
 })
+
+test('新版だけのゲームを非表示にしても、旧版の編集で消さない', () => {
+  localStorage.setItem(FAVORITE_GAMES_STORAGE_KEY, '["flag-quiz","future-game"]')
+  toggleFavoriteGame('math-quiz')
+  expect(renderHook(() => useFavoriteGameIds()).result.current).toEqual(['flag-quiz', 'math-quiz'])
+  expect(JSON.parse(localStorage.getItem(FAVORITE_GAMES_STORAGE_KEY)!)).toEqual(['flag-quiz', 'future-game', 'math-quiz'])
+})

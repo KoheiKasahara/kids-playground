@@ -1,3 +1,4 @@
+import { observeGameActivity } from '../../utils/gameActivity'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
@@ -268,7 +269,10 @@ export default function PutterGolfPlay() {
     window.clearInterval(holdTimer.current)
     holdTimer.current = null
   }, [])
-  useEffect(() => stopTurn, [stopTurn])
+  useEffect(() => {
+    const unsubscribe = observeGameActivity(active => { if (!active) stopTurn() })
+    return () => { unsubscribe(); stopTurn() }
+  }, [stopTurn])
   const startTurn = useCallback((side: number) => {
     stopTurn()
     turn(side)

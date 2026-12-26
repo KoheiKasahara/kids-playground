@@ -135,7 +135,7 @@ describe('Home', () => {
         <App />
       </MemoryRouter>,
     )
-    const links = screen.getAllByRole('link')
+    const links = within(screen.getByRole('region', { name: /ぜんぶの ゲーム/ })).getAllByRole('link')
     expect(links[0]).toHaveAccessibleName('こっきクイズ')
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       GAME_CATALOG.map((game) => gameRoutePath(game.slug)),
@@ -154,7 +154,7 @@ describe('Home', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getAllByRole('link')).toHaveLength(GAME_CATALOG.length)
+    expect(within(screen.getByRole('region', { name: /ぜんぶの ゲーム/ })).getAllByRole('link')).toHaveLength(GAME_CATALOG.length)
     expect(screen.getByRole('heading', { name: 'こどもミニゲーム' })).toBeInTheDocument()
     for (const game of GAME_CATALOG) {
       const link = screen.getByRole('link', { name: game.title })
@@ -281,4 +281,26 @@ describe('Home', () => {
     expect(await screen.findByRole('heading', { name: 'うごくぬりえ' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'やりなおし' })).toBeInTheDocument()
   })
+})
+
+test('新着は末尾から6件、遊び方で絞ってから全件に戻せる', async () => {
+  const user = userEvent.setup()
+  renderHome()
+  const shelf = within(screen.getByRole('region', { name: 'あたらしい ゲーム' }))
+  expect(shelf.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(
+    GAME_CATALOG.slice(-6).reverse().map(game => gameRoutePath(game.slug)),
+  )
+  await user.click(screen.getByRole('button', { name: 'のりもの' }))
+  const list = within(screen.getByRole('region', { name: /のりもの/ }))
+  expect(list.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(
+    GAME_CATALOG.filter(game => game.tags.includes('ride')).map(game => gameRoutePath(game.slug)),
+  )
+  await user.click(list.getByRole('button', { name: 'ぜんぶ みる' }))
+  expect(screen.getByRole('region', { name: /ぜんぶの ゲーム/ })).toBeVisible()
+})
+
+test('大文字のURLでも戻るボタンとゲームの説明を表示する', async () => {
+  render(<MemoryRouter initialEntries={['/GAMES/FLAG-QUIZ']}><App /></MemoryRouter>)
+  expect(await screen.findByRole('button', { name: 'もどる' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'このゲームについて' })).toBeVisible()
 })

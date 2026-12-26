@@ -541,9 +541,27 @@ const outputStats = summarizeRecords(outputRecords)
 const ids = new Set(outputFeatures.map((outputFeature) => outputFeature.id))
 if (ids.size !== outputFeatures.length) throw new Error('出力featureのidが重複しています')
 
+// 小数3桁の座標を千分の一度単位の差分で格納する。各リングの先頭は絶対座標。
+function packRing(ring) {
+  let x = 0
+  let y = 0
+  return ring.flatMap(([lon, lat]) => {
+    const nextX = Math.round(lon * 1000)
+    const nextY = Math.round(lat * 1000)
+    if (nextX / 1000 !== lon || nextY / 1000 !== lat) throw new Error('座標精度が一致しません')
+    const delta = [nextX - x, nextY - y]
+    x = nextX
+    y = nextY
+    return delta
+  })
+}
+
+const packed = outputFeatures.map(({ id, geometry: { type, coordinates } }) => ({
+  id, type, rings: type === 'Polygon' ? coordinates.map(packRing) : coordinates.map(polygon => polygon.map(packRing)),
+}))
 const serialized = [
   '[',
-  outputFeatures.map((outputFeature) => `  ${JSON.stringify(outputFeature)}`).join(',\n'),
+  packed.map((outputFeature) => `  ${JSON.stringify(outputFeature)}`).join(',\n'),
   ']\n',
 ].join('\n')
 fs.writeFileSync(outputPath, serialized, 'utf8')
