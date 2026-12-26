@@ -682,6 +682,30 @@ function side(material: Material, x: number, y: number, noise: number, base: Rgb
       if (grainX + grainY < 4) return shade(base, grainY === 0 ? 0.25 : -0.12 + noise * 0.15)
       return shade(ORE_STONE, pattern('stone', x, y, noise))
     }
+    case 'switch':
+    case 'switch_on': {
+      const r = Math.hypot(x - 7.5, y - 7.5)
+      if (r > 6) return shade(PLANK, -0.45 + noise * 0.1)
+      if (r > 5) return shade(base, -0.6)
+      const mark = material === 'switch' ? Math.abs(r - 2.6) < 0.65 : Math.abs(x - 7.5) < 1 && Math.abs(y - 7.5) < 3
+      return mark ? shade(base, 0.85) : shade(base, y > 10 ? 0.2 : 0)
+    }
+    case 'wire':
+    case 'wire_on': {
+      const line = Math.min(Math.abs(x - 7.5), Math.abs(y - 7.5))
+      return line > 2 ? shade(PLANK, -0.62 + noise * 0.1) : shade(base, line < 1 ? 0.28 : -0.15)
+    }
+    case 'bulb_red':
+    case 'bulb_red_on':
+    case 'bulb_green':
+    case 'bulb_green_on':
+    case 'bulb_blue':
+    case 'bulb_blue_on':
+    case 'bulb':
+    case 'bulb_on': {
+      const edge = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5))
+      return edge > 5 ? shade(PLANK, -0.5) : shade(base, edge < 3 ? 0.5 : noise * 0.15)
+    }
     // うえの ふちだけ くさが たれる
     case 'grass': return y >= 12 + (x * 5 + 3) % 3 ? shade(base, pattern('grass', x, y, noise)) : shade(DIRT, pattern('dirt', x, y, noise))
     // いたの うえに のこぎりと かなづち

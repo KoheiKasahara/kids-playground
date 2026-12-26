@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ANIMAL_SPAWNS, herdFrom, spawnHerd } from './animals'
 import { biome } from './biomes'
 import { CRAFTED_KEY, decodeExtra, decodeGame, encodeGame, EXTRA_KEY, MAX_WHEAT, newGame, readCrafted, readGame, readWool, SAVE_KEY, WOOL_KEY, writeCrafted, writeGame, writeWool, type Game } from './save'
-import { createWorld, editWorld, materialCode, MATERIALS, World, type Block } from './world'
+import { createWorld, editWorld, materialCode, MATERIALS, toggleLever, World, type Block } from './world'
 import { encodeGrid, LEGACY_SAVE_KEY } from './saveCodec'
 import { NEW_WORLD } from './terrain'
 
@@ -244,4 +244,21 @@ it('keeps a valid vegetable basket without changing worlds saved before vegetabl
   expect(decodeGame(JSON.stringify(raw))?.basket).toEqual({ carrot: 2 })
   raw.basket = { carrot: 12345, beetroot: 3 }
   expect(decodeGame(JSON.stringify(raw))?.basket).toEqual({ carrot: 999, beetroot: 3 })
+})
+
+it('keeps powered colored lights through save and reload and can switch them off', () => {
+  const world = createWorld()
+  const start = { x: 8, y: 3, z: 10 }
+  const lamps = ['bulb_red', 'bulb_green', 'bulb_blue'] as const
+  editWorld(world, start, 'switch', 'place')
+  lamps.forEach((id, i) => {
+    editWorld(world, { ...start, x: 9 + i }, 'wire', 'place')
+    editWorld(world, { ...start, x: 9 + i, y: 4 }, id, 'place')
+  })
+  toggleLever(world, start)
+  const loaded = decodeGame(encodeGame({ ...newGame('meadow', world), world }))!.world
+  const colors = () => lamps.map((_, i) => loaded.materialAt({ ...start, x: 9 + i, y: 4 }))
+  expect(colors()).toEqual(lamps.map(id => id + '_on'))
+  toggleLever(loaded, start)
+  expect(colors()).toEqual(lamps)
 })

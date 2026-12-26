@@ -16,17 +16,23 @@ const KNOWN_GAME_IDS = new Set(GAME_CATALOG.map((game) => game.id))
 const EMPTY: readonly string[] = []
 
 // 壊れた値・同じキーに書かれた別形式の値・削除済みゲームのidが入っていても、
-// 例外で一覧を止めず、今あるゲームのidだけを重複なしで使う。
+// 例外で一覧を止めず、重複を除く。新版だけのIDも保存用には残す。
 function sanitizeGameIds(value: unknown, maxLength: number): readonly string[] {
   if (!Array.isArray(value)) return EMPTY
   const ids = value.filter(
-    (id): id is string => typeof id === 'string' && KNOWN_GAME_IDS.has(id),
+    (id): id is string => typeof id === 'string' && id.length > 0,
   )
   return [...new Set(ids)].slice(0, maxLength)
 }
 
 function createGameIdListStore(storageKey: string, maxLength: number) {
+  let stored = EMPTY
   let cached = EMPTY
+  let readable = false
+  function display(ids: readonly string[]) {
+    stored = ids
+    cached = ids.filter(id => KNOWN_GAME_IDS.has(id))
+  }
   let lastRaw: string | null | undefined
   const listeners = new Set<() => void>()
   // 保存が拒否された操作だけを保持する。同じゲームの操作は最後の指定で置き換える。
@@ -42,29 +48,31 @@ function createGameIdListStore(storageKey: string, maxLength: number) {
   function get(): readonly string[] {
     try {
       const raw = window.localStorage.getItem(storageKey)
+      readable = true
       if (raw !== lastRaw) {
         let ids = EMPTY
         if (raw !== null) {
           try { ids = sanitizeGameIds(JSON.parse(raw), maxLength) } catch { /* 初期値で復旧 */ }
         }
         for (const [id, action] of pending) ids = apply(ids, id, action)
-        cached = ids
+        display(ids)
         lastRaw = raw
       }
-    } catch { /* 保存不可でも同じタブの記録を返す。 */ }
+    } catch { readable = false }
     return cached
   }
 
   function update(id: string, mode: 'favorite' | 'recent') {
     const commit = () => {
-      const current = get()
+      get()
+      const current = stored
       if (mode === 'recent' && current[0] === id && !pending.size) return
       const action = mode === 'recent' ? 'prepend' : current.includes(id) ? 'remove' : 'append'
       pending.delete(id)
       pending.set(id, action)
-      cached = apply(current, id, action)
-      const raw = JSON.stringify(cached)
-      try {
+      display(apply(current, id, action))
+      const raw = JSON.stringify(stored)
+      if (readable) try {
         window.localStorage.setItem(storageKey, raw)
         lastRaw = raw
         pending.clear()
@@ -91,14 +99,14 @@ function createGameIdListStore(storageKey: string, maxLength: number) {
 
   function reset() {
     lastRaw = undefined
-    cached = EMPTY
+    display(EMPTY)
     pending.clear()
   }
 
   return { get, update, subscribe, reset }
 }
 
-const favoriteGames = createGameIdListStore(FAVORITE_GAMES_STORAGE_KEY, KNOWN_GAME_IDS.size)
+const favoriteGames = createGameIdListStore(FAVORITE_GAMES_STORAGE_KEY, Infinity)
 const recentGames = createGameIdListStore(RECENT_GAMES_STORAGE_KEY, MAX_RECENT_GAMES)
 
 /** おきにいりに入れた順のゲームid。 */

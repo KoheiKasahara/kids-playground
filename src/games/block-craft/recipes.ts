@@ -112,6 +112,12 @@ export const RECIPES = [
   { result: 'wave_urn', ingredients: ['clay_urn', 'wave_sherd'] },
   // かみに はなで いろを つけて、いたの わくに いれる
   { result: 'painting', ingredients: ['plank', 'paper', 'flower'] },
+  { result: 'switch', ingredients: ['stone', 'wood', 'stone'] },
+  { result: 'wire', ingredients: ['gold', 'stone'] },
+  { result: 'bulb', ingredients: ['glass', 'lamp'] },
+  { result: 'bulb_red', ingredients: ['bulb', 'flower'] },
+  { result: 'bulb_green', ingredients: ['bulb', 'emerald'] },
+  { result: 'bulb_blue', ingredients: ['bulb', 'diamond'] },
 ] as const satisfies readonly Recipe[]
 
 /** クラフトだいに ならべられる かず。 */

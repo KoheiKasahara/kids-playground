@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import AirToyShape from './AirToyShape'
-import { isAirToy, partDefinition, type PartAppearance, type PartDefinition, type PartSegment, type PartTypeId } from './partTypes'
+import { isAirToy, partDefinition, type PartAppearance, type PartArc, type PartDefinition, type PartSegment, type PartTypeId } from './partTypes'
 import { spinnerSpec } from './spinnerPhysics'
 import styles from './PartShape.module.css'
 
@@ -27,6 +27,15 @@ function visualTransform(segment: PartSegment, appearance: PartAppearance) {
   return `translate(-50%, -50%) translate(${segment.offsetX}px, ${segment.offsetY}px) rotate(${segment.angleDeg}deg)${visualScale}`
 }
 
+/** ジャンプ台の土台とばねの見た目の寸法(px)。物理形状は踏み切り板だけなので挙動は変わらない。 */
+const JUMP_RAMP_BASE_Y = 22
+const JUMP_RAMP_BASE_WIDTH = 50
+const JUMP_RAMP_BASE_HEIGHT = 8
+/** ばねの中心x（高い側）と上端y。上端は踏み切り板の裏へ少し潜らせる。 */
+const JUMP_RAMP_SPRING_X = 13
+const JUMP_RAMP_SPRING_TOP = -4
+const JUMP_RAMP_SPRING_WIDTH = 12
+
 type PartShapeVariant = 'placed' | 'selected' | 'dragging' | 'ghost'
 
 /** パーツ定義の長方形をそのまま並べる、すべての見た目に共通の下地。 */
@@ -42,6 +51,42 @@ function segmentSpans(definition: PartDefinition, variant: PartShapeVariant) {
       }}
     />
   ))
+}
+
+/** 円弧の両端を結ぶSVGパス。角度は小さい方から大きい方へ並ぶので、常に時計回りに描く。 */
+function arcPath(arc: PartArc, radius = arc.radius) {
+  const point = (deg: number) => {
+    const angle = (deg * Math.PI) / 180
+    return `${arc.centerX + radius * Math.cos(angle)} ${arc.centerY + radius * Math.sin(angle)}`
+  }
+  const largeArc = arc.endDeg - arc.startDeg > 180 ? 1 : 0
+  return `M ${point(arc.startDeg)} A ${radius} ${radius} 0 ${largeArc} 1 ${point(arc.endDeg)}`
+}
+
+/** 見本の箱（1マス）より少し広く描けるようにする、SVGの片側の大きさ(px)。 */
+const ARC_VIEW_HALF = 40
+
+/**
+ * カーブは物理形状こそ短い板の並びだが、見た目は1本のなめらかなレールとして描く。
+ * 板の継ぎ目を見せると、ボールが引っかかりそうな「つぶつぶ」に見えてしまうため。
+ */
+function ArcRail({ arc, variant }: { arc: PartArc; variant: PartShapeVariant }) {
+  const size = ARC_VIEW_HALF * 2
+  return (
+    <svg
+      className={styles.arcRail}
+      data-variant={variant}
+      data-testid="part-arc-rail"
+      width={size}
+      height={size}
+      viewBox={`${-ARC_VIEW_HALF} ${-ARC_VIEW_HALF} ${size} ${size}`}
+      aria-hidden="true"
+    >
+      <path className={styles.arcRailOutline} d={arcPath(arc)} strokeWidth={arc.thickness + 3} />
+      <path className={styles.arcRailBody} d={arcPath(arc)} strokeWidth={arc.thickness - 1} />
+      <path className={styles.arcRailShine} d={arcPath(arc, arc.radius - arc.thickness * 0.18)} strokeWidth={1.6} />
+    </svg>
+  )
 }
 
 type PartShapeProps = {
@@ -69,28 +114,43 @@ export default function PartShape({ typeId, variant = 'placed', motionRef }: Par
   if (isAirToy(typeId)) {
     return <AirToyShape typeId={typeId} variant={variant} />
   }
+  if (definition.arc) {
+    return <ArcRail arc={definition.arc} variant={variant} />
+  }
   if (definition.appearance === 'jumpRamp') {
     const [deck] = definition.segments
-    const styleFor = (offsetX: number, offsetY: number, width: number, height: number) => ({
+    const direction = typeId === 'jumpRampRight' ? 1 : -1
+    const deckStyle = {
+      width: deck.width,
+      height: deck.height,
+      transform: `translate(-50%, -50%) translate(${deck.offsetX}px, ${deck.offsetY}px) rotate(${deck.angleDeg}deg)`,
+    }
+    // 土台とばねは踏み切り板と一緒に傾けず、床に置いた台として水平・垂直に描く。
+    // ばねは踏み切り板の高い側の下に入れ、「ここで はねる」向きを形から読めるようにする。
+    const uprightStyle = (offsetX: number, offsetY: number, width: number, height: number) => ({
       width,
       height,
-      transform: `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px) rotate(${deck.angleDeg}deg)`,
+      transform: `translate(-50%, -50%) translate(${offsetX}px, ${offsetY}px)`,
     })
     const directionClass = typeId === 'jumpRampRight' ? styles.jumpRampRight : styles.jumpRampLeft
-    const direction = typeId === 'jumpRampRight' ? 1 : -1
     return (
       <>
         <span
-          className={`${styles.segment} ${styles[variant]} ${styles.jumpRamp} ${styles.jumpRampDeck} ${directionClass}`}
-          style={styleFor(deck.offsetX, deck.offsetY, deck.width, deck.height)}
-        />
-        <span
           className={`${styles.segment} ${styles[variant]} ${styles.jumpRampBase}`}
-          style={styleFor(deck.offsetX - direction * 7, deck.offsetY + 17, 42, 10)}
+          style={uprightStyle(deck.offsetX, JUMP_RAMP_BASE_Y, JUMP_RAMP_BASE_WIDTH, JUMP_RAMP_BASE_HEIGHT)}
         />
         <span
           className={`${styles.segment} ${styles[variant]} ${styles.jumpRampSpring}`}
-          style={styleFor(deck.offsetX - direction * 12, deck.offsetY + 8, 14, 17)}
+          style={uprightStyle(
+            deck.offsetX + direction * JUMP_RAMP_SPRING_X,
+            (JUMP_RAMP_SPRING_TOP + JUMP_RAMP_BASE_Y) / 2,
+            JUMP_RAMP_SPRING_WIDTH,
+            JUMP_RAMP_BASE_Y - JUMP_RAMP_SPRING_TOP,
+          )}
+        />
+        <span
+          className={`${styles.segment} ${styles[variant]} ${styles.jumpRamp} ${styles.jumpRampDeck} ${directionClass}`}
+          style={deckStyle}
         />
       </>
     )

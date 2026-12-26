@@ -23,11 +23,27 @@ export function borgSound(name: keyof typeof notes | 'rev', level = 0) {
     return
   }
   const slow = name === 'win' || name === 'end' || name === 'ko'
-  const gap = slow ? 0.12 : name === 'special' ? 0.045 : 0.055
+  const gap = slow ? 0.11 : name === 'special' ? 0.042 : 0.055
   const loud = name === 'hit' || name === 'smash'
   notes[name].forEach((hz, i) =>
-    playTone(ctx, hz, now + gap * i, gap * 1.8, loud ? 0.26 : 0.21, loud ? 'sawtooth' : 'triangle'),
+    playTone(ctx, hz, now + gap * i, gap * 1.85, loud ? 0.24 : 0.2, loud ? 'sawtooth' : 'triangle'),
   )
-  if (name === 'smash') playNoiseBurst(ctx, now, 0.32, 0.3, 'lowpass', 1400)
+  if (name === 'dash') {
+    playNoiseBurst(ctx, now, 0.14, 0.14, 'bandpass', 1400)
+  }
+  if (name === 'special') {
+    playNoiseBurst(ctx, now, 0.22, 0.18, 'bandpass', 2400)
+    playTone(ctx, 1318, now + gap * 4, 0.24, 0.14, 'sine')
+  }
+  if (name === 'smash') {
+    playTone(ctx, 62, now, 0.26, 0.2, 'sine')
+    playNoiseBurst(ctx, now, 0.34, 0.28, 'lowpass', 1500)
+  }
   if (name === 'hit') playNoiseBurst(ctx, now, 0.12, 0.16, 'lowpass', 2200)
+  if (name === 'ko') {
+    playNoiseBurst(ctx, now, 0.35, 0.22, 'lowpass', 900)
+  }
+  if (name === 'win') {
+    playTone(ctx, 1568, now + gap * 3.5, 0.36, 0.14, 'sine')
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CELL_SIZE } from './boardLayout'
+import { BALL_RADIUS, CELL_SIZE } from './boardLayout'
 import {
   PART_DEFINITIONS,
   SPINNER_TYPE_IDS,
@@ -80,9 +80,46 @@ describe('partTypes', () => {
     expect(left).toBe(-right)
   })
 
-  test('カーブは複数の短い板で近似し、左右とも4方向へ回せる', () => {
-    expect(partDefinition('curveLeft').segments).toHaveLength(3)
-    expect(partDefinition('curveRight').segments).toHaveLength(3)
+  test('カーブは4分の1円のレールで、物理形状の短い板はすべて円弧の上に並ぶ', () => {
+    for (const id of ['curveLeft', 'curveLeft90', 'curveLeft180', 'curveLeft270', 'curveRight', 'curveRight90', 'curveRight180', 'curveRight270'] as const) {
+      const { arc, segments } = partDefinition(id)
+      expect(arc).toBeDefined()
+      expect(arc!.endDeg - arc!.startDeg).toBe(90)
+      expect(segments.length).toBeGreaterThanOrEqual(6)
+      for (const segment of segments) {
+        const distance = Math.hypot(segment.offsetX - arc!.centerX, segment.offsetY - arc!.centerY)
+        // 弦の中点なので、半径よりわずかに内側になる。
+        expect(distance).toBeLessThanOrEqual(arc!.radius + 1e-9)
+        expect(distance).toBeGreaterThan(arc!.radius - 1)
+      }
+    }
+  })
+
+  test('カーブ ひだりは右上で縦、左下で横になり、カーブ みぎはその左右反転になる', () => {
+    const left = partDefinition('curveLeft').segments
+    const right = partDefinition('curveRight').segments
+    const tilt = (angleDeg: number) => ((angleDeg % 180) + 180) % 180
+    // 最初の板は右上でほぼ縦、最後の板は左下でほぼ横。
+    expect(left[0].offsetX).toBeGreaterThan(0)
+    expect(left[0].offsetY).toBeLessThan(0)
+    expect(Math.abs(tilt(left[0].angleDeg) - 90)).toBeLessThan(10)
+    const last = left[left.length - 1]
+    expect(last.offsetX).toBeLessThan(0)
+    expect(last.offsetY).toBeGreaterThan(0)
+    expect(Math.min(tilt(last.angleDeg), 180 - tilt(last.angleDeg))).toBeLessThan(10)
+    // 左右反転: 同じ位置の左右を入れかえた板がそろっている。
+    const key = (segment: { offsetX: number; offsetY: number }) => `${segment.offsetX.toFixed(3)},${segment.offsetY.toFixed(3)}`
+    expect(new Set(right.map(key))).toEqual(new Set(left.map((segment) => key({ offsetX: -segment.offsetX || 0, offsetY: segment.offsetY }))))
+  })
+
+  test('真上のマスの中心から落ちてきたボールは、カーブ ひだりの縦の壁の内側へ入る', () => {
+    const { arc } = partDefinition('curveLeft')
+    // ボールの中心が通れる円（内側の面からボール半径ぶん内側）が、マスの中心の真下まで届く。
+    const ballPathRadius = arc!.radius - arc!.thickness / 2 - BALL_RADIUS
+    expect(ballPathRadius).toBeGreaterThan(Math.abs(arc!.centerX))
+  })
+
+  test('カーブは左右とも4方向へ回せる', () => {
     expect(nextRotationType('curveLeft')).toBe('curveLeft90')
     expect(nextRotationType('curveLeft90')).toBe('curveLeft180')
     expect(nextRotationType('curveLeft180')).toBe('curveLeft270')

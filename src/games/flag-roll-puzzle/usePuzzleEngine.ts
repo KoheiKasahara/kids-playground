@@ -154,6 +154,8 @@ function wallBodies(goalArea: GoalArea): Matter.Body[] {
     Bodies.rectangle(-half, BOARD_HEIGHT / 2, WALL_THICKNESS, BOARD_HEIGHT * 2, options),
     Bodies.rectangle(BOARD_WIDTH + half, BOARD_HEIGHT / 2, WALL_THICKNESS, BOARD_HEIGHT * 2, options),
     Bodies.rectangle(BOARD_WIDTH / 2, BOARD_HEIGHT + half, BOARD_WIDTH + WALL_THICKNESS * 2, WALL_THICKNESS, options),
+    // 天井。ジャンプ台・たいほう・回転盤で高く飛んだボールが盤面の上へ消えて見えなくならないようにする。
+    Bodies.rectangle(BOARD_WIDTH / 2, -half, BOARD_WIDTH + WALL_THICKNESS * 2, WALL_THICKNESS, options),
     ...goalWalls.map(createGoalBoundaryWallBody),
   ]
 }

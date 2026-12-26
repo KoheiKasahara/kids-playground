@@ -7,7 +7,19 @@ import { initializeRapier } from '../../physics/rapierLoader'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { vibrate } from '../../utils/haptics'
 import { arena, type Effects } from './arena'
-import { bugs, chargeLevel, createMatch, maxHp, opponent, step, timeLimit, type Hit, type Result, type Match } from './match'
+import {
+  bugs,
+  chargeLevel,
+  createMatch,
+  maxHp,
+  opponent,
+  radius,
+  step,
+  timeLimit,
+  type Hit,
+  type Result,
+  type Match,
+} from './match'
 import { borgSound } from './sounds'
 import css from './BorgBattle.module.css'
 
@@ -56,8 +68,18 @@ const chargeWords = [
   'いいぞ！ はなすと とっしん！',
   'ひっさつ OK！ はなせ！',
 ]
-type Pop = { id: number; x: number; y: number; text: string; damage: number; power: Hit['power']; target: number }
+type Pop = {
+  id: number
+  x: number
+  y: number
+  text: string
+  damage: number
+  power: Hit['power']
+  target: number
+  counter: boolean
+}
 type Banner = { id: number; text: string; kind: 'go' | 'special' | 'end' }
+type Drama = { id: number; kind: 'special' | 'super' | 'damage' }
 
 function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (r: Result) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -70,6 +92,9 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
   const [left, setLeft] = useState(timeLimit)
   const [pops, setPops] = useState<Pop[]>([])
   const [banner, setBanner] = useState<Banner>()
+  const [drama, setDrama] = useState<Drama>()
+  const [combo, setCombo] = useState(0)
+  const [edgeWarn, setEdgeWarn] = useState(false)
   useEffect(() => {
     const input = control.current
     const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -81,13 +106,30 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
       elapsed = 0,
       freeze = 0,
       delay = 0,
-      ids = 0
+      ids = 0,
+      streak = 0
     let active = false,
       started = false,
-      ended = false
-    const fx: Effects = { spark: 0, power: 'weak', hurt: [0, 0], shake: 0, x: 0, z: 0 }
+      ended = false,
+      lastEdgeWarn = false
+    const fx: Effects = {
+      spark: 0,
+      power: 'weak',
+      hurt: [0, 0],
+      shake: 0,
+      x: 0,
+      z: 0,
+      hitId: 0,
+      koTarget: -1,
+      koReason: undefined,
+      koTime: 0,
+      reducedMotion: still,
+    }
     function show(text: string, kind: Banner['kind']) {
       setBanner({ id: ++ids, text, kind })
+    }
+    function triggerDrama(kind: Drama['kind']) {
+      setDrama({ id: ++ids, kind })
     }
     function frame(now: number) {
       if (!match || !view) return
@@ -103,6 +145,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
           borgSound('special')
           vibrate('impact')
           show('ひっさつ とっしん！', 'special')
+          triggerDrama('special')
         } else {
           borgSound('dash')
           vibrate('tap')
@@ -119,6 +162,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
         if (!started) continue
         if (match.result()) {
           delay += step
+          fx.koTime = delay
           continue
         }
         // あたった しゅんかんに すこし止めて、ちからの つよさを感じさせる。
@@ -134,26 +178,43 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
             power: hit.power,
             x: hit.x,
             z: hit.z,
-            shake: still ? 0 : hit.power === 'super' ? 0.55 : strong ? 0.28 : 0.1,
+            hitId: fx.hitId + 1,
+            shake: still ? 0 : hit.power === 'super' ? 0.62 : strong ? 0.3 : 0.12,
           })
           fx.hurt[hit.target] = 0.45
           freeze = hit.power === 'super' ? 0.22 : strong ? 0.1 : 0.04
           borgSound(strong ? 'smash' : 'hit')
           vibrate(strong ? 'impact' : 'tap')
+          if (hit.power === 'super') triggerDrama('super')
+          else if (hit.target === 0 && strong) triggerDrama('damage')
+          if (hit.target === 1) {
+            streak += 1
+            setCombo(streak)
+          } else {
+            streak = 0
+            setCombo(0)
+          }
           const at = view.toScreen(hit.x, 1.7, hit.z)
-          const pop = {
+          const pop: Pop = {
             id: ++ids,
             ...at,
             text: popWords[hit.target][hit.power],
             damage: hit.damage,
             power: hit.power,
             target: hit.target,
+            counter: hit.counter,
           }
           setPops((old) => [...old.slice(-3), pop])
         }
         const levels = match.cars.map((c) => c.hp)
         setHp((old) => (old[0] === levels[0] && old[1] === levels[1] ? old : levels))
         setLeft(Math.max(0, Math.ceil(timeLimit - match.time())))
+      }
+      const playerPos = match.cars[0].body.translation()
+      const nearEdge = !match.result() && Math.hypot(playerPos.x, playerPos.z) > radius * 0.74
+      if (nearEdge !== lastEdgeWarn) {
+        lastEdgeWarn = nearEdge
+        setEdgeWarn(nearEdge)
       }
       const enemy = match.cars[1]
       if (warn.current) {
@@ -163,14 +224,17 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
         // 上の端でも 見切れないよう、マークは ステージの中に おさめる。
         warn.current.style.transform = `translate(${at.x}px, ${Math.max(70, at.y)}px)`
       }
-      view.draw(match, input.charge, now / 1000, fx)
       const result = match.result()
       if (result && !ended) {
         ended = true
+        fx.koReason = result.reason
+        fx.koTarget = result.outcome === 'win' ? 1 : result.outcome === 'loss' ? 0 : -1
+        fx.shake = still ? 0 : 0.45
         borgSound('ko')
         vibrate('impact')
         show(reasonWords[result.reason], 'end')
       }
+      view.draw(match, input.charge, now / 1000, fx)
       if (result && delay > 1.6) {
         borgSound(result.outcome === 'win' ? 'win' : 'end')
         if (result.outcome === 'win') vibrate('celebrate')
@@ -274,8 +338,19 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
               {left}
             </div>
           </div>
-          <div className={css.stage}>
+          <div className={css.stage} data-edge={edgeWarn}>
             <canvas ref={canvas} aria-label="たいせん リング" />
+            {drama && <div key={drama.id} className={css.drama} data-kind={drama.kind} aria-hidden />}
+            {combo >= 2 && (
+              <div key={combo} className={css.combo} aria-hidden>
+                {combo}れんぞく！
+              </div>
+            )}
+            {edgeWarn && (
+              <div className={css.edge} aria-hidden>
+                はしっこ あぶない！
+              </div>
+            )}
             <div ref={warn} className={css.warn} hidden aria-hidden>
               <b>!</b>
               くるぞ！
@@ -289,6 +364,7 @@ function Round({ player, cpu, finish }: { player: number; cpu: number; finish: (
                 style={{ left: p.x, top: p.y }}
                 aria-hidden
               >
+                {p.counter && p.target === 1 && <em className={css.counter}>カウンター！</em>}
                 {p.text}
                 <small>-{p.damage}</small>
               </div>

@@ -62,6 +62,19 @@ export type PartSegment = {
 /** 木の板以外も、役割を文字に頼らず見分けられるようにするための見た目の種類。 */
 export type PartAppearance = 'fan' | 'bubbleLift' | 'warpIn' | 'warpOut' | 'wood' | 'curve' | 'bumper' | 'guide' | 'jumpRamp' | 'cannon' | 'spinner' | 'conveyor' | 'seesaw'
 
+/**
+ * 円弧のレール。アンカーセルの中心を原点とした中心・半径と、角度の範囲（画面座標で
+ * +x から時計回りが正）で表す。見た目の描画と物理形状の両方をこの1つから作る。
+ */
+export type PartArc = {
+  readonly centerX: number
+  readonly centerY: number
+  readonly radius: number
+  readonly startDeg: number
+  readonly endDeg: number
+  readonly thickness: number
+}
+
 export type PartDefinition = {
   readonly id: PartTypeId
   readonly label: string
@@ -72,6 +85,8 @@ export type PartDefinition = {
   readonly cells: readonly GridCell[]
   /** 描画と物理Bodyで共通に使う形 */
   readonly segments: readonly PartSegment[]
+  /** 円弧のレール。あるときは見た目をなめらかな円弧で描き、segments はその近似にする。 */
+  readonly arc?: PartArc
   readonly restitution: number
   readonly friction: number
   /** パーツを選んだときに表示する短い遊び方。 */
@@ -114,6 +129,7 @@ export function partFootprint(cells: readonly GridCell[]): PartFootprint {
   }
 }
 
+const DEG_TO_RAD = Math.PI / 180
 const RAIL_THICKNESS = 12
 const SLOPE_ANGLE_DEG = 30
 const SLOPE_LENGTH = 62
@@ -126,19 +142,73 @@ const CONVEYOR_THICKNESS = 16
 const SEESAW_LENGTH = 54
 const SEESAW_THICKNESS = 10
 
-/** 一つの曲線を3枚の短い板で近似する。完全な円弧より、滑らかに向きが変わることを優先する。 */
-const CURVE_LEFT_SEGMENTS: readonly PartSegment[] = [
-  // 隣り合う板の端を重ね、ボールが継ぎ目へ落ちない連続したレールにしている。
-  { offsetX: 16.5, offsetY: -16, width: 23.4, height: 10, angleDeg: -50 },
-  { offsetX: 1, offsetY: 0.5, width: 21.9, height: 10, angleDeg: -43 },
-  { offsetX: -15.5, offsetY: 13, width: 19.7, height: 10, angleDeg: -30 },
-]
+/**
+ * カーブは「ほんとうに曲がる」4分の1円のレール。基本向き（カーブ ひだり）は、上から落ちてきた
+ * ボールを右上の縦の壁で受け、マスの左下で横向きにして左のマスへ送り出す（╯の形）。
+ * 斜め板とは「落ちる向きを横向きへ変える」点で役割を分ける。
+ *
+ * 円の中心をマスの角（からわずかに内側）に置き、レールの外側がマスからはみ出さない最大の半径にしている。
+ * そうすると、真上のマスの中心から落ちてきたボールがちょうど縦の壁の内側へ入る。
+ */
+const CURVE_CORNER_INSET = 0.5
+const CURVE_ARC: PartArc = {
+  centerX: -CELL_SIZE / 2 + CURVE_CORNER_INSET,
+  centerY: -CELL_SIZE / 2 + CURVE_CORNER_INSET,
+  radius: 55,
+  startDeg: 0,
+  endDeg: 90,
+  thickness: 8,
+}
+/** 物理形状は短い板の並びで近似する。数を増やすほど、内側をなめらかに転がる。 */
+const CURVE_SEGMENT_COUNT = 8
+/** 隣り合う板の端をわずかに重ね、継ぎ目にボールが引っかからないようにする。 */
+const CURVE_SEGMENT_OVERLAP = 1.5
 
-const CURVE_RIGHT_SEGMENTS: readonly PartSegment[] = CURVE_LEFT_SEGMENTS.map((segment) => ({
-  ...segment,
-  offsetX: -segment.offsetX,
-  angleDeg: -segment.angleDeg,
-}))
+/**
+ * 円弧を、弦にそった短い長方形の並びへ変える。見た目の円弧と同じ定義から作る。
+ * 継ぎ目だけを重ね、レールの両端は円弧の端から先へ伸ばさない（隣のマスへはみ出さない）。
+ */
+function arcSegments(arc: PartArc): readonly PartSegment[] {
+  const step = (arc.endDeg - arc.startDeg) / CURVE_SEGMENT_COUNT
+  const point = (deg: number) => ({
+    x: arc.centerX + arc.radius * Math.cos(deg * DEG_TO_RAD),
+    y: arc.centerY + arc.radius * Math.sin(deg * DEG_TO_RAD),
+  })
+  return Array.from({ length: CURVE_SEGMENT_COUNT }, (_, index) => {
+    const from = point(arc.startDeg + step * index)
+    const to = point(arc.startDeg + step * (index + 1))
+    const chord = Math.hypot(to.x - from.x, to.y - from.y)
+    const extendStart = index > 0 ? CURVE_SEGMENT_OVERLAP / 2 : 0
+    const extendEnd = index < CURVE_SEGMENT_COUNT - 1 ? CURVE_SEGMENT_OVERLAP / 2 : 0
+    const shift = (extendEnd - extendStart) / 2 / chord
+    return {
+      offsetX: (from.x + to.x) / 2 + (to.x - from.x) * shift,
+      offsetY: (from.y + to.y) / 2 + (to.y - from.y) * shift,
+      width: chord + extendStart + extendEnd,
+      height: arc.thickness,
+      angleDeg: Math.atan2(to.y - from.y, to.x - from.x) / DEG_TO_RAD,
+    }
+  })
+}
+
+/** 円弧を90度単位で回す。中心を回し、角度の範囲も同じだけずらす。 */
+function rotateArc(arc: PartArc, quarterTurns: number): PartArc {
+  const turns = ((quarterTurns % 4) + 4) % 4
+  let { centerX, centerY } = arc
+  for (let turn = 0; turn < turns; turn += 1) {
+    ;[centerX, centerY] = [-centerY, centerX]
+  }
+  return { ...arc, centerX, centerY, startDeg: arc.startDeg + turns * 90, endDeg: arc.endDeg + turns * 90 }
+}
+
+/** 左右を入れかえた円弧。角度の範囲は小さい方から大きい方の順に保つ。 */
+function mirrorArc(arc: PartArc): PartArc {
+  return { ...arc, centerX: -arc.centerX, startDeg: 180 - arc.endDeg, endDeg: 180 - arc.startDeg }
+}
+
+const CURVE_LEFT_ARC = CURVE_ARC
+/** カーブ みぎ は、ボールを右へ送り出す左右反転の形（╰の形）。 */
+const CURVE_RIGHT_ARC = mirrorArc(CURVE_ARC)
 
 /** キャノンは右向きを基本向きとし、回転後は盤面専用の向きIDとして保存する。 */
 export const CANNON_TYPE_IDS = [
@@ -187,25 +257,17 @@ function cannonDefinition(
   angleDeg: number,
   inTray = false,
 ): PartDefinition {
-  const directionName: Readonly<Record<(typeof CANNON_TYPE_IDS)[number], string>> = {
-    cannon: 'みぎ',
-    cannonDownRight: 'みぎした',
-    cannonDown: 'した',
-    cannonDownLeft: 'ひだりした',
-    cannonLeft: 'ひだり',
-    cannonUpLeft: 'ひだりうえ',
-    cannonUp: 'うえ',
-    cannonUpRight: 'みぎうえ',
-  }
   return {
     id,
-    label: `たいほう ${directionName[id]}`,
+    // 置き場に出るのは基本向きだけなので、向きは名前ではなく筒の向きで見せる。
+    label: 'たいほう',
     inTray,
     appearance: 'cannon',
     cells: SINGLE_CELL,
     segments: rotateSegmentsByAngle(CANNON_SEGMENTS, angleDeg),
     restitution: 0.2,
     friction: 0.02,
+    hint: 'ドーンと とばすよ！ まわすと むきが かわるよ',
   }
 }
 
@@ -277,6 +339,7 @@ function conveyorDefinition(
     segments: rotateSegments([{ offsetX: 0, offsetY: 0, width: CONVEYOR_LENGTH, height: CONVEYOR_THICKNESS, angleDeg: 0 }], quarterTurns),
     restitution: 0.2,
     friction: 0.04,
+    hint: 'のせると はこぶよ！ まわすと むきが かわるよ',
   }
 }
 
@@ -303,19 +366,22 @@ function rotateSegments(segments: readonly PartSegment[], quarterTurns: number):
 function curveDefinition(
   id: PartTypeId,
   label: string,
-  segments: readonly PartSegment[],
+  baseArc: PartArc,
   quarterTurns: number,
   inTray = false,
 ): PartDefinition {
+  const arc = rotateArc(baseArc, quarterTurns)
   return {
     id,
     label,
     inTray,
     appearance: 'curve',
     cells: SINGLE_CELL,
-    segments: rotateSegments(segments, quarterTurns),
-    restitution: 0.16,
-    friction: 0.025,
+    segments: arcSegments(arc),
+    arc,
+    restitution: 0.12,
+    friction: 0.01,
+    hint: 'よこへ まがるよ！ まわすと むきが かわるよ',
   }
 }
 
@@ -338,6 +404,8 @@ const AIR_TOYS: readonly PartDefinition[] = [
   })),
 ]
 
+const JUMP_RAMP_HINT = 'ぴょーんと とぶよ！ まわすと むきが かわるよ'
+
 export const PART_DEFINITIONS: readonly PartDefinition[] = [
   {
     id: 'slopeLeft', label: 'ひだりへ', inTray: true, appearance: 'wood', cells: SINGLE_CELL,
@@ -350,14 +418,14 @@ export const PART_DEFINITIONS: readonly PartDefinition[] = [
     restitution: 0.2, friction: 0.03,
   },
 
-  curveDefinition('curveLeft', 'カーブ ひだり', CURVE_LEFT_SEGMENTS, 0, true),
-  curveDefinition('curveLeft90', 'カーブ ひだり', CURVE_LEFT_SEGMENTS, 1),
-  curveDefinition('curveLeft180', 'カーブ ひだり', CURVE_LEFT_SEGMENTS, 2),
-  curveDefinition('curveLeft270', 'カーブ ひだり', CURVE_LEFT_SEGMENTS, 3),
-  curveDefinition('curveRight', 'カーブ みぎ', CURVE_RIGHT_SEGMENTS, 0, true),
-  curveDefinition('curveRight90', 'カーブ みぎ', CURVE_RIGHT_SEGMENTS, 1),
-  curveDefinition('curveRight180', 'カーブ みぎ', CURVE_RIGHT_SEGMENTS, 2),
-  curveDefinition('curveRight270', 'カーブ みぎ', CURVE_RIGHT_SEGMENTS, 3),
+  curveDefinition('curveLeft', 'カーブ ひだり', CURVE_LEFT_ARC, 0, true),
+  curveDefinition('curveLeft90', 'カーブ ひだり', CURVE_LEFT_ARC, 1),
+  curveDefinition('curveLeft180', 'カーブ ひだり', CURVE_LEFT_ARC, 2),
+  curveDefinition('curveLeft270', 'カーブ ひだり', CURVE_LEFT_ARC, 3),
+  curveDefinition('curveRight', 'カーブ みぎ', CURVE_RIGHT_ARC, 0, true),
+  curveDefinition('curveRight90', 'カーブ みぎ', CURVE_RIGHT_ARC, 1),
+  curveDefinition('curveRight180', 'カーブ みぎ', CURVE_RIGHT_ARC, 2),
+  curveDefinition('curveRight270', 'カーブ みぎ', CURVE_RIGHT_ARC, 3),
 
   {
     id: 'bumper', label: 'バンパー', inTray: true, appearance: 'bumper', cells: SINGLE_CELL,
@@ -391,11 +459,13 @@ export const PART_DEFINITIONS: readonly PartDefinition[] = [
     id: 'jumpRampRight', label: 'ジャンプ台', inTray: true, appearance: 'jumpRamp', cells: SINGLE_CELL,
     segments: [{ offsetX: 0, offsetY: 0, width: JUMP_RAMP_LENGTH, height: JUMP_RAMP_THICKNESS, angleDeg: -JUMP_RAMP_ANGLE_DEG }],
     restitution: 0.25, friction: 0.015,
+    hint: JUMP_RAMP_HINT,
   },
   {
     id: 'jumpRampLeft', label: 'ジャンプ台', inTray: false, appearance: 'jumpRamp', cells: SINGLE_CELL,
     segments: [{ offsetX: 0, offsetY: 0, width: JUMP_RAMP_LENGTH, height: JUMP_RAMP_THICKNESS, angleDeg: JUMP_RAMP_ANGLE_DEG }],
     restitution: 0.25, friction: 0.015,
+    hint: JUMP_RAMP_HINT,
   },
 
   cannonDefinition('cannon', 0, true),
@@ -420,6 +490,7 @@ export const PART_DEFINITIONS: readonly PartDefinition[] = [
     id: 'seesaw', label: 'シーソー', inTray: true, appearance: 'seesaw', cells: SINGLE_CELL,
     segments: SEESAW_SEGMENTS,
     restitution: 0.08, friction: 0.08,
+    hint: 'のった ほうへ かたむくよ！',
   },
 ]
 

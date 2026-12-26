@@ -379,6 +379,8 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const cheerRef = useRef<(() => void) | null>(null)
   const [ticks, setTicks] = useState<number | null>(null)
+  const [slowMode, setSlowMode] = useState(false)
+  const speed = useRef(1)
   const [hud, setHud] = useState<Hud>({ st: [100, 100] })
   const [banner, setBanner] = useState<Banner>('ready')
   const [message, setMessage] = useState('はっけよい…')
@@ -538,7 +540,7 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
       // 光と集中線は停止中も実時間で消す。技の停止を重ねても画面を白く覆い続けない。
       ambient(fx, stage.id, dt, scene.camU)
       updateFx(fx, dt)
-      acc += clock.advance(dt)
+      acc += Math.min(clock.advance(dt), dt * speed.current)
       const plan = prediction
       let steps = 0
       while (acc >= DT && steps < 6) {
@@ -631,7 +633,18 @@ function BattleScreen({ mine, foe, stage, seed, soundOn, onSound, onQuit, onRetr
         {ticks === null ? '📣 おうえん ×1' : '🔥 おせーっ！'}
         {ticks !== null && <span style={{ width: `${100 * ticks / CHEER_TICKS}%` }} />}
       </button>}
-    <p className={`${styles.window} ${styles.message}`} role="status" aria-live="polite">{message}</p>
+    <div className={styles.commentary}>
+      <p className={`${styles.window} ${styles.message}`} role="status" aria-live="polite">{message}</p>
+      {fighting && <button type="button" className={`${styles.window} ${styles.speed}`} aria-pressed={slowMode}
+        onClick={() => {
+          primeAudio()
+          sound.playSelect()
+          speed.current = slowMode ? 1 : .5
+          setSlowMode(!slowMode)
+        }}>
+        {slowMode && <span aria-hidden="true">✓ </span>}スロー
+      </button>}
+    </div>
     {result && showResult && winnerSp && <div className={styles.resultLayer}>
       <section className={`${styles.window} ${styles.result}`} aria-labelledby="kabukuwa-result" style={{ '--team': TEAM_COLORS[result.winner] } as CSSProperties}>
         <p className={styles.resultLabel}>{result.winner === 0 ? 'やったね！' : 'ざんねん…'}</p>

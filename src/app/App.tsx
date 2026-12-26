@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react'
 import GameRouteBoundary from './GameRouteBoundary'
-import { useLocation, useRoutes } from 'react-router-dom'
+import { Navigate, useLocation, useRoutes } from 'react-router-dom'
 import { routes } from './routes'
 import GameIntro from '../components/GameIntro'
 import GameIntroProvider from '../components/GameIntroProvider'
@@ -17,7 +17,8 @@ import { showsAppGameBackButton } from './appGameBackButton'
 
 export default function App() {
   const element = useRoutes(routes)
-  const { pathname } = useLocation()
+  const { pathname, search, hash, state } = useLocation()
+  const canonicalPath = pathname.replace(/^\/games\/[^/]+/i, prefix => prefix.toLowerCase())
   const normalizedPathname =
     pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
 
@@ -40,6 +41,10 @@ export default function App() {
 
   // ゲームのURLを開いたら、ホームの「さいきん あそんだ」の先頭へ置く（Issue #598）。
   useEffect(() => recordRecentGameVisit(normalizedPathname), [normalizedPathname])
+
+  if (canonicalPath !== pathname) {
+    return <Navigate replace to={{ pathname: canonicalPath, search, hash }} state={state} />
+  }
 
   return (
     <>

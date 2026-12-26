@@ -39,7 +39,22 @@ export type GameIntroDefinition = {
   howToPlay: readonly string[]
 }
 
+// ホーム用の遊び方。SEOの主カテゴリと独立して複数指定できる。
+export const PLAY_TAGS = {
+  ride: ['🚗', 'のりもの'],
+  animal: ['🐘', 'いきもの'],
+  make: ['🎨', 'つくる'],
+  puzzle: ['🧩', 'パズル'],
+  sport: ['⚽', 'スポーツ'],
+  learn: ['🌏', 'まなぶ'],
+  music: ['🎵', 'おんがく'],
+  battle: ['⚔️', 'バトル'],
+  play: ['🎪', 'いろいろ'],
+} as const
+export type PlayTag = keyof typeof PLAY_TAGS
+
 export type GameCatalogEntry = {
+  tags: readonly [PlayTag, ...PlayTag[]]
   /** ゲームID。URLのslugと同じ値を使い、public/game-icons/<id>.svg にカード用の絵を置く。 */
   id: string
   slug: string
@@ -64,6 +79,7 @@ export function gameRoutePath(slug: string): string {
 export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   {
     id: 'flag-quiz',
+    tags: ['learn'],
     slug: 'flag-quiz',
     title: 'こっきクイズ',
     seo: {
@@ -82,6 +98,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'flag-pinball',
+    tags: ['play'],
     slug: 'flag-pinball',
     title: 'こっきピンボール',
     seo: {
@@ -99,6 +116,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'flag-roll-adventure',
+    tags: ['play'],
     slug: 'flag-roll-adventure',
     title: 'こっきコロコロぼうけん',
     seo: {
@@ -116,6 +134,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'domino-flag',
+    tags: ['make'],
     slug: 'domino-flag',
     title: 'こっきドミノ',
     seo: {
@@ -133,6 +152,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'flag-roll-maze',
+    tags: ['puzzle'],
     slug: 'flag-roll-maze',
     title: 'こっきころころめいろ',
     seo: {
@@ -150,6 +170,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'flag-roll-puzzle',
+    tags: ['puzzle'],
     slug: 'flag-roll-puzzle',
     title: 'こっきコロコロパズル',
     seo: {
@@ -167,6 +188,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'vegetable-quiz',
+    tags: ['learn'],
     slug: 'vegetable-quiz',
     title: 'おやさいクイズ',
     seo: {
@@ -184,6 +206,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'fruit-quiz',
+    tags: ['learn'],
     slug: 'fruit-quiz',
     title: 'くだものクイズ',
     seo: {
@@ -202,6 +225,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'working-vehicle-quiz',
+    tags: ['ride', 'learn'],
     slug: 'working-vehicle-quiz',
     title: 'はたらくくるまクイズ',
     seo: {
@@ -219,6 +243,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'math-quiz',
+    tags: ['learn'],
     slug: 'math-quiz',
     title: 'さんすうクイズ',
     seo: {
@@ -236,6 +261,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'color-mix-quiz',
+    tags: ['learn'],
     slug: 'color-mix-quiz',
     title: 'いろまぜクイズ',
     seo: {
@@ -252,6 +278,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'prefecture-quiz',
+    tags: ['learn'],
     slug: 'prefecture-quiz',
     title: '都道府県クイズ',
     seo: {
@@ -268,6 +295,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'world-travel-quiz',
+    tags: ['learn'],
     slug: 'world-travel-quiz',
     title: 'せかい旅行クイズ',
     seo: {
@@ -285,6 +313,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'japan-travel-quiz',
+    tags: ['learn'],
     slug: 'japan-travel-quiz',
     title: 'にほん旅行クイズ',
     seo: {
@@ -302,6 +331,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'piano-play',
+    tags: ['music'],
     slug: 'piano-play',
     title: 'ピアノであそぼう',
     seo: {
@@ -319,6 +349,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'earth-globe',
+    tags: ['learn'],
     slug: 'earth-globe',
     title: 'ちきゅうぎ',
     seo: {
@@ -335,6 +366,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'planet-globe',
+    tags: ['learn'],
     slug: 'planet-globe',
     title: 'たいようけい',
     seo: {
@@ -351,6 +383,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'koma-battle',
+    tags: ['battle'],
     slug: 'koma-battle',
     title: 'コマバトル',
     seo: {
@@ -368,6 +401,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'rail-builder',
+    tags: ['ride', 'make'],
     slug: 'rail-builder',
     title: '3Dせんろづくり',
     seo: {
@@ -385,6 +419,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'marble-course',
+    tags: ['make'],
     slug: 'marble-course',
     title: '3Dビーだまコースづくり',
     seo: {
@@ -402,6 +437,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'car-road-builder',
+    tags: ['ride', 'make'],
     slug: 'car-road-builder',
     title: 'くるまのみちづくり',
     seo: {
@@ -419,6 +455,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'car-builder',
+    tags: ['ride', 'make'],
     slug: 'car-builder',
     title: '3Dクルマづくり',
     seo: {
@@ -437,6 +474,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'color-paint-puzzle',
+    tags: ['make'],
     slug: 'color-paint-puzzle',
     title: 'うごくぬりえ',
     seo: {
@@ -455,6 +493,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'tsumiki-bowling',
+    tags: ['sport'],
     slug: 'tsumiki-bowling',
     title: 'つみきボウリング',
     seo: {
@@ -473,6 +512,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'block-puzzle',
+    tags: ['puzzle'],
     slug: 'block-puzzle',
     title: 'ブロックパズル',
     seo: {
@@ -491,6 +531,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'pukupuka-rescue',
+    tags: ['animal', 'puzzle'],
     slug: 'pukupuka-rescue',
     title: 'ぷかぷかレスキュー',
     seo: {
@@ -509,6 +550,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'rhythm-pon',
+    tags: ['music'],
     slug: 'rhythm-pon',
     title: 'リズム ぽんぽん',
     seo: {
@@ -526,6 +568,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'origami-play',
+    tags: ['make'],
     slug: 'origami-play',
     title: 'ぱたぱた おりがみ',
     seo: {
@@ -543,6 +586,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'animal-bath',
+    tags: ['animal'],
     slug: 'animal-bath',
     title: 'どうぶつのおふろ',
     category: 'learning',
@@ -560,6 +604,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'snowball-roll',
+    tags: ['play'],
     slug: 'snowball-roll',
     title: 'ゆきだまころころ',
     category: 'threeD',
@@ -573,6 +618,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'magic-sandbox',
+    tags: ['make'],
     slug: 'magic-sandbox',
     title: 'まほうのすなば',
     category: 'learning',
@@ -586,6 +632,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'puni-slime',
+    tags: ['make'],
     slug: 'puni-slime',
     title: 'ぷにぷにスライム',
     category: 'learning',
@@ -599,6 +646,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'bento-builder',
+    tags: ['make'],
     slug: 'bento-builder',
     title: '3Dおべんとうづくり',
     category: 'threeD',
@@ -616,6 +664,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'train-journey',
+    tags: ['ride', 'learn'],
     slug: 'train-journey',
     title: 'でんしゃの たび',
     category: 'threeD',
@@ -633,6 +682,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'circuit-racing',
+    tags: ['ride', 'sport'],
     slug: 'circuit-racing',
     title: 'サーキットレース',
     seo: {
@@ -650,6 +700,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'oekaki-korokoro',
+    tags: ['make'],
     slug: 'oekaki-korokoro',
     title: 'おえかきコロコロ',
     category: 'learning',
@@ -663,6 +714,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'draw-goal',
+    tags: ['make', 'puzzle'],
     slug: 'draw-goal',
     title: 'かいてゴール！',
     category: 'learning',
@@ -676,6 +728,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'crane-game',
+    tags: ['play'],
     slug: 'crane-game',
     title: 'クレーンゲーム',
     category: 'threeD',
@@ -693,6 +746,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'treasure-dig',
+    tags: ['play'],
     slug: 'treasure-dig',
     title: 'ざくざく たからほり',
     category: 'learning',
@@ -710,6 +764,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'forest-delivery',
+    tags: ['animal'],
     slug: 'forest-delivery',
     title: 'もりの おとどけやさん',
     category: 'learning',
@@ -728,6 +783,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'putter-golf',
+    tags: ['sport'],
     slug: 'putter-golf',
     title: 'パターゴルフ',
     category: 'threeD',
@@ -745,6 +801,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'shinkeisuijaku',
+    tags: ['puzzle'],
     slug: 'shinkeisuijaku',
     title: 'しんけいすいじゃく',
     category: 'learning',
@@ -763,6 +820,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'water-wheel-maze',
+    tags: ['puzzle'],
     slug: 'water-wheel-maze',
     title: 'ぐるぐる すいしゃ',
     category: 'learning',
@@ -780,6 +838,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'pyoko-touch',
+    tags: ['animal', 'play'],
     slug: 'pyoko-touch',
     title: 'ぴょこぴょこタッチ',
     category: 'learning',
@@ -798,6 +857,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'hoshi-tsunagi',
+    tags: ['puzzle'],
     slug: 'hoshi-tsunagi',
     title: 'よぞらの ほしつなぎ',
     category: 'learning',
@@ -816,6 +876,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'robo-kuzushi',
+    tags: ['play'],
     slug: 'robo-kuzushi',
     title: 'とばせ！ロボくずし',
     category: 'learning',
@@ -834,6 +895,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'mato-ate',
+    tags: ['sport'],
     slug: 'mato-ate',
     title: 'ねらって！まとあて',
     category: 'learning',
@@ -852,6 +914,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'bidama-shooter',
+    tags: ['sport'],
     slug: 'bidama-shooter',
     title: 'ビーだまシューター',
     category: 'learning',
@@ -870,6 +933,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'dot-adventure',
+    tags: ['play'],
     slug: 'dot-adventure',
     title: 'ドットの ぼうけん',
     category: 'learning',
@@ -888,6 +952,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'dot-zoo',
+    tags: ['animal'],
     slug: 'dot-zoo',
     title: 'ドットの どうぶつえん',
     category: 'learning',
@@ -906,6 +971,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'zoo-3d',
+    tags: ['animal'],
     slug: 'zoo-3d',
     title: '3Dどうぶつえん',
     category: 'threeD',
@@ -924,6 +990,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'dot-aquarium',
+    tags: ['animal'],
     slug: 'dot-aquarium',
     title: 'ドットの すいぞくかん',
     category: 'learning',
@@ -942,6 +1009,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'pixel-kart',
+    tags: ['ride', 'sport'],
     slug: 'pixel-kart',
     title: 'ドットカート',
     category: 'learning',
@@ -960,6 +1028,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'tsumiki-3d',
+    tags: ['make'],
     slug: 'tsumiki-3d',
     title: '3Dつみき',
     category: 'threeD',
@@ -978,6 +1047,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'dot-run',
+    tags: ['animal', 'sport'],
     slug: 'dot-run',
     title: 'ドットの ぴょんぴょんラン',
     category: 'learning',
@@ -996,6 +1066,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'jishaku-pitatto',
+    tags: ['puzzle'],
     slug: 'jishaku-pitatto',
     title: 'ぴたっと じしゃく',
     category: 'learning',
@@ -1014,6 +1085,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'tonton-sumo',
+    tags: ['sport', 'battle'],
     slug: 'tonton-sumo',
     title: 'トントンずもう',
     category: 'learning',
@@ -1032,6 +1104,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'shabon-pachin',
+    tags: ['play'],
     slug: 'shabon-pachin',
     title: 'しゃぼんだま パチン',
     category: 'learning',
@@ -1050,6 +1123,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'onaji-pon',
+    tags: ['puzzle'],
     slug: 'onaji-pon',
     title: 'おなじで ポン！',
     category: 'learning',
@@ -1068,6 +1142,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'dot-bomb',
+    tags: ['battle', 'play'],
     slug: 'dot-bomb',
     title: 'ドットの ボンボンぼうけん',
     category: 'learning',
@@ -1086,6 +1161,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'dot-monster-farm',
+    tags: ['animal'],
     slug: 'dot-monster-farm',
     title: 'ドットの モンスターぼくじょう',
     category: 'learning',
@@ -1104,6 +1180,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'kurukuru-rokuro',
+    tags: ['make'],
     slug: 'kurukuru-rokuro',
     title: 'くるくる ろくろ',
     category: 'threeD',
@@ -1122,6 +1199,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'kabukuwa-battle',
+    tags: ['animal', 'battle'],
     slug: 'kabukuwa-battle',
     title: 'カブクワ バトル',
     category: 'learning',
@@ -1140,6 +1218,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'venom-lab',
+    tags: ['animal', 'learn'],
     slug: 'venom-lab',
     title: 'どくの いきものラボ',
     category: 'learning',
@@ -1157,6 +1236,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'fishing-pond',
+    tags: ['animal', 'sport'],
     slug: 'fishing-pond',
     title: 'のんびり さかなつり',
     category: 'learning',
@@ -1174,6 +1254,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'kaiten-sushi',
+    tags: ['make'],
     slug: 'kaiten-sushi',
     title: 'にぎにぎ かいてんずし',
     category: 'learning',
@@ -1191,6 +1272,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'homerun-derby',
+    tags: ['sport'],
     slug: 'homerun-derby',
     title: 'かっとばせ！ホームランダービー',
     category: 'learning',
@@ -1208,6 +1290,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'gochiso-race',
+    tags: ['animal', 'sport'],
     slug: 'gochiso-race',
     title: 'ぱくぱく ごちそうレース',
     category: 'learning',
@@ -1225,6 +1308,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'house-builder',
+    tags: ['make'],
     slug: 'house-builder',
     title: 'おうちづくり',
     category: 'learning',
@@ -1242,6 +1326,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'mini-4wd',
+    tags: ['ride', 'make', 'sport'],
     slug: 'mini-4wd',
     title: 'ドット ミニよんく',
     category: 'learning',
@@ -1259,6 +1344,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'sugoroku',
+    tags: ['play'],
     slug: 'sugoroku',
     title: 'わくわく すごろく',
     category: 'learning',
@@ -1276,6 +1362,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'pixel-garden',
+    tags: ['make'],
     slug: 'pixel-garden',
     title: 'ドットの おはなばたけ',
     seo: {
@@ -1292,6 +1379,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'jelly-merge',
+    tags: ['puzzle'],
     slug: 'jelly-merge',
     title: 'ぽんぽん ゼリーがったい！',
     category: 'learning',
@@ -1309,6 +1397,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'bee-garden',
+    tags: ['animal'],
     slug: 'bee-garden',
     title: 'はちさんの はなめぐり',
     category: 'learning',
@@ -1320,6 +1409,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'block-craft',
+    tags: ['make'],
     slug: 'block-craft',
     title: 'ブロッククラフト',
     category: 'threeD',
@@ -1337,6 +1427,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'town-builder',
+    tags: ['make'],
     slug: 'town-builder',
     title: 'まちづくり',
     category: 'learning',
@@ -1354,6 +1445,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'iro-no-yuka',
+    tags: ['puzzle'],
     slug: 'iro-no-yuka',
     title: 'のこれ！いろのゆか',
     category: 'learning',
@@ -1372,6 +1464,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'kazoete-parade',
+    tags: ['animal', 'learn'],
     slug: 'kazoete-parade',
     title: 'かぞえて！どうぶつパレード',
     category: 'learning',
@@ -1390,6 +1483,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'hanabi-don',
+    tags: ['make', 'play'],
     slug: 'hanabi-don',
     title: 'どーん！はなび',
     category: 'learning',
@@ -1408,6 +1502,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'sea-breeze-fleet',
+    tags: ['ride', 'battle'],
     slug: 'sea-breeze-fleet',
     title: 'しおかぜせんたい',
     category: 'threeD',
@@ -1419,6 +1514,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'stripe-rally',
+    tags: ['ride', 'sport'],
     slug: 'stripe-rally',
     title: 'しましまラリー',
     category: 'learning',
@@ -1430,6 +1526,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'star-parade',
+    tags: ['play'],
     slug: 'star-parade',
     title: 'ほしぞらパレード',
     category: 'learning',
@@ -1443,6 +1540,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'frog-chorus',
+    tags: ['animal', 'music'],
     slug: 'frog-chorus',
     title: 'かえるの がっしょういけ',
     category: 'learning',
@@ -1460,6 +1558,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'batoen',
+    tags: ['battle'],
     slug: 'batoen',
     title: 'バトエン',
     category: 'learning',
@@ -1478,6 +1577,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'fukuwarai',
+    tags: ['make', 'play'],
     slug: 'fukuwarai',
     title: 'ぺたぺた ふくわらい',
     category: 'learning',
@@ -1496,6 +1596,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'koro-mon-battle',
+    tags: ['battle'],
     slug: 'koro-mon-battle',
     title: 'コロコロ・モンバトル',
     category: 'learning',
@@ -1513,6 +1614,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'eclipse-drift',
+    tags: ['ride', 'sport'],
     slug: 'eclipse-drift',
     title: 'ECLIPSE DRIFT',
     category: 'threeD',
@@ -1529,6 +1631,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
   },
   {
     id: 'borg-battle',
+    tags: ['battle', 'animal'],
     slug: 'borg-battle',
     title: 'ボーグバトル',
     category: 'threeD',

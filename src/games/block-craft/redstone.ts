@@ -10,6 +10,12 @@ type Device = {
 }
 type Part = Device | { kind: 'wire' | 'source' | 'receiver' | 'detector' | 'hive_sensor' | 'stock_sensor' | 'full_stock_sensor'; off: Material; on: Material; stacked?: boolean }
 const parts: Part[] = [
+  { kind: 'receiver', off: 'bulb_green', on: 'bulb_green_on' },
+  { kind: 'receiver', off: 'bulb_blue', on: 'bulb_blue_on' },
+  { kind: 'receiver', off: 'bulb_red', on: 'bulb_red_on' },
+  { kind: 'receiver', off: 'bulb', on: 'bulb_on' },
+  { kind: 'wire', off: 'wire', on: 'wire_on' },
+  { kind: 'source', off: 'switch', on: 'switch_on' },
   { kind: 'wire', off: 'redstone_wire', on: 'redstone_wire_on' },
   { kind: 'source', off: 'lever', on: 'lever_on' },
   { kind: 'source', off: 'redstone_block', on: 'redstone_block' },

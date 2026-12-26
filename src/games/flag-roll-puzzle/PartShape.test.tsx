@@ -49,6 +49,33 @@ describe('PartShape', () => {
     expect(Number.parseFloat(arrow?.style.getPropertyValue('--spin-arrow-y') ?? '0')).toBeLessThan(30)
   })
 
+  test('カーブは板の継ぎ目を見せず、パーツ定義の円弧と同じ1本のレールとして描く', () => {
+    const { container } = render(<PartShape typeId="curveLeft" />)
+    const rail = container.querySelector('[data-testid="part-arc-rail"]')
+
+    expect(rail).toBeInTheDocument()
+    // 物理形状の短い板は描かない。
+    expect(container.querySelectorAll('span')).toHaveLength(0)
+    // 右上（縦）から左下（横）へ、時計回りに描く。
+    const path = rail?.querySelector('path')?.getAttribute('d') ?? ''
+    const [startX, startY, , , , , , endX, endY] = path.replace(/[MA]/g, '').trim().split(/\s+/).map(Number)
+    expect(startX).toBeGreaterThan(0)
+    expect(startY).toBeLessThan(0)
+    expect(endX).toBeLessThan(0)
+    expect(endY).toBeGreaterThan(0)
+  })
+
+  test('ジャンプ台の土台とばねは、踏み切り板と一緒に傾けない', () => {
+    const { container } = render(<PartShape typeId="jumpRampRight" />)
+    const spans = [...container.querySelectorAll<HTMLElement>('span')]
+    const deck = spans.find((span) => span.className.includes('jumpRampDeck'))
+    const upright = spans.filter((span) => span !== deck)
+
+    expect(deck?.style.transform).toContain('rotate(-24deg)')
+    expect(upright).toHaveLength(2)
+    for (const span of upright) expect(span.style.transform).not.toContain('rotate')
+  })
+
   test('ワープは矢印なしで、入口と出口を逆向きの漏斗形にする', () => {
     const entrance = render(<PartShape typeId="warpIn" />)
     const exit = render(<PartShape typeId="warpOut" />)
