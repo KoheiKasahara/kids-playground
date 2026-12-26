@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { rotate, size, type Tile } from './world'
+import { bloomSteps, rotate, size, type Tile } from './world'
 import styles from './Play.module.css'
 
 // Match the SVG's diamond projection so a change of view keeps the same brush position.
@@ -57,6 +57,7 @@ function createScene(canvas: HTMLCanvasElement) {
     mesh.setColorAt(mesh.count++, tint.set(color))
   }
   const clamp = (x: number) => Math.min(size - 1, Math.max(0, x))
+  const damp = new THREE.Color(0xad6230)
   const deep = new THREE.Color(0x1586da)
   const texture = Float32Array.from({ length: vertices.count }, () => Math.random())
   function render(world: Tile[], turns: number) {
@@ -73,7 +74,7 @@ function createScene(canvas: HTMLCanvasElement) {
       const a = Math.floor(x), b = Math.floor(z)
       const left = b * size + a, right = b * size + clamp(a+1)
       const below = b === size-1 ? 0 : size
-      const sample = (field: 'sand' | 'water') => THREE.MathUtils.lerp(
+      const sample = (field: 'sand' | 'water' | 'moisture') => THREE.MathUtils.lerp(
         THREE.MathUtils.lerp(tiles[left][field], tiles[right][field], x-a),
         THREE.MathUtils.lerp(tiles[left+below][field], tiles[right+below][field], x-a), z-b)
       const h = sample('sand')
@@ -81,7 +82,7 @@ function createScene(canvas: HTMLCanvasElement) {
       vertices.setY(i, edge ? -0.04 : h * layer + texture[i] * 0.035)
       const tile = tiles[Math.round(z)*size + Math.round(x)]
       const shade = tile.water || tile.stone || tile.plant ? 0.78 : 1
-      tint.set('#ffd580').multiplyScalar((0.81 + texture[i] * 0.31) * shade)
+      tint.set('#ffd580').lerp(damp, sample('moisture')).multiplyScalar((0.81 + texture[i] * 0.31) * shade)
       colors.setXYZ(i, tint.r, tint.g, tint.b)
       if (wet) {
         const depth = sample('water')
@@ -109,18 +110,26 @@ function createScene(canvas: HTMLCanvasElement) {
         piece(stones, '#93a1b7', x, y+h/2, z, 1.36, h+0.27, 1.36)
         y += h
       }
-      y += tile.water * layer
       if (!tile.plant) return
-      piece(plants, '#5cb344', x-0.2, y+0.15, z, 0.68, 0.32, 0.34)
-      piece(plants, '#349852', x+0.2, y+0.15, z, 0.65, 0.34, 0.42)
-      if (tile.plant === 'seed') return
-      piece(plants, '#29964c', x, y+0.5, z, 0.14, 1.25, 0.14)
+      const progress = tile.growth / bloomSteps
+      if (progress < 0.125) {
+        piece(plants, '#894522', x, y+0.09, z, 0.42, 0.25, 0.29)
+        return
+      }
+      const leaf = Math.min(1, progress * 3)
+      const stem = Math.min(1, progress / 0.75)
+      piece(plants, '#5cb344', x-0.2*leaf, y+0.15*leaf, z, 0.68*leaf, 0.32*leaf, 0.34*leaf)
+      piece(plants, '#349852', x+0.2*leaf, y+0.15*leaf, z, 0.65*leaf, 0.34*leaf, 0.42*leaf)
+      piece(plants, '#29964c', x, y+stem/2, z, 0.14, stem, 0.14)
+      const open = Math.max(0, (progress - 0.625) / 0.375)
+      if (!open) return
+      y += stem
       const color = ['#ff5285','#fff9ed','#ff7933'][rotate(i, turns) % 3]
       for (let k = 0; k < 6; k++) {
         const angle = k * Math.PI / 3
-        piece(plants, color, x + Math.cos(angle)*0.36, y+1, z + Math.sin(angle)*0.36, 0.45, 0.37, 0.45)
+        piece(plants, color, x + Math.cos(angle)*0.36*open, y, z + Math.sin(angle)*0.36*open, 0.45*open, 0.37*open, 0.45*open)
       }
-      piece(plants, '#ffb51b', x, y+1.1, z, 0.46, 0.42, 0.46)
+      piece(plants, '#ffb51b', x, y+0.1*open, z, 0.46*open, 0.42*open, 0.46*open)
     })
     for (const mesh of parts) {
       mesh.instanceMatrix.needsUpdate = true

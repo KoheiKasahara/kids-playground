@@ -12,7 +12,7 @@ const Column = memo(function Column({ tile, position, index }: { tile: Tile, pos
   const y = depth(position) * 10
   const top = -height(tile) * 10
   const sand = ['#ffe197', '#ffdf8c', '#ffda83', '#ffe59e'][index * 7 % 4]
-  const color = tile.water ? '#55d9ed' : tile.stone ? '#bdcada' : sand
+  const color = tile.water ? '#55d9ed' : tile.stone ? '#bdcada' : tile.moisture ? '#c58a47' : sand
   function sides(start: number, length: number, left: string, right: string) {
     return <g transform={`translate(0 ${start})`}>
       <path fill={left} d={`M-16 0l16 10v${length}l-16 -10Z`} />
@@ -28,9 +28,9 @@ const Column = memo(function Column({ tile, position, index }: { tile: Tile, pos
       <path fill={color} stroke={tile.stone && !tile.water ? '#eef4fa' : color} d="M0 -10L16 0 0 10 -16 0Z" />
       {tile.water ? <path stroke="white" strokeWidth="2" strokeLinecap="round" fill="none" opacity=".7" d="M-7 0q3 3 6 0t6 0"/> :
         <circle cx={index % 9 - 4} cy={index % 5 - 2} r="1.4" fill="#72431c" opacity=".24"/>}
-      {tile.plant && <g>
+      {tile.plant && !tile.water && <g>
         <ellipse rx="9" ry="4" fill="#72431c" opacity=".22"/>
-        <path fill="#329458" d="M0 0Q-13 -1 -11 -10Q-3 -11 0 -4Q5 -13 12 -9Q11 0 0 0"/>
+        {tile.growth > 2 && <path fill="#329458" d="M0 0Q-13 -1 -11 -10Q-3 -11 0 -4Q5 -13 12 -9Q11 0 0 0"/>}
         {tile.plant === 'flower' && <>
           <path stroke="#308451" strokeWidth="3" d="M0 0V-18"/>
           <g transform="translate(0 -19)" fill={['#ff5986','#fff','#ff8148'][index % 3]}>
@@ -76,13 +76,13 @@ export default function Board({ world, turns, draw, pouring, watering, model }: 
         { transform: path(dx, dz), offset: 0.65 },
         { transform: path(dx*2, dz-5), offset: 0.77 },
         { transform: path(dx*4, dz*2+5), opacity: 0 },
-      ], { duration: 500 + Math.random()*180, delay: -Math.random()*270 })
+      ], { duration: 900 + Math.random()*250, delay: -Math.random()*270 })
       motion.onfinish = () => dot.remove()
     }
   }
   useGameInterval(() => {
     if (stroke.current) pour(stroke.current.last)
-  }, held && pouring ? 65 : held && watering ? 110 : null)
+  }, held && pouring ? 165 : held && watering ? 450 : null)
   return <svg className={styles.board} viewBox="-253 -116 506 452" aria-label="すなば" role="img"
     onPointerDown={e => {
       if (!draw || !e.isPrimary || e.button !== 0) return
