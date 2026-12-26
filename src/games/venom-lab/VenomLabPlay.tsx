@@ -92,12 +92,11 @@ export default function VenomLabPlay() {
     <div className={styles.shell}>
       <header className={styles.header}>
         <GameBackButton to="/" reserveSpace />
-        <span className={styles.brand}>◈ LITTLE NATURE LAB</span>
         <button type="button" className={styles.smallButton} onClick={toggleSound} aria-label="おと" aria-pressed={sound}>{sound ? '♪ おと ON' : '♪ おと OFF'}</button>
       </header>
 
       <div className={styles.hero}>
-        <div><p className={styles.eyebrow}>日本から 世界へ。{HABITATS.length}つの エリアを たんけん。</p><h1>どくの いきものラボ</h1><p className={styles.lead}>{SPECIES.length}種類の なかまを みつけて、ひみつを しろう。</p></div>
+        <div><h1>どくの いきものラボ</h1></div>
         <div className={styles.notebook} aria-label={`かんさつずかん ${observed.length} / ${SPECIES.length}`}><span>かんさつずかん</span><strong>{String(observed.length).padStart(2, '0')}<small> / {String(SPECIES.length).padStart(2, '0')}</small></strong><div className={styles.progress}><i style={{ width: `${observed.length / SPECIES.length * 100}%` }} /></div></div>
       </div>
 

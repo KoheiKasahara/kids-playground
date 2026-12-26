@@ -303,8 +303,8 @@ function MazeGame({ flag, initialStageId }: { flag: FlagBallData; initialStageId
         {gameState === 'playing' ? (
           <p className={styles.instruction}>
             {inputMode === 'gyro'
-              ? 'スマホを かたむけて、きいろの ゴールまで ボールを ころがそう！'
-              : 'スティックを うごかして、きいろの ゴールまで ボールを ころがそう！'}
+              ? 'かたむけて ゴールへ！'
+              : 'スティックで ゴールへ！'}
           </p>
         ) : (
           <>
@@ -332,9 +332,11 @@ function MazeGame({ flag, initialStageId }: { flag: FlagBallData; initialStageId
           {rescueMessage}
         </p>
 
-        <p className={styles.keyboardHint}>
-          {gyroMessage || 'パソコンでは やじるしキー でも あそべます'}
-        </p>
+        {gyroMessage ? (
+          <p className={styles.gyroMessage}>{gyroMessage}</p>
+        ) : (
+          <p className={styles.keyboardHint}>パソコンでは やじるしキー でも あそべます</p>
+        )}
       </div>
 
       <div className={styles.controls}>

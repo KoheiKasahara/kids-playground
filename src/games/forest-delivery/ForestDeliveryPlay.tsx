@@ -178,7 +178,7 @@ function Adventure({ index, sound, onExit, onComplete, onNext, onRetry }: {
           <div className={styles.bag} aria-label="かばんの なか">
             <span>かばん</span>{inventory.length ? inventory.map((kind) => <span key={kind} className={styles.bagItem} aria-label={{ parcel: 'こづつみ', wood: 'きざい', carrot: 'にんじん', apple: 'りんご' }[kind]}><Icon kind={kind} /></span>) : <span className={styles.emptyBag}>からっぽ</span>}
           </div>
-          <p className={styles.helper}>ひかる ばしょを タップ！ ついたら おてつだいするよ</p>
+          <p className={styles.helper}>ひかる ばしょを タップ！</p>
         </>}
         <button className={styles.textButton} onClick={onExit}>もりを えらびなおす</button>
       </div>
@@ -199,16 +199,14 @@ export default function ForestDeliveryPlay() {
       <button className={styles.sound} aria-label={sound ? 'おとを けす' : 'おとを だす'} aria-pressed={sound} onClick={() => { primeAudio(); setSound(!sound) }}>{sound ? '♪' : '♪̸'}<small>{sound ? 'おと' : 'なし'}</small></button>
     </header>
     {selected === null ? <div className={styles.start}>
-      <div className={styles.intro}><span className={styles.eyebrow}>FOREST POST · もりの ゆうびんきょく</span><h2>きょうは、だれに<br />とどけよう？</h2><p>こぎつねと いっしょに、おてつだいの ぼうけん。</p></div>
       <div className={styles.startContent}>
-        <div className={styles.hero}><Preview /><div className={styles.heroLabel}><Icon kind="fox" /><span>ちいさな かばんに<br /><strong>やさしさを つめて。</strong></span></div></div>
+        <div className={styles.hero}><Preview /></div>
         <div className={styles.stagePicker}>
           <p className={styles.pickLabel}>あそぶ もりを えらんでね</p>
           {STAGES.map((stage, index) => <button key={stage.id} className={`${styles.stageCard} ${styles[`season${index}`]}`} onClick={() => start(index)} aria-label={`${stage.name}で あそぶ`}>
             <span className={styles.stageNumber}>0{index + 1}</span><Icon kind={index === 0 ? 'parcel' : index === 1 ? 'apple' : 'star'} />
             <span className={styles.stageText}><strong>{stage.name}</strong><small>{stage.subtitle}</small><StageClearBadge stars={progress[stage.id] ?? 0} /></span><span aria-hidden="true">→</span>
           </button>)}
-          <p className={styles.reassurance}>じかんは たっぷり。ゆっくり あそぼう。</p>
         </div>
       </div>
     </div> : <Adventure key={`${selected}-${attempt}`} index={selected} sound={sound} onExit={() => setSelected(null)} onComplete={(id) => setProgress(progressStore.record(id, 3))} onRetry={() => start(selected)} onNext={() => selected < STAGES.length - 1 ? start(selected + 1) : setSelected(null)} />}

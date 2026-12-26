@@ -110,7 +110,6 @@ function TitleScreen({ progress, music, onMusic, onStart, onMap }: {
         </button>}
       </div>
       {!fresh && <p className={styles.titleStars} aria-label={`あつめた ほし ${stars} / ${MAX_STARS}`}><span aria-hidden="true">★</span> {stars} / {MAX_STARS}</p>}
-      <p className={styles.titleFoot}><span>じゅうじで いどう、</span><span>ボンボタンで ボンを おいて</span><span>ブロックと てきを ドカーン！</span></p>
     </div>
   </main>
 }

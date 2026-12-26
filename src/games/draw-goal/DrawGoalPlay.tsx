@@ -200,7 +200,6 @@ function Board({ index, back, next }: { index: number; back: () => void; next: (
       <button disabled={!lines.length || status === 'scored' || status === 'goal'} onClick={() => { gesture.current = null; setPreview([]); world.current?.undo(); setLines(world.current?.lines.map(l => l.points) ?? []); setStatus('ready'); setNotice('') }}>↶ 1ぽん もどす</button>
       <button disabled={status === 'scored' || status === 'goal'} onClick={() => { primeAudio(); reset(false); world.current?.start(); setStatus('running') }}>{status === 'ready' ? '▶ スタート' : '▶ もういちど'}</button>
     </div>
-    <p className={styles.tip}>せんを かいたら ▶ スタート！</p>
   </main></GamePlaySurface>
 }
 
@@ -213,7 +212,5 @@ export default function DrawGoalPlay() {
     <GameBackButton to="/" />
     <h1>かいてゴール！</h1><p>せんを かいて、ボールを ゴールへ！</p>
     <div className={styles.stageGrid}>{STAGES.map((s, i) => <button key={s.name} aria-label={`${i + 1} ${s.name}${progress[i] ? ` クリアずみ ほし ${progress[i]}こ` : ''}`} onClick={() => { primeAudio(); setIndex(i) }}><span>{i + 1}</span>{s.name}<StageClearBadge stars={progress[i] ?? 0} /></button>)}</div>
-    <p>せんは そのまま みちに なるよ。<br />なんぼんでも かいてから、スタートで ボールが うごくよ。</p>
-    <p className={styles.legend}><span>★ ほしを ひろおう</span><span>💨 かぜで ふわり</span><span>🌀 ワープで ひとっとび</span></p>
   </main>
 }

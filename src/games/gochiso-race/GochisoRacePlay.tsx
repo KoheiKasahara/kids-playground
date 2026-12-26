@@ -470,10 +470,8 @@ function AnimalSelect({ current, onPick }: { current: AnimalId | null; onPick: (
     <header className={styles.selectHeader}>
       <TitleArt />
       <h1>{TITLE}</h1>
-      <p>ジャンプ・すべる・バリアで ごちそうを あつめよう！</p>
     </header>
     <h2 className={styles.selectTitle}>はしる どうぶつを えらぼう</h2>
-    <p className={styles.traitHelp}>とくいわざが すこし ちがうよ。すきな どうぶつで あそぼう！</p>
     <ul className={styles.animalGrid} aria-label="どうぶつを えらぶ">
       {ANIMALS.map(animal => <li key={animal.id}>
         <button type="button" className={styles.animalCard} data-current={animal.id === current || undefined}
@@ -500,8 +498,6 @@ function CourseSelect({ animal, progress, onPick, onBack }: { animal: AnimalId; 
       </div>
       <p className={styles.traitHelp}>{traitOf(animal).label}：{traitOf(animal).detail}</p>
       <h1>{TITLE}</h1>
-      <p className={styles.traitHelp}>↑ ジャンプ（2かい）・↓ すべる・🛡 バリア（→ / D）<br />バリアは はちを ふせぐよ。5びょうで また つかえる！<br />あなは ジャンプ、トンネルは すべろう。</p>
-      <p className={styles.rule}>ごちそうの てんすう ＋ さきに ゴールで <b>+{GOAL_BONUS}てん</b>。ごうけいが おおい ほうの かち！</p>
       <p className={styles.totalStars} aria-label={`あつめた ほし ${total} / ${COURSES.length * 3}`}>★ {total} / {COURSES.length * 3}</p>
     </header>
     <h2 className={styles.selectTitle}>コースを えらぼう</h2>

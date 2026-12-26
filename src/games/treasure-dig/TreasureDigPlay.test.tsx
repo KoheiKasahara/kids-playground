@@ -123,6 +123,6 @@ test('ステージ一覧には 11めんと あそびかたが ならぶ', () => 
   render(<MemoryRouter><TreasureDigPlay /></MemoryRouter>)
   expect(screen.getByRole('heading', { name: 'ざくざく たからほり' })).toBeVisible()
   expect(screen.getAllByRole('button', { name: /^\d+ / })).toHaveLength(STAGES.length)
-  expect(screen.getByText('⛏️ ほる')).toBeVisible()
+  expect(screen.getByText('すなを ほって たからを あつめよう！')).toBeVisible()
   expect(frames.size).toBe(0)
 })

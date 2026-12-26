@@ -4,7 +4,7 @@
 .page :where(button:not([data-game-back-button])) { color: inherit; font: inherit; }
 .page button:focus-visible, .page a:focus-visible, .page summary:focus-visible { outline: 3px solid #ddf796; outline-offset: 4px; }
 .page button:disabled { cursor: default; opacity: .45; }
-.header { display: flex; align-items: center; gap: 18px; min-height: 48px; }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 48px; }
 .brand { color: #b1c5ba; letter-spacing: .15em; font-size: 11px; font-weight: 800; flex: 1; }
 .smallButton { border: 1px solid #4c6268; background: #1e323b; padding: 10px 14px; min-height: 44px; border-radius: 9px; font-size: 12px !important; font-weight: 700 !important; }
 .smallButton[aria-pressed='true'] { border-color: #a8c986; }

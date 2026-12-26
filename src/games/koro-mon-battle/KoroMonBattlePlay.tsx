@@ -389,7 +389,7 @@ export default function KoroMonBattlePlay() {
         <button type="button" className={`${styles.toggle} ${save.easy ? styles.choiceOn : ''}`} aria-pressed={save.easy}
           onClick={() => { tap(); updateSave({ easy: !save.easy }) }}>
           <b>かんたん せってい：{save.easy ? 'オン' : 'オフ'}</b>
-          <small>きまりやすさを ★で 見せる・ダイスは あんてい・おなじ ワザを つづけて つかえる</small>
+          <small>★で わかりやすい・あんてい</small>
         </button>
         <button type="button" className={styles.primary} onClick={() => { tap(); setPicked(setup.player); setScreen('pickMe') }}>はじめる</button>
       </section>

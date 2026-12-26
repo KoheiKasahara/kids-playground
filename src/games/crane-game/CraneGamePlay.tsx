@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { primeAudio } from '../../audio/sound'
 import { BIN, CHUTE, CRANE_MACHINES, findMachine } from './craneMachines'
 import { craneSound, type CraneSoundKind } from './craneSound'
@@ -35,6 +36,7 @@ export default function CraneGamePlay() {
   const [machineId, setMachineId] = useState(CRANE_MACHINES[0]!.id)
   const machine = useMemo(() => findMachine(machineId) ?? CRANE_MACHINES[0]!, [machineId])
   const [phase, setPhase] = useState<'select' | 'play'>('select')
+  useGameIntroPlaying(phase === 'play')
   const [view, setView] = useState<CraneView>('front')
   const [zoom, setZoom] = useState(1)
   const [round, setRound] = useState(0)

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { playKomaBattleStartSound, primeAudio } from '../../utils/quizSound'
 import {
   KOMA_COLOR_CONFIGS,
@@ -41,6 +42,7 @@ function soloMessage(reason: KomaDefeatReason): string {
 
 export default function KomaBattlePlay() {
   const [phase, setPhase] = useState<Phase>('select')
+  useGameIntroPlaying(phase !== 'select')
   const [fieldId, setFieldId] = useState<KomaFieldId>(DEFAULT_KOMA_FIELD_ID)
   // プレイヤー枠ごとに選ぶ。再戦ではこの値をそのまま使い、明示的な変更まで保持する。
   const [selectedTypes, setSelectedTypes] = useState<[KomaTypeId, KomaTypeId]>([

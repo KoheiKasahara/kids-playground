@@ -95,7 +95,7 @@ function FoldingDesk({ template, color, sound, toggleSound, onBack, onComplete, 
           {finished && <div className={styles.confetti} aria-hidden="true">{Array.from({ length: 16 }, (_, index) =>
             <i key={index} style={{ '--piece': index, '--confetti-color': PAPER_COLORS[index % PAPER_COLORS.length].main } as CSSProperties} />)}</div>}
         </div>
-        <span className={styles.deskLabel} aria-hidden="true">{finished ? '✦ じぶんで つくったよ ✦' : 'ぱたん、と おってみよう'}</span>
+        {finished && <span className={styles.deskLabel} aria-hidden="true">✦ じぶんで つくったよ ✦</span>}
       </div>
       <section className={styles.guide} aria-label="おりがみの じゅんばん">
         <div className={styles.progress} role="progressbar" aria-label="おった かず" aria-valuemin={0} aria-valuemax={total} aria-valuenow={state.step}>
@@ -110,7 +110,7 @@ function FoldingDesk({ template, color, sound, toggleSound, onBack, onComplete, 
             dispatch({ type: 'reset' })
           }}>もういちど おる <span aria-hidden="true">↻</span></button>
           <button type="button" className={styles.secondary} onClick={onBack}>ほかの おりがみ</button>
-        </> : <p className={styles.hint}><span aria-hidden="true">☝</span> ひかる ところを タップ<br /><small>ゆっくりで だいじょうぶ</small></p>}
+        </> : <p className={styles.hint}><span aria-hidden="true">☝</span> ひかる ところを タップ</p>}
       </section>
     </div>
   </main></GamePlaySurface>
@@ -153,9 +153,7 @@ export default function OrigamiPlay() {
     <div className={styles.selectionBody}>
       <div className={styles.welcome}>
         <PaperMark />
-        <p className={styles.eyebrow}>おって、あそんで、できあがり。</p>
         <h2 ref={selectionHeading} tabIndex={-1}>なにを おろう？</h2>
-        <p>いちまいの かみが、たからものに。</p>
       </div>
       <fieldset className={styles.palette}>
         <legend>かみの いろ</legend>
@@ -183,7 +181,6 @@ export default function OrigamiPlay() {
         <span className={styles.cardArrow} aria-hidden="true">↗</span>
         <StageClearBadge stars={progress[template.id] ?? 0} corner />
       </button>)}</div>
-      <p className={styles.selectionHint}><span aria-hidden="true">☝</span> すきな おりがみを タップしてね</p>
     </div>
   </main>
 }
