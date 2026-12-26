@@ -2,13 +2,13 @@ import { height, neighbors, paint, settle, size, type Tile } from './world'
 
 const center = (size - 1) / 2
 export function butterfly() {
-  return { x: center, z: center, altitude: 5, perch: 0, cooldown: 0, last: -1, phase: 0, flee: 0 }
+  return { x: center, z: center, altitude: 5, perch: 0, cooldown: 0, last: -1, phase: 0, flee: 0, sleep: 0, awake: 20 }
 }
 export type Butterfly = ReturnType<typeof butterfly>
 type Garden = { world: Tile[], bug: Butterfly | null }
 
 export function flutter(bug: Butterfly) {
-  return { ...bug, flee: 12, perch: 0, phase: bug.phase + Math.PI }
+  return { ...bug, sleep: 0, awake: 50, flee: 12, perch: 0, phase: bug.phase + Math.PI }
 }
 
 function sow(world: Tile[], i: number) {
@@ -16,13 +16,22 @@ function sow(world: Tile[], i: number) {
     const t = world[j]
     return !t.plant && !t.water && !t.stone && Math.abs(t.sand - world[i].sand) <= 1
   }).sort((a, b) => world[b].moisture - world[a].moisture)
-  return sites.slice(0, 2).reduce((tiles, j) => paint(tiles, j, 'seed'), world)
+  return sites.slice(0, 2).reduce((tiles, j) => paint(tiles, j, world[i].tulip ? 'tulip' : 'seed'), world)
 }
 
-export function advance(garden: Garden): Garden {
+export function advance(garden: Garden, night = false): Garden {
   let world = settle(garden.world)
   if (!garden.bug) return world === garden.world ? garden : { world, bug: null }
   const bug = { ...garden.bug }
+  const below = Math.round(bug.z) * size + Math.round(bug.x)
+  if (night && !bug.awake && !world[below].stone && !world[below].water) {
+    bug.perch = 0
+    bug.altitude = Math.max(height(world[below]) + 1.2, bug.altitude - 0.55)
+    if (++bug.sleep >= 40) { bug.sleep = 0; bug.awake = 65 }
+    return { world, bug }
+  }
+  bug.sleep = 0
+  if (night && bug.awake) bug.awake--
   bug.cooldown = Math.max(0, bug.cooldown - 1)
   const blooming = (i: number) => world[i]?.plant === 'flower' && !world[i].water
   if (bug.perch && blooming(bug.last)) {

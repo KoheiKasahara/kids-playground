@@ -1,4 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import { Animals, Crow, Snooze } from './Animals'
+import type { Garden, Animal } from './garden'
 import type { Butterfly } from './butterfly'
 import { height, rotate, size, stepMs, type Tile } from './world'
 import { observeGameActivity } from '../../utils/gameActivity'
@@ -32,7 +34,11 @@ const Column = memo(function Column({ tile, position, index }: { tile: Tile, pos
       {tile.plant && !tile.water && <g>
         <ellipse rx="9" ry="4" fill="#72431c" opacity=".22"/>
         {tile.growth > 2 && <path fill="#329458" d="M0 0Q-13 -1 -11 -10Q-3 -11 0 -4Q5 -13 12 -9Q11 0 0 0"/>}
-        {tile.plant === 'flower' && <>
+        {tile.plant === 'flower' && tile.tulip && <>
+          <path stroke="#308451" strokeWidth="3" d="M0 0V-18"/>
+          <path fill="#ee184b" d="M-10 -28L-5 -22L0 -30L5 -22L10 -28Q12 -11 0 -12Q-12 -11 -10 -28"/>
+        </>}
+        {tile.plant === 'flower' && !tile.tulip && <>
           <path stroke="#308451" strokeWidth="3" d="M0 0V-18"/>
           <g transform="translate(0 -19)" fill={['#ff5986','#fff','#ff8148'][index % 3]}>
             {[0,72,144,216,288].map(a => <circle key={a} transform={`rotate(${a})`} cy="-7" r="5.5"/>)}
@@ -60,7 +66,8 @@ function Visitor({ bug, turns, scare }: { bug: Butterfly, turns: number, scare?:
     {bug.perch > 0 && Array.from({ length: 8 }, (_, i) =>
       <circle key={i} transform={`rotate(${45*i})`} cy={-12 - (12-bug.perch)*2}
         r="3" fill="#ffe261" stroke="#e89526" opacity={bug.perch/12} pointerEvents="none"/>)}
-    <g className={styles.wings}>
+    {bug.sleep > 0 && <Snooze/>}
+    <g className={bug.sleep ? undefined : styles.wings}>
       {[-1, 1].map(side => <g key={side} transform={`scale(${side} 1)`}>
         <path fill="#aa80ff" stroke="#4b3174" strokeWidth="2"
           d="M0 1C9 -21 29 -18 16 0C26 12 8 19 0 4Z"/>
@@ -73,10 +80,13 @@ function Visitor({ bug, turns, scare }: { bug: Butterfly, turns: number, scare?:
   </g>
 }
 
-export default function Board({ world, turns, draw, pouring, watering, model, bug, scare }: {
-  bug?: Butterfly | null, scare?: () => void
+export default function Board({ world, turns, draw, pouring, watering, model, garden, tap, scare }: {
+  garden?: Garden, tap?: (a: Animal) => void, scare?: () => void
   world: Tile[], turns: number, model?: boolean, pouring?: boolean, watering?: boolean, draw?: (i: number) => void
 }) {
+  const bug = garden?.bug
+  const [cursor, point] = useState(112)
+  const [keyboard, showCursor] = useState(false)
   const stroke = useRef<{ id: number, last: number } | null>(null)
   const grains = useRef<SVGGElement>(null)
   const [held, hold] = useState(false)
@@ -115,7 +125,26 @@ export default function Board({ world, turns, draw, pouring, watering, model, bu
     if (stroke.current) pour(stroke.current.last)
   }, held && pouring ? 165 : held && watering ? 450 : null)
   return <svg className={styles.board} viewBox="-253 -116 506 452" aria-label="すなば" role="img"
+    tabIndex={draw ? 0 : undefined} onBlur={() => showCursor(false)}
+    onKeyDown={e => {
+      if (!draw) return
+      const offsets: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -size, ArrowDown: size }
+      const delta = offsets[e.key]
+      if (delta) {
+        const next = cursor + delta
+        if (next >= 0 && next < world.length && Math.abs(next%size - cursor%size) <= 1) point(next)
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        const i = rotate(cursor, turns)
+        const animal = garden?.animals.find(a => a.cell === i)
+        if (bug && Math.round(bug.z)*size + Math.round(bug.x) === i) scare?.()
+        else if (animal) tap?.(animal)
+        else pour(i)
+      } else return
+      e.preventDefault()
+      showCursor(true)
+    }}
     onPointerDown={e => {
+      showCursor(false)
       if (!draw || !e.isPrimary || e.button !== 0) return
       const cell = (e.target as Element).closest('[data-cell]')
       if (!cell) return
@@ -136,8 +165,13 @@ export default function Board({ world, turns, draw, pouring, watering, model, bu
       hold(true)
       const i = Number(cell.getAttribute('data-cell'))
       if (i !== current.last) {
+        const x = current.last % size, z = Math.floor(current.last / size)
+        const dx = i % size - x, dz = Math.floor(i / size) - z
+        const steps = Math.max(Math.abs(dx), Math.abs(dz))
+        for (let k = 1; k <= steps; k++) {
+          pour(Math.round(x + dx*k/steps) + size * Math.round(z + dz*k/steps))
+        }
         current.last = i
-        pour(i)
       }
     }}
     onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
@@ -145,7 +179,11 @@ export default function Board({ world, turns, draw, pouring, watering, model, bu
       const i = rotate(position, turns)
       return <Column key={position} position={position} index={i} tile={world[i]} />
     })}</g>
+    {keyboard && <ellipse pointerEvents="none" rx="16" ry="10" fill="none" stroke="#8b2ee3" strokeWidth="4"
+      cx={(cursor % size - Math.floor(cursor / size))*16} cy={(depth(cursor) - height(world[rotate(cursor, turns)]))*10}/>}
+    {garden && tap && <Animals animals={garden.animals} world={world} turns={turns} tick={garden.tick} tap={tap}/>}
     {bug && <Visitor key={turns} bug={bug} turns={turns} scare={scare}/>}
+    {!!garden?.crow && <Crow frame={garden.crow}/>}
     <g ref={grains} pointerEvents="none"/>
   </svg>
 }

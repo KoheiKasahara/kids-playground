@@ -40,3 +40,26 @@ it('rotates, resets and releases its simulation when leaving and re-entering', (
   click('あそぶ！')
   expect(vi.getTimerCount()).toBe(before + 1)
 })
+
+it('adds one of each animal, toggles night and pauses, draws with keys and resumes on shake', () => {
+  vi.useFakeTimers()
+  render(<MemoryRouter><Play /></MemoryRouter>)
+  const button = (name: string) => screen.getByRole('button', { name })
+  const click = (name: string) => fireEvent.click(button(name))
+  click('あそぶ！')
+  const board = screen.getByRole('img', { name: 'すなば' })
+  for (const name of ['カニ', 'ヤドカリ', 'カメ']) {
+    click(name)
+    expect(button(name)).toBeDisabled()
+  }
+  expect(board.querySelectorAll('[data-animal]')).toHaveLength(3)
+  click('よる')
+  expect(button('よる')).toHaveAttribute('aria-pressed', 'true')
+  click('とめる')
+  click('チューリップ')
+  fireEvent.keyDown(board, { key: 'ArrowLeft' })
+  fireEvent.keyDown(board, { key: 'Enter' })
+  expect(board.querySelector('[data-cell="111"] ellipse')).toBeTruthy()
+  click('ゆらす')
+  expect(button('とめる')).toHaveAttribute('aria-pressed', 'false')
+})

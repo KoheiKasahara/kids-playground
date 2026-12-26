@@ -1,8 +1,8 @@
 export const size = 15
 export const stepMs = 150
 export const bloomSteps = 24
-export type Tool = 'sand' | 'water' | 'stone' | 'seed' | 'erase'
-export type Tile = { sand: number, stone: number, water: number, moisture: number, growth: number, plant: 'seed' | 'flower' | null }
+export type Tool = 'sand' | 'water' | 'stone' | 'seed' | 'tulip' | 'erase'
+export type Tile = { sand: number, stone: number, water: number, moisture: number, growth: number, tulip?: boolean, plant: 'seed' | 'flower' | null }
 
 export function createWorld(demo = false): Tile[] {
   return Array.from({ length: size ** 2 }, (_, i) => {
@@ -29,17 +29,25 @@ export function neighbors(i: number) {
     .filter(j => j >= 0 && j < size ** 2)
 }
 
-export function paint(world: Tile[], i: number, tool: Tool) {
+export function paint(world: Tile[], i: number, tool: Tool, wide = false) {
   const next = world.slice()
-  for (const j of tool === 'sand' ? [i, ...neighbors(i)] : [i]) {
+  const seed = tool === 'seed' || tool === 'tulip'
+  const brush = new Set([i])
+  if (!seed && (wide || tool === 'sand')) {
+    for (const j of neighbors(i)) {
+      brush.add(j)
+      if (wide && tool === 'sand') neighbors(j).forEach(k => brush.add(k))
+    }
+  }
+  for (const j of brush) {
     const t = next[j] = { ...world[j] }
     if (tool === 'erase') {
       if (t.plant) { t.plant = null; t.growth = 0 }
       else if (t.water) t.water = Math.max(0, t.water - 1)
       else if (t.stone) t.stone--
       else if (t.sand) t.sand = Math.max(0, t.sand - 1)
-    } else if (tool === 'seed') {
-      if (!t.stone && !t.water && !t.plant) t.plant = 'seed'
+    } else if (seed) {
+      if (!t.stone && !t.water && !t.plant) { t.plant = 'seed'; t.tulip = tool === 'tulip' }
     } else if (height(t) + (tool === 'sand' ? 0.25 : 1) <= 8) {
       if (tool === 'water') {
         t.water++
