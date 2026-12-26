@@ -124,6 +124,14 @@ function createScene(canvas: HTMLCanvasElement) {
       const open = Math.max(0, (progress - 0.625) / 0.375)
       if (!open) return
       y += stem
+      if (tile.tulip) {
+        for (let k = 0; k < 5; k++) {
+          const angle = k * Math.PI * 2 / 5
+          piece(plants, k % 2 ? '#ff5268' : '#ec1847', x + Math.cos(angle)*0.23*open,
+            y + 0.22*open, z + Math.sin(angle)*0.23*open, 0.39*open, 0.76*open, 0.39*open)
+        }
+        return
+      }
       const color = ['#ff5285','#fff9ed','#ff7933'][rotate(i, turns) % 3]
       for (let k = 0; k < 6; k++) {
         const angle = k * Math.PI / 3
