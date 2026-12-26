@@ -69,6 +69,26 @@ describe('カブクワ バトル', () => {
     expect(battle()!.cheerTicks).toBeGreaterThan(0)
   })
 
+  test('スローを 切り替えても 同じ対戦が 半速・通常速度で 続く', () => {
+    renderGame()
+    chooseHerculesVsCaucasus()
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    advance(.1)
+    const match = battle()!
+    const toggle = screen.getByRole('button', { name: 'スロー', pressed: false })
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    const start = match.stateT
+    advance(.4)
+    expect(match.stateT - start).toBeCloseTo(.2, 1)
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    const resumed = match.stateT
+    advance(.4)
+    expect(match.stateT - resumed).toBeCloseTo(.4, 1)
+    expect(battle()).toBe(match)
+  })
+
   test('ずかんで えらんだ むしの とくいわざと ほかの わざを みられる', () => {
     renderGame()
     // ふだんは ちいさく たたんで あり、「くわしく」で ひらく。
