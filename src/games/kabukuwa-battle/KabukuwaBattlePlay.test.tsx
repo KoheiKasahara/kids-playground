@@ -72,7 +72,7 @@ describe('カブクワ バトル', () => {
   test('スローを 切り替えても 同じ対戦が 半速・通常速度で 続く', () => {
     renderGame()
     chooseHerculesVsCaucasus()
-    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（うえから みる）' }))
+    fireEvent.click(screen.getByRole('button', { name: 'きりかぶ どひょう（ななめから みる）' }))
     advance(.1)
     const match = battle()!
     const toggle = screen.getByRole('button', { name: 'スロー', pressed: false })
