@@ -364,6 +364,18 @@ export const MATERIALS = [
   { id: 'train', cart: true, label: 'でんしゃ', color: '#ece6d2', emoji: '🚃', width: 0.92, height: 0.86, passable: true },
   { id: 'crossing_gate', label: 'ふみきり', color: '#f3f0ea', emoji: '🚧', height: 1, passable: true },
   { id: 'crossing_gate_down', label: 'しまった ふみきり', color: '#e0463a', emoji: '🚧', height: 1, tall: true, glow: true, hidden: true, pickAs: 'crossing_gate' },
+  { id: 'switch', label: 'スイッチ', color: '#975367', emoji: '🔘' },
+  { id: 'switch_on', label: 'オン', color: '#29c994', emoji: '🔘', hidden: true, pickAs: 'switch' },
+  { id: 'wire', label: 'でんせん', color: '#794338', emoji: '🔌' },
+  { id: 'wire_on', label: 'ひかる でんせん', color: '#ff7233', emoji: '🔌', hidden: true, pickAs: 'wire' },
+  { id: 'bulb', label: 'でんき', color: '#67758e', emoji: '🔦' },
+  { id: 'bulb_on', label: 'ついた でんき', color: '#ffce65', emoji: '🔦', glow: true, hidden: true, pickAs: 'bulb' },
+  { id: 'bulb_red', label: 'あかライト', color: '#984753', emoji: '🔴' },
+  { id: 'bulb_red_on', label: 'ついた あかライト', color: '#ff4656', emoji: '🔴', glow: true, hidden: true, pickAs: 'bulb_red' },
+  { id: 'bulb_green', label: 'みどりライト', color: '#367b5e', emoji: '🟢' },
+  { id: 'bulb_green_on', label: 'ついた みどりライト', color: '#43f28f', emoji: '🟢', glow: true, hidden: true, pickAs: 'bulb_green' },
+  { id: 'bulb_blue', label: 'あおライト', color: '#385e96', emoji: '🔵' },
+  { id: 'bulb_blue_on', label: 'ついた あおライト', color: '#479fff', emoji: '🔵', glow: true, hidden: true, pickAs: 'bulb_blue' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -426,7 +438,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'cod', 'salmon', 'tropical_fish', 'cooked_cod', 'cooked_salmon', 'honeycomb', 'carrot', 'potato',
     'beetroot', 'sugar', 'pumpkin_pie'] },
   { id: 'gadgets', label: 'しかけ', emoji: '✨', items: ['workbench', 'note', 'musicbox', 'bell', 'bomb', 'fireworks', 'portal', 'gift', 'dragon_egg',
-    'furnace', 'charcoal', 'redstone_wire', 'lever', 'redstone_lamp', 'redstone_block', 'copper_bulb', 'rail',
+    'furnace', 'charcoal', 'redstone_wire', 'lever', 'switch', 'wire', 'bulb', 'bulb_red', 'bulb_green', 'bulb_blue', 'redstone_lamp', 'redstone_block', 'copper_bulb', 'rail',
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',
@@ -1076,6 +1088,9 @@ export function eatFood(world: World, p: Position): Changes {
 
 export function toggleLever(world: World, at: Position): Changes {
   const material = world.materialAt(at)
+  if (material === 'switch' || material === 'switch_on') {
+    return world.change(write => write(at, materialCode(material === 'switch' ? 'switch_on' : 'switch')))
+  }
   if (material !== 'lever' && material !== 'lever_on') return []
   return world.change(write => write(at, materialCode(material === 'lever' ? 'lever_on' : 'lever')))
 }

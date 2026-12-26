@@ -900,6 +900,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         }
         commit(toggleLamps(world, position), farm, 'select', touched === 'lamp' ? '💡 あかりを けしたよ' : '💡 あかりを つけたよ')
         return
+      case 'switch':
+      case 'switch_on':
+        commit(toggleLever(world, position), farm, 'select', touched === 'switch' ? '🔘 オン！' : '🔘 オフ！')
+        return
       case 'lever':
       case 'lever_on':
         commit(toggleLever(world, position), farm, 'select', touched === 'lever' ? '🎚️ オン！' : '🎚️ オフ！')
@@ -1378,6 +1382,10 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     }
     const ground = { ...next, y: next.y - 1 }
     const underfoot = world.materialAt(ground)
+    if (underfoot === 'switch' || underfoot === 'switch_on') {
+      commit(toggleLever(world, ground), farm, 'select', underfoot === 'switch' ? '🔘 オン！' : '🔘 オフ！')
+      return
+    }
     // ワープに のると つぎの ワープへ とぶ（ワープの うえを あるいている あいだは とばない）
     if (underfoot === 'portal' && world.materialAt({ ...walker, y: walker.y - 1 }) !== 'portal') {
       warp(ground)

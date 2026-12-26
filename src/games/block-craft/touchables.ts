@@ -9,6 +9,8 @@ const PICK_UP: readonly Material[] = ['spyglass', 'compass', 'archaeology_brush'
 const ALWAYS: Partial<Record<Material, string>> = {
   workbench: '🛠️ クラフト',
   loom: '🧵 はたおり',
+  switch: '🔘 タッチか のって オン・オフ',
+  switch_on: '🔘 タッチか のって オン・オフ',
   lever: '🎚️ オン・オフ',
   lever_on: '🎚️ オン・オフ',
   bed: '🛏️ ねる',
