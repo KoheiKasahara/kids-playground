@@ -62,6 +62,27 @@ test('どの機体でも自分以外の全機体が対戦相手になる', () =>
   }
 })
 
+test('円形リングを縦1列ではなく横方向にも広く旋回して動く', () => {
+  const match = createMatch([1, 3])
+  try {
+    const maxAbsX = [0, 0]
+    const angles = new Set<number>()
+    for (let i = 0; i < 240 && !match.result(); i++) {
+      match.tick()
+      match.cars.forEach((car, idx) => {
+        const p = car.body.translation()
+        maxAbsX[idx] = Math.max(maxAbsX[idx], Math.abs(p.x))
+        if (idx === 0) angles.add(Math.floor(((Math.atan2(p.z, p.x) + Math.PI) / (Math.PI * 2)) * 8))
+      })
+    }
+    expect(maxAbsX[0]).toBeGreaterThan(1.4)
+    expect(maxAbsX[1]).toBeGreaterThan(1.4)
+    expect(angles.size).toBeGreaterThanOrEqual(3)
+  } finally {
+    match.free()
+  }
+})
+
 for (const player of bugs.keys()) {
   for (const cpu of bugs.keys()) {
     if (player === cpu) continue
