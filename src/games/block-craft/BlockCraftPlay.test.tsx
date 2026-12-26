@@ -2471,3 +2471,32 @@ it('outlines the tapped block, pops edits, and names what a walker is aiming at'
   tap({ ...table, y: 2 })
   expect(document.querySelector(`.${styles.swing}`)).not.toBeNull()
 })
+
+it('switches a wired light and undoes the entire circuit in one tap', async () => {
+  const user = await startCrafted()
+  for (const [index, name] of ['スイッチ', 'でんせん', 'でんき'].entries()) {
+    await choose(user, name)
+    tap({ x: 7 + index, y: 2, z: 8 })
+  }
+  const parts = () => [7, 8, 9].map(x => world().materialAt({ x, y: 3, z: 8 }))
+  tap({ x: 7, y: 3, z: 8 })
+  expect(parts()).toEqual(['switch_on', 'wire_on', 'bulb_on'])
+  expect(screen.getByRole('status')).toHaveTextContent('オン！')
+  await user.click(screen.getByRole('button', { name: /もどす/ }))
+  expect(parts()).toEqual(['switch', 'wire', 'bulb'])
+})
+
+it('opens a doorway by stepping on a floor switch', async () => {
+  const placed = createWorld()
+  editWorld(placed, { x: 9, y: 2, z: 8 }, 'switch', 'paint')
+  editWorld(placed, { x: 10, y: 2, z: 8 }, 'wire', 'paint')
+  editWorld(placed, { x: 10, y: 3, z: 8 }, 'iron_door', 'paint')
+  const user = await start(placed)
+  scene.api.current = api()
+  await user.click(screen.getByRole('button', { name: 'あるく' }))
+  const forward = screen.getByRole('button', { name: 'まえへ すすむ' })
+  await user.click(forward)
+  expect(world().materialAt({ x: 10, y: 3, z: 8 })).toBe('iron_door_open')
+  await user.click(forward)
+  expect(scene.options.walker).toEqual({ x: 10, y: 3, z: 8 })
+})

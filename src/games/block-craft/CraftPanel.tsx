@@ -71,7 +71,12 @@ export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat
     onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
     <div className={styles.craftBody}>
       <div className={styles.craftColumn}>
-        <p className={styles.craftTitle}>🛠️ ざいりょうを ならべて つくろう！</p>
+        <p className={styles.craftTitle}>{
+          result === 'switch' ? '🔘 タッチか のって オン・オフ'
+            : result === 'wire' ? '🔘 スイッチと でんきを つなごう'
+              : result?.startsWith('bulb') ? '🔌 スイッチの となりに おこう'
+                : '🛠️ ざいりょうを ならべて つくろう！'
+        }</p>
         <div className={styles.craftTable}>
           {Array.from({ length: CRAFT_SLOTS }, (_, i) => {
             const material = slots[i]
