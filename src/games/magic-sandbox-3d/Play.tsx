@@ -5,8 +5,9 @@ import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { useSoundToggle } from '../../audio/useSoundToggle'
 import { primeAudio } from '../../audio/sound'
 import { useGameInterval } from '../../utils/useGameInterval'
+import { advance, butterfly, flutter, type Butterfly } from './butterfly'
 import Board from './Board'
-import { createWorld, paint, settle, stepMs, type Tool } from './world'
+import { createWorld, paint, stepMs, type Tool } from './world'
 import { pop, trickle } from './sounds'
 import styles from './Play.module.css'
 
@@ -20,8 +21,8 @@ const tools = [
 ] as const
 const example = createWorld(true)
 
-function Stage({ world, turns, draw, tool }: {
-  world: ReturnType<typeof createWorld>, turns: number, draw?: (i: number) => void, tool?: Tool
+function Stage({ world, turns, draw, tool, bug, scare }: {
+  world: ReturnType<typeof createWorld>, turns: number, draw?: (i: number) => void, tool?: Tool, bug?: Butterfly | null, scare?: () => void
 }) {
   const [model, showModel] = useState(true)
   const fallback = useCallback(() => showModel(false), [])
@@ -29,20 +30,20 @@ function Stage({ world, turns, draw, tool }: {
     {model && <Suspense fallback={<p>よみこみちゅう…</p>}>
       <Model world={world} turns={turns} unavailable={fallback}/>
     </Suspense>}
-    <Board model={model} world={world} turns={turns} draw={draw} pouring={tool === 'sand'} watering={tool === 'water'}/>
+    <Board bug={bug} scare={scare} model={model} world={world} turns={turns} draw={draw} pouring={tool === 'sand'} watering={tool === 'water'}/>
   </div>
 }
 
 function Garden({ back }: { back: () => void }) {
-  const [world, setWorld] = useState(() => createWorld())
+  const [{ world, bug }, update] = useState(() => ({ world: createWorld(), bug: null as Butterfly | null }))
   const [turns, setTurns] = useState(0)
   const [tool, select] = useState<Tool>('sand')
   const [sound, toggle] = useSoundToggle()
   const dialog = useRef<HTMLDialogElement>(null)
   const last = useRef(-Infinity)
-  useGameInterval(() => setWorld(settle), stepMs)
+  useGameInterval(() => update(advance), stepMs)
   function draw(i: number) {
-    setWorld(w => paint(w, i, tool))
+    update(g => ({ ...g, world: paint(g.world, i, tool) }))
     if (performance.now() - last.current > 110) {
       last.current = performance.now()
       if (tool === 'sand') trickle()
@@ -54,13 +55,18 @@ function Garden({ back }: { back: () => void }) {
       <button aria-label="おと" aria-pressed={sound} onClick={toggle}>{sound ? '🔊' : '🔇'}</button>
     </header>
     <section>
-      <Stage world={world} turns={turns} draw={draw} tool={tool}/>
+      <Stage world={world} turns={turns} draw={draw} tool={tool} bug={bug}
+        scare={() => update(g => ({ ...g, bug: g.bug && flutter(g.bug) }))}/>
       <div className={styles.panel}>
         <p>{tools.find(t => t[0] === tool)?.[3]}</p>
         <div className={styles.tools}>
           {tools.map(([key, icon, label]) => <button key={key} aria-pressed={key === tool} onClick={() => select(key)}>
             <span aria-hidden="true">{icon}</span>{label}
           </button>)}
+          <button aria-label="ちょうちょ" disabled={!!bug} onClick={() => {
+            update(g => ({ ...g, bug: butterfly() }))
+            pop()
+          }}><span aria-hidden="true">🦋</span>ちょう</button>
         </div>
         <div className={styles.actions}>
           <button onClick={() => setTurns(t => (t + 1) % 4)}>↶ まわす</button>
@@ -73,7 +79,7 @@ function Garden({ back }: { back: () => void }) {
       <p>ぜんぶ けす？</p>
       <form method="dialog">
         <button>まだ あそぶ</button>
-        <button onClick={() => setWorld(createWorld())}>けすよ</button>
+        <button onClick={() => update({ world: createWorld(), bug: null })}>けすよ</button>
       </form>
     </dialog>
   </main>

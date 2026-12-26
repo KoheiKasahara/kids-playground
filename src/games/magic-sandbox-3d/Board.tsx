@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { height, rotate, size, type Tile } from './world'
+import type { Butterfly } from './butterfly'
+import { height, rotate, size, stepMs, type Tile } from './world'
 import { observeGameActivity } from '../../utils/gameActivity'
 import { useGameInterval } from '../../utils/useGameInterval'
 import styles from './Play.module.css'
@@ -43,7 +44,37 @@ const Column = memo(function Column({ tile, position, index }: { tile: Tile, pos
   </g>
 })
 
-export default function Board({ world, turns, draw, pouring, watering, model }: {
+function Visitor({ bug, turns, scare }: { bug: Butterfly, turns: number, scare?: () => void }) {
+  let { x, z } = bug
+  for (let n = 0; n < turns; n++) [x, z] = [z, size - 1 - x]
+  const y = Math.max(-94, (x + z - bug.altitude) * 10)
+  return <g data-butterfly="" style={{
+    transform: `translate(${(x-z)*16}px, ${y}px)`,
+    transition: `transform ${stepMs}ms linear`, cursor: 'pointer',
+  }} onPointerDown={e => {
+    if (!e.isPrimary || e.button !== 0) return
+    e.stopPropagation()
+    scare?.()
+  }}>
+    <circle r="21" fill="transparent"/>
+    {bug.perch > 0 && Array.from({ length: 8 }, (_, i) =>
+      <circle key={i} transform={`rotate(${45*i})`} cy={-12 - (12-bug.perch)*2}
+        r="3" fill="#ffe261" stroke="#e89526" opacity={bug.perch/12} pointerEvents="none"/>)}
+    <g className={styles.wings}>
+      {[-1, 1].map(side => <g key={side} transform={`scale(${side} 1)`}>
+        <path fill="#aa80ff" stroke="#4b3174" strokeWidth="2"
+          d="M0 1C9 -21 29 -18 16 0C26 12 8 19 0 4Z"/>
+        <path fill="#71edff" d="M4 0Q16 -16 16 -6Q15 0 4 0"/>
+        <circle cx="11" cy="6" r="3" fill="#ffeb9d"/>
+      </g>)}
+    </g>
+    <path d="M-6 -12Q0 -9 0 -3Q0 -9 6 -12" stroke="#412357" fill="none" strokeWidth="2"/>
+    <ellipse rx="3" ry="9" fill="#412357"/>
+  </g>
+}
+
+export default function Board({ world, turns, draw, pouring, watering, model, bug, scare }: {
+  bug?: Butterfly | null, scare?: () => void
   world: Tile[], turns: number, model?: boolean, pouring?: boolean, watering?: boolean, draw?: (i: number) => void
 }) {
   const stroke = useRef<{ id: number, last: number } | null>(null)
@@ -114,6 +145,7 @@ export default function Board({ world, turns, draw, pouring, watering, model }: 
       const i = rotate(position, turns)
       return <Column key={position} position={position} index={i} tile={world[i]} />
     })}</g>
+    {bug && <Visitor key={turns} bug={bug} turns={turns} scare={scare}/>}
     <g ref={grains} pointerEvents="none"/>
   </svg>
 }

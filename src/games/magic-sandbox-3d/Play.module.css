@@ -39,3 +39,12 @@
   .panel { gap:5px; }
   .panel p { display:none; }
 }
+.tools button:disabled { background:#e8dbff; cursor:default; }
+@media (max-width:360px) {
+  .tools { gap:3px; }
+  .tools button { padding-inline:0; font-size:12px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .wings { animation: flap 210ms ease-in-out infinite alternate; }
+}
+@keyframes flap { to { transform:scaleX(.45); } }

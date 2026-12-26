@@ -18,6 +18,9 @@ it('rotates, resets and releases its simulation when leaving and re-entering', (
   expect(board.firstElementChild?.firstElementChild).toHaveAttribute('data-cell', '0')
   click('まわす ↷')
   expect(board.firstElementChild?.firstElementChild).toHaveAttribute('data-cell', '210')
+  click('ちょうちょ')
+  expect(board.querySelector('[data-butterfly]')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'ちょうちょ' })).toBeDisabled()
   click('たね')
   const cell = board.querySelector('[data-cell="112"]')!
   Object.defineProperty(board, 'setPointerCapture', { value: vi.fn() })
@@ -30,6 +33,7 @@ it('rotates, resets and releases its simulation when leaving and re-entering', (
   dialog.addEventListener('submit', event => event.preventDefault())
   click('ぜんぶけす')
   click('けすよ')
+  expect(board.querySelector('[data-butterfly]')).toBeNull()
   expect(cell.querySelector('ellipse')).toBeNull()
   click('もどる')
   expect(vi.getTimerCount()).toBe(before)

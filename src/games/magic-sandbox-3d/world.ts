@@ -24,7 +24,7 @@ export function height(t: Tile) {
   return t.sand + t.stone + t.water
 }
 
-function neighbors(i: number) {
+export function neighbors(i: number) {
   return [i - size, i + size, ...(i % size ? [i - 1] : []), ...(i % size < size - 1 ? [i + 1] : [])]
     .filter(j => j >= 0 && j < size ** 2)
 }
