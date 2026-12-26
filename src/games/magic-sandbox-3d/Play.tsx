@@ -6,7 +6,7 @@ import { useSoundToggle } from '../../audio/useSoundToggle'
 import { primeAudio } from '../../audio/sound'
 import { useGameInterval } from '../../utils/useGameInterval'
 import Board from './Board'
-import { createWorld, paint, settle, type Tool } from './world'
+import { createWorld, paint, settle, stepMs, type Tool } from './world'
 import { pop, trickle } from './sounds'
 import styles from './Play.module.css'
 
@@ -20,17 +20,27 @@ const tools = [
 ] as const
 const example = createWorld(true)
 
+function Stage({ world, turns, draw, tool }: {
+  world: ReturnType<typeof createWorld>, turns: number, draw?: (i: number) => void, tool?: Tool
+}) {
+  const [model, showModel] = useState(true)
+  const fallback = useCallback(() => showModel(false), [])
+  return <div className={styles.stage}>
+    {model && <Suspense fallback={<p>よみこみちゅう…</p>}>
+      <Model world={world} turns={turns} unavailable={fallback}/>
+    </Suspense>}
+    <Board model={model} world={world} turns={turns} draw={draw} pouring={tool === 'sand'} watering={tool === 'water'}/>
+  </div>
+}
+
 function Garden({ back }: { back: () => void }) {
   const [world, setWorld] = useState(() => createWorld())
   const [turns, setTurns] = useState(0)
   const [tool, select] = useState<Tool>('sand')
-  const [model, showModel] = useState(false)
-  const [failed, fail] = useState(false)
-  const fallback = useCallback(() => { showModel(false); fail(true) }, [])
   const [sound, toggle] = useSoundToggle()
   const dialog = useRef<HTMLDialogElement>(null)
   const last = useRef(-Infinity)
-  useGameInterval(() => setWorld(settle), 65)
+  useGameInterval(() => setWorld(settle), stepMs)
   function draw(i: number) {
     setWorld(w => paint(w, i, tool))
     if (performance.now() - last.current > 110) {
@@ -44,17 +54,8 @@ function Garden({ back }: { back: () => void }) {
       <button aria-label="おと" aria-pressed={sound} onClick={toggle}>{sound ? '🔊' : '🔇'}</button>
     </header>
     <section>
-      <div className={styles.stage}>
-        {model && <Suspense fallback={<p>よみこみちゅう…</p>}>
-          <Model world={world} turns={turns} unavailable={fallback}/>
-        </Suspense>}
-        <Board model={model} world={world} turns={turns} draw={draw} pouring={tool === 'sand'} watering={tool === 'water'}/>
-      </div>
+      <Stage world={world} turns={turns} draw={draw} tool={tool}/>
       <div className={styles.panel}>
-        <div className={styles.actions}>
-          <button aria-pressed={!model} onClick={() => showModel(false)}>🧱 ブロック</button>
-          <button disabled={failed} aria-pressed={model} onClick={() => showModel(true)}>{failed ? '3D つかえません' : '🏝️ 3Dモデル'}</button>
-        </div>
         <p>{tools.find(t => t[0] === tool)?.[3]}</p>
         <div className={styles.tools}>
           {tools.map(([key, icon, label]) => <button key={key} aria-pressed={key === tool} onClick={() => select(key)}>
@@ -86,7 +87,7 @@ export default function Play() {
     <header><GameBackButton reserveSpace to="/"/></header>
     <h1>まほうのすなば 3D</h1>
     <p>きみだけの しまを つくろう！</p>
-    <Board world={example} turns={0}/>
+    <Stage world={example} turns={0}/>
     <button onClick={() => { primeAudio(); start(true) }}>あそぶ！</button>
   </main>
 }
