@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { primeAudio } from '../../audio/sound'
 import { createJourneyCourse, defaultRoutes, MAP_ORDER, MAPS, nextRoute, routePreview, ROUTES, TRAINS, type JourneyCourse, type JourneyRoute, type MapId, type TrainId } from './journeyModel'
 import { journeySound } from './journeySound'
@@ -35,6 +36,7 @@ export default function TrainJourneyPlay() {
   const [train, setTrain] = useState<TrainId>('bullet')
   const [routes, setRoutes] = useState<JourneyRoute[]>(() => defaultRoutes(course))
   const [phase, setPhase] = useState<'select' | 'play'>('select')
+  useGameIntroPlaying(phase === 'play')
   const [paused, setPaused] = useState(false)
   const [camera, setCamera] = useState<JourneyCamera>('overview')
   const [status, setStatus] = useState<JourneyStatus>('loading')

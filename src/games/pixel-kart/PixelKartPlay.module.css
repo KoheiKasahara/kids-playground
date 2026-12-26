@@ -160,6 +160,7 @@
   .dialog h2 { font-size: 20px; }
   .quiet { min-height: 35px; margin-top: 4px; padding: 7px; }
 }
+@media (pointer: coarse) { .controlLabel small { display: none; } }
 @media (orientation: portrait) { .selection, .race { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .courseCard { transition: none; } }
 

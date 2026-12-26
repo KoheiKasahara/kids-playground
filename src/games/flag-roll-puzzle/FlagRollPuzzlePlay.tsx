@@ -3,6 +3,7 @@ import BoardViewport from '../../components/BoardViewport'
 import BigButton from '../../components/BigButton'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import FlagBall from '../../components/flag-ball/FlagBall'
 import { findFlagBall, type FlagBallData } from '../../components/flag-ball/flagBalls'
 import { primeAudio } from '../../audio/sound'
@@ -83,6 +84,7 @@ export default function FlagRollPuzzlePlay() {
   }, [state])
   /** null はステージ選択画面。ステージを選ぶと同じroute内でプレイ画面へ進む。 */
   const [selectedStageId, setSelectedStageId] = useState<PuzzleStageId | null>(null)
+  useGameIntroPlaying(selectedStageId !== null)
   /** 国旗選びダイアログを開いているか。ボールが2つでも1つのダイアログで両方選べる。 */
   const [flagPickerOpen, setFlagPickerOpen] = useState(false)
   /** 「ぜんぶ けす」の確認を出しているか。押し間違いで作ったコースを失わないようにする */

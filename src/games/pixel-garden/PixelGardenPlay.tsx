@@ -126,7 +126,7 @@ export default function PixelGardenPlay() {
             <button className={styles.rain} type="button" onClick={rain}
               disabled={garden.rainUsed || !garden.plots.includes('sprout')}>
               {garden.rainUsed ? '☂ あめは おやすみ' : '☂ あめを よぶ'}
-              <small>{garden.rainUsed ? 'つぎの はなたばで またね' : 'めを まとめて そだてる・1かい'}</small>
+              {!garden.rainUsed && <small>まとめて そだてる</small>}
             </button>
           </div>
         </>}
@@ -164,7 +164,6 @@ export default function PixelGardenPlay() {
             ? <button key="replay" ref={replayRef} className={styles.replay} type="button" onClick={replay}>もういちど <span aria-hidden="true">↻</span></button>
             : <button key="deliver" ref={deliveryRef} className={styles.replay} type="button" onClick={deliver}>はなたばを とどける</button>}
         </div>}
-        {!complete && <p className={styles.caption}>たね → 💧 → ☀ → おねがいの おはな</p>}
         <details className={styles.collection}>
           <summary>にわの なかま {friends.unlocked} / {GARDEN_FRIENDS.length}</summary>
           <p>{friends.unlocked < GARDEN_FRIENDS.length

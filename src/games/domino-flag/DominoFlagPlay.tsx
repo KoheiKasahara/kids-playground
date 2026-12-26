@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { primeAudio } from '../../utils/quizSound'
 import { dominoFlags, type DominoFlagId } from './flagDefinitions'
 import DominoCompleteConfetti from './DominoCompleteConfetti'
@@ -22,6 +23,7 @@ const COURSE_LABELS: Record<DominoCourseType, { name: string; hint: string }> = 
 
 export default function DominoFlagPlay() {
   const [gameState, setGameState] = useState<DominoGameState>('select')
+  useGameIntroPlaying(gameState !== 'select')
   const [flagId, setFlagId] = useState<DominoFlagId | null>(null)
   const [runId, setRunId] = useState(0)
   const [courseType, setCourseType] = useState<DominoCourseType>('normal')

@@ -115,7 +115,7 @@ describe('FlagRollMazePlay', () => {
   it('最初は遊び方の説明とスティックが出ている', () => {
     renderPlay()
     expect(screen.getByRole('heading', { name: 'こっきころころめいろ' })).toBeInTheDocument()
-    expect(screen.getByText(/ゴールまで ボールを ころがそう/)).toBeInTheDocument()
+    expect(screen.getByText(/ゴールへ/)).toBeInTheDocument()
     expect(screen.getByTestId('virtual-stick')).toBeInTheDocument()
     expect(engineMock.options?.flag.id).toBe('jp')
     expect(engineMock.options?.stageId).toBe(DEFAULT_MAZE_STAGE_ID)
@@ -307,7 +307,7 @@ describe('FlagRollMazePlay', () => {
     expect(engineMock.options!.runId).toBe(1)
     expect(engineMock.options!.stageId).toBe(DEFAULT_MAZE_STAGE_ID)
     expect(screen.getByRole('status', { name: 'あつめた ⭐' })).toHaveTextContent('⭐ 0 / 3')
-    expect(screen.getByText(/ゴールまで ボールを ころがそう/)).toBeInTheDocument()
+    expect(screen.getByText(/ゴールへ/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'スタートに もどる' })).toBeInTheDocument()
   })
 

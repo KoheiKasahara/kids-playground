@@ -119,9 +119,8 @@ export default function WaterWheelMazePlay() {
         <div className={styles.drops}><i>💧</i><i>💧</i><i>💧</i></div>
         <footer>⚙️ ——— 🎡</footer>
       </div>
-      <p className={styles.eyebrow}>まわして、おとして、まわして</p>
       <h1>ぐるぐる すいしゃ</h1>
-      <p>まんなかの みずを したへ おとそう。<br />すいしゃが まわって かんらんしゃが うごくよ</p>
+      <p>まんなかの みずを したへ おとそう！</p>
     </div>
     <div className={styles.stageGrid}>
       {STAGES.map((stage, i) => {
@@ -134,8 +133,5 @@ export default function WaterWheelMazePlay() {
         </button>
       })}
     </div>
-    <p className={styles.legend}>
-      <span>🌀 めいろを まわす</span><span>💧 みずを おとす</span><span>🎡 どうぶつを のせる</span>
-    </p>
   </main>
 }

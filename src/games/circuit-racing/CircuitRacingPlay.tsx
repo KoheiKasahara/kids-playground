@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import {
   DEFAULT_SELECTIONS,
   RACE_CARS,
@@ -56,6 +57,7 @@ export default function CircuitRacingPlay() {
   const [circuit, setCircuit] = useState(CIRCUITS[0]!)
   const [carCount, setCarCount] = useState<2 | 3>(2)
   const [phase, setPhase] = useState<'select' | 'race'>('select')
+  useGameIntroPlaying(phase === 'race')
   const [cameraMode, setCameraMode] = useState<RaceCameraMode>(() => prefersReducedMotion() ? 'trackside' : 'chase')
   const [targetIndex, setTargetIndex] = useState(0)
   const [sceneStatus, setSceneStatus] = useState<CircuitRacingEngineStatus>('loading')

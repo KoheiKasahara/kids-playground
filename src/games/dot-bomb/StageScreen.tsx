@@ -498,7 +498,7 @@ export default function StageScreen({ index, music, onMusic, onExit, onRetry, on
     {paused && <div className={styles.overlay}>
       <section className={`${styles.window} ${styles.dialog}`} role="dialog" aria-modal="true" aria-label="ひとやすみ">
         <h2>ひとやすみ</h2>
-        <p className={styles.dialogHelp}>じゅうじ（やじるしキー）で うごく・ボン（スペース）で ボン・とくぎ（X）</p>
+        <p className={styles.dialogHelp}>じゅうじで うごく・ボンで おく</p>
         <div className={styles.cardButtons}>
           <button type="button" className={styles.primary} autoFocus onClick={() => pause(false)}>▶ つづける</button>
           <button type="button" onClick={onRetry}>さいしょから</button>

@@ -430,7 +430,6 @@ function TitleScreen({ progress, music, onMusic, onPick, focus }: {
       {!(edges.start && edges.end) && <div className={styles.scrollDots} aria-hidden="true">
         {STAGES.map((stage, i) => <span key={stage.id} className={i === edges.active ? styles.dotOn : styles.dot} />)}
       </div>}
-      <p className={styles.titleFoot}><span>タップで ジャンプ！</span> <span>ながく おすと たかく、</span><span>くうちゅうで もう1かい とべるよ</span></p>
     </div>
   </main>
 }

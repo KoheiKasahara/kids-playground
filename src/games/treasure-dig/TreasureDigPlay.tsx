@@ -128,9 +128,8 @@ export default function TreasureDigPlay() {
         <div><i>💎</i><i>✨</i><i>💎</i></div>
         <footer>・ ・ ・ 💰 ・ ・ ・</footer>
       </div>
-      <p className={styles.eyebrow}>ざくざく ほって、きらきら あつめよう</p>
       <h1>ざくざく たからほり</h1>
-      <p>すなを ほると たからが ころころ。<br />みずで ながしても いいよ</p>
+      <p>すなを ほって たからを あつめよう！</p>
     </div>
     <div className={styles.stageGrid}>
       {STAGES.map((stage, i) => {
@@ -143,8 +142,5 @@ export default function TreasureDigPlay() {
         </button>
       })}
     </div>
-    <p className={styles.legend}>
-      <span>⛏️ ほる</span><span>💧 みずで ながす</span><span>🧱 いしで みちを つくる</span>
-    </p>
   </main>
 }

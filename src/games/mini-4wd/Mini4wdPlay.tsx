@@ -88,7 +88,7 @@ function RaceScreen({ course, build, sound, active, onBack, onRetry, onNext, onF
         <button className={styles.secondary} onClick={onNext}>つぎの コースへ →</button>
         <button className={styles.textButton} onClick={onBack}>🔧 くみかえる</button>
       </div> : <>
-        <div><span className={styles.eyebrow}>RACE DAY</span><h2>{course.name}</h2><p className={styles.hint}>じどうで はしるよ。おうえんしよう！</p></div>
+        <div><h2>{course.name}</h2></div>
         <p className={styles.callout} aria-live="polite">{hud.message}</p>
         <button className={styles.cheer} data-state={cheerState} disabled={paused || hud.countdown > 0} onClick={encourage} style={{ '--charge': hud.charge } as CSSProperties}>
           <span className={styles.cheerFill} aria-hidden="true" />
@@ -137,7 +137,7 @@ export default function Mini4wdPlay() {
     </nav>
     {stage === 'garage' && <div className={styles.garageLayout}>
       <section className={styles.machinePanel} aria-label="きみの マシン">
-        <div className={styles.panelHeading}><span className={styles.eyebrow}>MY LITTLE GARAGE</span><span className={styles.saved}>✓ じどうで ほぞん</span></div>
+        <div className={styles.panelHeading}><span className={styles.saved}>✓ じどうで ほぞん</span></div>
         <GarageArt build={build} selected={category} />
         <div className={styles.paint} aria-label="ボディの いろ">{COLORS.map(color => <button key={color.id} aria-label={color.name} aria-pressed={build.color === color.id} onClick={() => updateBuild({ ...build, color: color.id })} style={{ '--paint': color.hex } as CSSProperties}><span>{build.color === color.id ? '✓' : ''}</span></button>)}</div>
         <Stats build={build} />
@@ -158,7 +158,7 @@ export default function Mini4wdPlay() {
       </section>
     </div>}
     {stage === 'courses' && <section className={styles.courseSection}>
-      <div className={styles.sectionHeading}><span className={styles.eyebrow}>CHOOSE YOUR CIRCUIT</span><h2>どこを はしろう？</h2><p>どの コースも あそべるよ。3しゅうで しょうぶ！</p></div>
+      <div className={styles.sectionHeading}><h2>どこを はしろう？</h2></div>
       <div className={styles.courses}>{COURSES.map((item, index) => <button className={styles.course} key={item.id} aria-pressed={course.id === item.id} onClick={() => { interact(); setCourse(item) }}>
         <CourseArt course={item} /><div className={styles.courseText}><span className={styles.eyebrow}>CIRCUIT 0{index + 1} {course.id === item.id ? '✓' : ''}</span><strong>{item.name}</strong><small>{item.subtitle}</small><StageClearBadge stars={progress[item.id] ?? 0} /></div>
       </button>)}</div>

@@ -2,6 +2,7 @@ import { observeGameActivity } from '../../utils/gameActivity'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import GameBackButton from '../../components/GameBackButton'
 import GamePlaySurface from '../../components/GamePlaySurface'
+import { useGameIntroPlaying } from '../../components/gameIntroState'
 import { primeAudio } from '../../audio/sound'
 import { findCourse, GOLF_BALLS, GOLF_COURSES, type CourseDefinition, type CourseId, type Gadget, type GolfBallId, type HoleDefinition, type WaterHazard } from './golfCourses'
 import { roundOutline } from './golfGeometry'
@@ -188,6 +189,7 @@ function CourseScroller({ selectedId, children }: { selectedId: CourseId; childr
 
 export default function PutterGolfPlay() {
   const [phase, setPhase] = useState<'select' | 'play' | 'finished'>('select')
+  useGameIntroPlaying(phase !== 'select')
   const [courseId, setCourseId] = useState<CourseId>('meadow')
   const [ballId, setBallId] = useState<GolfBallId>('white')
   const [bigCup, setBigCup] = useState(false)
