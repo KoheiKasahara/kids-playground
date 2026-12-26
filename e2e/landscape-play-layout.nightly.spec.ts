@@ -32,6 +32,9 @@ for (const viewport of LANDSCAPE_VIEWPORTS) {
       await page.getByRole('button', { name: 'つぎへ', exact: true }).click()
       await page.getByRole('button', { name: 'スタート！', exact: true }).click()
 
+      // 選ぶ画面にも同じタイトルと戻るボタンがあるため、遅延ロード後のプレイ専用操作を待つ。
+      await expect(page).toHaveURL(/\/games\/flag-roll-maze\/play$/)
+      await expect(page.getByRole('button', { name: 'スタートに もどる', exact: true })).toBeVisible()
       const heading = page.getByRole('heading', { name: 'こっきころころめいろ', exact: true })
       await expect(heading).toBeVisible({ timeout: 15_000 })
       const backButton = page.locator('[data-game-back-button]')
