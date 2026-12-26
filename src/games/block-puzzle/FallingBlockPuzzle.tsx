@@ -1,3 +1,4 @@
+import { useGameInterval } from '../../utils/useGameInterval'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import BoardViewport from '../../components/BoardViewport'
 import GameBackButton from '../../components/GameBackButton'
@@ -222,30 +223,25 @@ export default function FallingBlockPuzzle({ onBack }: Props) {
   }, [commit])
 
   /** ひとりでに落ちるはやさのとき、一定の間隔で1段ずつ落とす。 */
-  useEffect(() => {
-    const interval = SPEEDS.find((speed) => speed.id === speedId)?.intervalMs ?? null
-    if (interval === null) return
+  const interval = SPEEDS.find((speed) => speed.id === speedId)?.intervalMs ?? null
+  useGameInterval(() => {
+    if (droppingRef.current) return
+    const current = stateRef.current
+    if (current.status !== 'playing') return
 
-    const timer = window.setInterval(() => {
-      if (droppingRef.current) return
-      const current = stateRef.current
-      if (current.status !== 'playing') return
-
-      const stepped = stepFallingPieceDown(current)
-      if (stepped) {
-        restingRef.current = false
-        commit(stepped)
-        return
-      }
-      // 下まで来ても、すぐには積まずに1回ぶん待つ。ぎりぎりで動かし直せる余裕を残す。
-      if (!restingRef.current) {
-        restingRef.current = true
-        return
-      }
-      lockNow()
-    }, interval)
-    return () => window.clearInterval(timer)
-  }, [commit, lockNow, speedId])
+    const stepped = stepFallingPieceDown(current)
+    if (stepped) {
+      restingRef.current = false
+      commit(stepped)
+      return
+    }
+    // 下まで来ても、すぐには積まずに1回ぶん待つ。ぎりぎりで動かし直せる余裕を残す。
+    if (!restingRef.current) {
+      restingRef.current = true
+      return
+    }
+    lockNow()
+  }, restartConfirmOpen ? null : interval)
 
   /** 画面を離れるときに、積むのを待っているタイマーを止める。 */
   useEffect(

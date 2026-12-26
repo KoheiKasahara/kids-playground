@@ -338,3 +338,15 @@ describe('おちてくる ブロック: もどる', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 })
+
+test('画面を離れている間は落下せず、復帰後に再開する', () => {
+  renderFalling()
+  fireEvent.click(controlButton('はやさ ゆっくり'))
+  const before = pieceCells()
+  fireEvent(window, new Event('pagehide'))
+  act(() => { vi.advanceTimersByTime(SLOW_STEP_MS * 3) })
+  expect(pieceCells()).toBe(before)
+  fireEvent(window, new Event('pageshow'))
+  act(() => { vi.advanceTimersByTime(SLOW_STEP_MS) })
+  expect(pieceCells()).not.toBe(before)
+})

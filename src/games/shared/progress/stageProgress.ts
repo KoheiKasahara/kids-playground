@@ -36,8 +36,9 @@ export function createStageProgressStore(
   // 別タブや利用者による保存値の削除も、未保存分がなければ次のreadへ反映される。
   let pending: StageProgress = {}
   let lastRead: StageProgress = {}
+  let readable = false
   function readWithStatus(): StageProgressWriteResult {
-    let persisted = false
+    readable = false
     try {
       const raw = localStorage.getItem(key)
       let value: unknown
@@ -45,13 +46,13 @@ export function createStageProgressStore(
       lastRead = value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.entries(value).filter(([id, stars]) => isValidId(id) && isValidStars(stars)))
         : {}
-      persisted = Object.keys(pending).length === 0
+      readable = true
     } catch {
       // 途中から読込も拒否されたときは、最後に読み取れた記録を保つ。
     }
     const merged = new Map(Object.entries(lastRead))
     for (const [id, stars] of Object.entries(pending)) merged.set(id, Math.max(merged.get(id) ?? 0, stars))
-    return { progress: Object.fromEntries(merged), persisted }
+    return { progress: Object.fromEntries(merged), persisted: readable && Object.keys(pending).length === 0 }
   }
 
   function read(): StageProgress { return readWithStatus().progress }
@@ -64,6 +65,9 @@ export function createStageProgressStore(
     const best = Object.hasOwn(current.progress, id) ? current.progress[id]! : 0
     if (current.persisted && best >= clamped) return current
     const progress = { ...current.progress, [id]: Math.max(best, clamped) }
+    // 既存の記録を読み取れるまで、今回の操作だけを保留する。
+    pending = { ...pending, [id]: Math.max(Object.hasOwn(pending, id) ? pending[id]! : 0, clamped) }
+    if (!readable) return { progress, persisted: false }
     try {
       // 同じ★でも、前回保存できなかった記録があれば再試行する。
       localStorage.setItem(key, JSON.stringify(progress))
@@ -71,7 +75,6 @@ export function createStageProgressStore(
       pending = {}
       return { progress, persisted: true }
     } catch {
-      pending = { ...progress }
       return { progress, persisted: false }
     }
   }
