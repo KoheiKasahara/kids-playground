@@ -617,6 +617,20 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     },
   },
   {
+    id: 'magic-sandbox-3d',
+    slug: 'magic-sandbox-3d',
+    title: 'まほうのすなば 3D',
+    emoji: '🏝️',
+    category: 'learning',
+    seo: {
+      headline: 'まほうのすなば 3D｜立体の砂山と水路を作ろう',
+      description: '指でなぞって砂山を作り、石を並べて水を流せる立体の砂場です。種に水をあげて花を咲かせたり、砂場を回していろいろな方向から眺めたりしながら、時間制限なく自由に遊べます。',
+    },
+    intro: {
+      howToPlay: ['すなばを なぞって おやまを つくろう', 'たねに みずを かけると おはなが さくよ', 'まわして うらがわも みてみよう'],
+    },
+  },
+  {
     id: 'magic-sandbox',
     tags: ['make'],
     slug: 'magic-sandbox',

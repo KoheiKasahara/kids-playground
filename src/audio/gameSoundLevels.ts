@@ -47,6 +47,7 @@ export const GAME_SOUND_LEVEL_DB: Readonly<Record<string, number>> = {
   'koma-battle': 2.5,
   'koro-mon-battle': 8.5,
   'kurukuru-rokuro': 4,
+  'magic-sandbox-3d': 5,
   'magic-sandbox': 8,
   'mato-ate': 7.5,
   'mini-4wd': 11,

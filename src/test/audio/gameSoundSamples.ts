@@ -1,6 +1,7 @@
 import { playLaunch, playScore } from '../../games/flag-pinball/sounds'
 import { borgSound } from '../../games/borg-battle/sounds'
 import { playBatoenSound, type BatoenSound } from '../../games/batoen/sounds'
+import { pop, trickle } from '../../games/magic-sandbox-3d/sounds'
 import { playBeeSound } from '../../games/bee-garden/sounds'
 /**
  * 音量をそろえるために測る、ゲームごとの「代表的な効果音」。
@@ -433,6 +434,7 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
   ],
   'origami-play': [sample('えらぶ', origami.playSelectSound), sample('おる', origami.playFoldSound), sample('できた', origami.playFinishSound)],
   'snowball-roll': [sample('ゆきを あつめる', () => playSnowSound(false, 2)), sample('できた', () => playSnowSound(true, 8))],
+  'magic-sandbox-3d': [sample('おく', pop), sample('すな', trickle)],
   'magic-sandbox': [
     sample('すな', () => sandbox.playMaterialSound(1)),
     sample('みず', () => sandbox.playMaterialSound(2)),

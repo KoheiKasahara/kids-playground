@@ -76,6 +76,7 @@ export const routes: RouteObject[] = [
   { path: '/games/origami-play', element: lazyRoute(() => import('../games/origami-play/OrigamiPlay')) },
   { path: '/games/draw-goal', element: lazyRoute(() => import('../games/draw-goal/DrawGoalPlay')) },
   { path: '/games/magic-sandbox', element: lazyRoute(() => import('../games/magic-sandbox/MagicSandboxPlay')) },
+  { path: '/games/magic-sandbox-3d', element: lazyRoute(() => import('../games/magic-sandbox-3d/Play')) },
   { path: '/games/treasure-dig', element: lazyRoute(() => import('../games/treasure-dig/TreasureDigPlay')) },
   { path: '/games/water-wheel-maze', element: lazyRoute(() => import('../games/water-wheel-maze/WaterWheelMazePlay')) },
   // 選択画面とプレイ画面が同一route内で切り替わるため、GamePlaySurfaceはここでは包まず
