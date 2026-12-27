@@ -1661,6 +1661,25 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
       howToPlay: ['すなばを なぞって おやまを つくろう', 'たねに みずを かけると おはなが さくよ', 'まわして うらがわも みてみよう'],
     },
   },
+  {
+    id: 'soft-cream',
+    slug: 'soft-cream',
+    title: 'くるくる ソフトクリーム',
+    tags: ['make', 'play'],
+    category: 'threeD',
+    seo: {
+      headline: 'くるくる ソフトクリーム｜機械でコーンを回して巻こう',
+      description:
+        'ソフトクリームの機械からクリームを出しながら、コーンをくるくる回してきれいなソフトクリームを巻く3Dあそびです。バニラやいちご、2色ミックス、トッピングや食べる演出まで楽しめます。',
+    },
+    intro: {
+      howToPlay: [
+        'あじと うつわを えらんで レバーを おろそう',
+        'コーンを くるくる まわして きれいに まきあげよう',
+        'できあがったら トッピングして ぱくぱく たべられるよ',
+      ],
+    },
+  },
 ]
 
 export function findGameBySlug(slug: string): GameCatalogEntry | undefined {

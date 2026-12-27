@@ -2,6 +2,7 @@ import { playLaunch, playScore } from '../../games/flag-pinball/sounds'
 import { borgSound } from '../../games/borg-battle/sounds'
 import { playBatoenSound, type BatoenSound } from '../../games/batoen/sounds'
 import { pop, trickle } from '../../games/magic-sandbox-3d/sounds'
+import * as softCream from '../../games/soft-cream/sounds'
 import { playBeeSound } from '../../games/bee-garden/sounds'
 /**
  * 音量をそろえるために測る、ゲームごとの「代表的な効果音」。
@@ -691,5 +692,16 @@ export const GAME_SOUND_SAMPLES: Readonly<Record<string, readonly GameSoundSampl
     sample('しんか', koroMon.playEvolve),
     sample('かち', koroMon.playWin),
     sample('まけ', koroMon.playLose),
+  ],
+  'soft-cream': [
+    sample('レバーON', () => softCream.playLeverSound(true)),
+    sample('レバーOFF', () => softCream.playLeverSound(false)),
+    sample('くるくるチャイム', () => softCream.playSwirlChime(2)),
+    sample('ツノ', softCream.playTipSound),
+    sample('えらぶ', () => softCream.playSelectSound(1)),
+    sample('トッピング', softCream.playToppingSound),
+    sample('できあがり', softCream.playDoneSound),
+    sample('ぱくっ', softCream.playBiteSound),
+    background('クリームだし', 2, softCream.startCreamFlowSound),
   ],
 }

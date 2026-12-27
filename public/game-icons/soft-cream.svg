@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="cone" x2="0.2" y2="1">
+      <stop stop-color="#ffd58b"/>
+      <stop offset=".62" stop-color="#e39c4b"/>
+      <stop offset="1" stop-color="#b86b24"/>
+    </linearGradient>
+    <linearGradient id="vanilla" x2="0.18" y2="1">
+      <stop stop-color="#ffffff"/>
+      <stop offset=".62" stop-color="#fff4db"/>
+      <stop offset="1" stop-color="#f0d9b1"/>
+    </linearGradient>
+    <linearGradient id="pink" x2="0.18" y2="1">
+      <stop stop-color="#ffd4e3"/>
+      <stop offset=".62" stop-color="#ff8db2"/>
+      <stop offset="1" stop-color="#e64d84"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0.18" y2="1">
+      <stop stop-color="#fff28a"/>
+      <stop offset=".62" stop-color="#ffbf19"/>
+      <stop offset="1" stop-color="#ff850a"/>
+    </linearGradient>
+    <filter id="rim" x="-15%" y="-15%" width="130%" height="130%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="edge"/>
+      <feFlood flood-color="white"/>
+      <feComposite in2="edge" operator="in"/>
+    </filter>
+    <g id="art">
+      <!-- ワッフルコーン -->
+      <path d="M31 58H69L52 93Q50 97 48 93Z" fill="url(#cone)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M38 62L55 83M46 61L60 76M56 61L43 82M62 63L48 86" fill="none" stroke="#9e581b" stroke-width="2.2" opacity=".75"/>
+      <rect x="27" y="53" width="46" height="8" rx="4" fill="url(#cone)" stroke="#19274b" stroke-width="2.6"/>
+      <!-- 1段目（下） -->
+      <path d="M23 50C21 41 31 37 50 37C69 37 79 41 77 50C75 56 65 56 50 56C35 56 25 56 23 50Z" fill="url(#vanilla)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M51 37C68 37 79 41 77 50C75 56 65 56 51 56C56 51 56 42 51 37Z" fill="url(#pink)"/>
+      <path d="M23 50C21 41 31 37 50 37C69 37 79 41 77 50C75 56 65 56 50 56C35 56 25 56 23 50Z" fill="none" stroke="#19274b" stroke-width="2.6"/>
+      <!-- 2段目（中） -->
+      <path d="M29 37C28 29 36 26 50 26C64 26 72 29 71 37C69 42 61 42 50 42C39 42 31 42 29 37Z" fill="url(#pink)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M29 37C28 29 36 26 50 26C46 31 46 38 50 42C39 42 31 42 29 37Z" fill="url(#vanilla)"/>
+      <path d="M29 37C28 29 36 26 50 26C64 26 72 29 71 37C69 42 61 42 50 42C39 42 31 42 29 37Z" fill="none" stroke="#19274b" stroke-width="2.6"/>
+      <!-- 3段目＋てっぺんのツノ -->
+      <path d="M35 26C35 19 42 15 49 11Q53 8 52 4C58 8 65 16 65 25C64 30 57 30 50 30C42 30 35 29 35 26Z" fill="url(#vanilla)" stroke="#19274b" stroke-width="2.6"/>
+      <path d="M51 8C57 11 65 17 65 25C64 30 57 30 50 30C53 24 53 16 51 8Z" fill="url(#pink)"/>
+      <path d="M35 26C35 19 42 15 49 11Q53 8 52 4C58 8 65 16 65 25C64 30 57 30 50 30C42 30 35 29 35 26Z" fill="none" stroke="#19274b" stroke-width="2.6"/>
+      <!-- つや -->
+      <path d="M31 45Q33 42 38 42" fill="none" stroke="#fff" stroke-width="3.2"/>
+      <path d="M36 33Q38 30 42 30" fill="none" stroke="#fff" stroke-width="2.8"/>
+      <circle cx="43" cy="21" r="2.2" fill="#fff"/>
+      <!-- キラキラ -->
+      <g transform="translate(82 20)">
+        <path d="M0 -9Q1 -2 8 0Q1 2 0 9Q-2 2 -8 0Q-2 -2 0 -9Z" fill="url(#gold)"/>
+      </g>
+      <g transform="translate(17 28)">
+        <path d="M0 -6Q1 -1.5 6 0Q1 1.5 0 6Q-1.5 1.5 -6 0Q-1.5 -1.5 0 -6Z" fill="url(#gold)"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#art" filter="url(#rim)"/>
+  <use href="#art"/>
+</svg>
