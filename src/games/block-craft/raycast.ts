@@ -1,3 +1,4 @@
+import { doorPanel, type DoorPanel } from './doors'
 import { isRedstonePart } from './redstone'
 import { LADDER_WALLS, definitionAt, materialCode, MATERIAL_DEFS, MATERIALS, type MaterialDef, type Position, type World } from './world'
 
@@ -82,9 +83,31 @@ export function crossingPieces(grid: World, x: number, y: number, z: number, dra
   else box(post + 0.13, bottom + 0.48, 0, 0.09, 0.86, 0.09)
 }
 
+const LEAF_WIDTH = 0.15
+const LEAF_OFFSET = 0.42
+/** ひらいた 鉄・銅のドア。はばの ある ドアは りょうはしへ ひらき、まんなかを あける。 */
+export function doorLeaves({ x, y, z, width, height, axis }: DoorPanel, draw: DrawBox) {
+  const middle = y + (height - 1) / 2, tall = height - 1 + BLOCK_WIDTH, thin = LEAF_WIDTH * BLOCK_WIDTH
+  const leaf = (along: number) => axis === 'x'
+    ? draw(x + along, middle, z, thin, tall, BLOCK_WIDTH)
+    : draw(x, middle, z + along, BLOCK_WIDTH, tall, thin)
+  leaf(-LEAF_OFFSET)
+  if (width > 1) leaf(width - 1 + LEAF_OFFSET)
+}
+/** タッチ判定では、その マスに ある とびらだけを しらべる。 */
+function leafPieces(grid: World, x: number, y: number, z: number, draw: DrawBox) {
+  const panel = doorPanel(grid, { x, y, z })
+  if (!panel) return
+  const at = panel.axis === 'x' ? x : z
+  doorLeaves({ ...panel, y, height: 1 }, (cx, cy, cz, width, height, depth) => {
+    if (Math.round(panel.axis === 'x' ? cx : cz) === at) draw(cx, cy, cz, width, height, depth)
+  })
+}
+
 /** 描画とタッチ判定で同じ接続形状を使う。 */
 export const connectedBoxes = [undefined, ...MATERIAL_DEFS.map((def, i) =>
-  def.glass === 'pane' ? panePieces : isWireCode(i + 1) ? wirePieces : def.id.startsWith('crossing_gate') ? crossingPieces : undefined)]
+  def.glass === 'pane' ? panePieces : isWireCode(i + 1) ? wirePieces : def.id.startsWith('crossing_gate') ? crossingPieces
+    : /^(iron|copper)_door_open/.test(def.id) ? leafPieces : undefined)]
 
 const HALF = Math.fround(BLOCK_WIDTH / 2)
 const AXES = ['x', 'y', 'z'] as const

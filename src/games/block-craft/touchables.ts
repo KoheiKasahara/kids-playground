@@ -1,6 +1,7 @@
 import { isAmethystBud } from './geodes'
 import { isDeposit } from './archaeology'
 import { hiveLevel } from './bees'
+import { HAND_DOORS } from './doors'
 import { stockSensorMode } from './freight'
 import { isCrop, materialDef, pickAs, WAYMARKS, type Material } from './world'
 
@@ -45,7 +46,7 @@ export function touchHint(touched: Material | undefined, holding: Material): str
   if (FOODS.includes(touched)) return '😋 たべる'
   if (touched === 'dried_kelp') return holding === 'dried_kelp' ? '📦 たばねる' : '😋 たべる'
   if (PICK_UP.includes(touched)) return `${def.emoji} もつ`
-  if (['door', 'gate', 'copper_door', 'copper_trapdoor'].includes(pickAs(touched))) return '🚪 あける・しめる'
+  if (HAND_DOORS.includes(pickAs(touched))) return '🚪 あける・しめる'
   if (touched === 'bookshelf') return holding === 'bookshelf' ? undefined : '📚 よむ'
   // ひかりは たいまつで つく・きえる。おなじ ひかりを もっている ときだけ くっつけて おける。
   if (touched === 'lamp' || touched === 'lamp_off') return holding === 'lamp' || holding === 'lamp_off' ? undefined : '💡 たいまつで つく・きえる'

@@ -49,7 +49,7 @@ it('opens stacked iron doors and a trapdoor, including when a saved circuit is r
   expect(walk(world, from, { x: -1, z: 0 })).toBe(from)
   toggleLever(world, button)
   const restored = new World(DEFAULT_WORLD, world.blocks())
-  expect(restored.materialAt(top)).toBe('iron_door_open')
+  expect(restored.materialAt(top)).toBe('iron_door_open_powered')
   expect(restored.materialAt(trapdoor)).toBe('iron_trapdoor_open')
   expect(walk(restored, from, { x: -1, z: 0 })).toEqual({ x: 5, y: 2, z: 3 })
   toggleLever(restored, button)
