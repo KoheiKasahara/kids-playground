@@ -1087,19 +1087,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }
       await scene.press('Enter')
       await scene.press('Enter')
       const craft = page.getByRole('dialog', { name: 'クラフトだい' })
+      await craft.getByRole('tab', { name: /ざいりょう/ }).tap()
       const ingredients = craft.getByRole('group', { name: 'ざいりょう' })
       const firstIngredient = ingredients.getByRole('button').first()
       await expect(firstIngredient).toBeInViewport({ ratio: 1 })
       expect(await firstIngredient.evaluate(button => button.scrollHeight <= button.clientHeight)).toBe(true)
-      if (viewport.height > viewport.width) {
-        const recipes = craft.getByRole('group', { name: 'レシピ', exact: true })
-        const visibleRows = await recipes.evaluate(list => {
-          const bottom = list.getBoundingClientRect().bottom
-          const rows = Array.from(list.children, button => button.getBoundingClientRect())
-          return new Set(rows.filter(row => row.bottom <= bottom).map(row => row.top)).size
-        })
-        expect(visibleRows).toBeGreaterThanOrEqual(3)
-      }
+      // レシピは がめんの たかさの はんぶん いじょうを つかい、なまえも ざいりょうも きれずに よめる
+      await craft.getByRole('tab', { name: /レシピ/ }).tap()
+      const recipes = craft.getByRole('group', { name: 'レシピ', exact: true })
+      expect((await recipes.boundingBox())!.height).toBeGreaterThanOrEqual(viewport.height / 2)
+      expect(await recipes.evaluate(list => Array.from(list.children)
+        .filter(card => card.scrollWidth > card.clientWidth || card.scrollHeight > card.clientHeight)
+        .map(card => card.textContent))).toEqual([])
       await craft.getByRole('button', { name: /^ドアの レシピ/ }).tap()
       const make = craft.getByRole('button', { name: 'ドアを つくる' })
       const close = craft.getByRole('button', { name: 'とじる' })

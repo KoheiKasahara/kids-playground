@@ -1,4 +1,5 @@
 import { CRATE_CAPACITY, stockSignal } from './freight'
+import { doorCells } from './doors'
 import type { Material, Position, World } from './world'
 
 type Device = {
@@ -29,7 +30,7 @@ const parts: Part[] = [
   { kind: 'receiver', off: 'switch_rail', on: 'switch_rail_on' },
   { kind: 'receiver', off: 'note', on: 'note_on' },
   { kind: 'receiver', off: 'redstone_lamp', on: 'redstone_lamp_on' },
-  { kind: 'receiver', off: 'iron_door', on: 'iron_door_open', stacked: true },
+  { kind: 'device', response: 'follow', idle: ['iron_door', 'iron_door_open'], powered: ['iron_door_powered', 'iron_door_open_powered'], stacked: true },
   { kind: 'receiver', off: 'iron_trapdoor', on: 'iron_trapdoor_open' },
   { kind: 'device', response: 'toggle', idle: ['copper_bulb', 'copper_bulb_lit'], powered: ['copper_bulb_powered', 'copper_bulb_lit_powered'] },
   { kind: 'device', response: 'follow', idle: ['copper_door', 'copper_door_open'], powered: ['copper_door_powered', 'copper_door_open_powered'], stacked: true },
@@ -41,8 +42,8 @@ for (const part of parts) {
   for (const material of states) byMaterial.set(material, part)
 }
 export const isRedstonePart = (material: Material) => byMaterial.has(material)
-/** 手で銅の扉を動かしても、直前の信号は記憶しておく。 */
-export function manualCopperDoor(material: Material, open: boolean): Material | undefined {
+/** 手で鉄や銅の扉を動かしても、直前の信号は記憶しておく。 */
+export function manualDoor(material: Material, open: boolean): Material | undefined {
   const device = byMaterial.get(material)
   if (device?.kind !== 'device' || device.response !== 'follow') return
   const pair = device.powered.includes(material) ? device.powered : device.idle
@@ -119,12 +120,14 @@ export function updateRedstone(world: World, changed: readonly number[], write: 
       powered.add(neighbor)
     })
   }
-  // 同じ種類のドアを縦に重ねると、一枚のドアとして信号を受ける。
+  // 同じ種類のドアをくっつけると、一枚のドアとして信号を受ける。
+  const joined = new Set<number>()
   for (const index of powered) {
-    const door = group.get(index)
-    if (!door?.stacked) continue
-    for (const next of [index - world.area, index + world.area]) {
-      if (group.get(next) === door) powered.add(next)
+    if (joined.has(index) || !group.get(index)?.stacked) continue
+    for (const cell of doorCells(world, world.position(index))) {
+      const next = world.index(cell)
+      joined.add(next)
+      if (group.has(next)) powered.add(next)
     }
   }
   for (const [index, part] of group) {

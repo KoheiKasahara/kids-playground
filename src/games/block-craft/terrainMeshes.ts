@@ -1,14 +1,15 @@
 import { crateId } from './freight'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { doorPanel, isDoor, type DoorPanel } from './doors'
 import { CATCHES, FISH_MATERIALS } from './fishing'
 import { COMPOST } from './compost'
 import { potteryMesh } from './potteryMesh'
 import { fishMesh } from './fishMesh'
 import { isRailCode, trackMask } from './rails'
 import { piecesForTrack } from './railMeshes'
-import { BLOCK_WIDTH, LADDER_DEPTH, LADDER_OFFSET, LADDER_WIDTH, blockShape, connectedBoxes, plantCenterY } from './raycast'
-import { definitionAt, materialCode, MATERIAL_DEFS, type Changes, type World } from './world'
+import { BLOCK_WIDTH, LADDER_DEPTH, LADDER_OFFSET, LADDER_WIDTH, blockShape, connectedBoxes, doorLeaves, plantCenterY } from './raycast'
+import { definitionAt, materialCode, MATERIAL_DEFS, MATERIALS, type Changes, type Position, type World } from './world'
 
 export const CHUNK_SIZE = 16
 export const WALK_DRAW_DISTANCE = 48
@@ -25,6 +26,15 @@ const tankFish = [0, ...MATERIAL_DEFS.map(def => def.aquarium && def.aquarium !=
 const cartCrate = [0, ...MATERIAL_DEFS.map(def => def.stock?.carrier === 'cart' ? materialCode(crateId(def.stock.crop ?? 'wheat')) : 0)]
 const greenery = materialCode('kelp')
 const pottedFlower = [0, ...MATERIAL_DEFS.map(def => def.pot && def.pot !== 'empty' ? materialCode(def.pot) : 0)]
+const doors = [false, ...MATERIALS.map(def => isDoor(def.id))]
+/** くっつけた ドアは、はこを のばして 1まいの おおきな ドアに みせる。 */
+function drawDoor(panel: DoorPanel, code: number, draw: (x: number, y: number, z: number, width: number, height: number, depth: number) => void) {
+  if (panel.open && definitionAt(code).width !== undefined) { doorLeaves(panel, draw); return }
+  const { x, y, z, width, height, axis } = panel
+  const long = width - 1 + BLOCK_WIDTH, tall = height - 1 + BLOCK_WIDTH, half = (width - 1) / 2, middle = y + (height - 1) / 2
+  if (axis === 'x') draw(x + half, middle, z, long, tall, BLOCK_WIDTH)
+  else draw(x, middle, z + half, BLOCK_WIDTH, tall, long)
+}
 /** よるに ゆらめく あかり。 */
 const lights = (['lamp', 'torch', 'jack', 'candle', 'redstone_lamp_on', 'copper_bulb_lit', 'copper_bulb_lit_powered'] as const).map(id => materialCode(id) - 1)
 
@@ -153,7 +163,25 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
   const markCell = (x: number, z: number) => {
     if (x >= 0 && z >= 0 && x < span * CHUNK_SIZE && z < span * CHUNK_SIZE) dirty.add(Math.floor(x / CHUNK_SIZE) + Math.floor(z / CHUNK_SIZE) * span)
   }
+  /** おおきな ドアは チャンクを またぐので、つながった ドアの ある ところを ぜんぶ かきなおす。 */
+  const markDoors = (changes: Changes) => {
+    const grid = world!
+    const seen = new Set<number>()
+    const queue: Position[] = changes.filter(({ before, after }) => doors[before] || doors[after]).map(({ x, y, z }) => ({ x, y, z }))
+    const started = queue.length
+    for (let i = 0; i < queue.length; i++) {
+      const { x, y, z } = queue[i]
+      if (i >= started) markCell(x, z)
+      for (const next of [{ x: x + 1, y, z }, { x: x - 1, y, z }, { x, y: y + 1, z }, { x, y: y - 1, z }, { x, y, z: z + 1 }, { x, y, z: z - 1 }]) {
+        const index = grid.index(next)
+        if (index < 0 || seen.has(index) || !doors[grid.codeAtIndex(index)]) continue
+        seen.add(index)
+        queue.push(next)
+      }
+    }
+  }
   const mark = (changes: Changes) => {
+    markDoors(changes)
     for (const { x, z } of changes) {
       // となりの チャンクの ブロックが みえるように なることが ある
       markCell(x, z); markCell(x + 1, z); markCell(x - 1, z); markCell(x, z + 1); markCell(x, z - 1)
@@ -180,15 +208,32 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
         const top = grid.topY(x, z)
         for (let y = 0; y <= top; y++) {
           const code = grid.codeAt(x, y, z)
-          if (code && !(SOLID[code] && isBuried(grid, x, y, z))) block(x, y, z, code)
+          if (code && (doors[code] || !(SOLID[code] && isBuried(grid, x, y, z)))) block(x, y, z, code)
         }
       }
     }
-    let top = 0
+    let top = 0, right = x1 - 1, front = z1 - 1
     counts.fill(0)
+    // いちばん ちいさい かどの ある チャンクが、おおきな ドアを まるごと えがく
+    const panels: { panel: DoorPanel; code: number }[] = []
+    const seen = new Set<number>()
+    const addDoor = (x: number, y: number, z: number, code: number) => {
+      if (seen.has(grid.index({ x, y, z }))) return
+      const panel = doorPanel(grid, { x, y, z })!
+      const alongX = panel.axis === 'x'
+      for (let level = 0; level < panel.height; level++) for (let i = 0; i < panel.width; i++) {
+        seen.add(grid.index({ x: panel.x + (alongX ? i : 0), y: panel.y + level, z: panel.z + (alongX ? 0 : i) }))
+      }
+      if (panel.x < x0 || panel.z < z0) return
+      panels.push({ panel, code })
+      drawDoor(panel, code, () => { counts[code - 1]++ })
+      right = Math.max(right, panel.x + (alongX ? panel.width - 1 : 0))
+      front = Math.max(front, panel.z + (alongX ? 0 : panel.width - 1))
+    }
     visit((x, y, z, code) => {
       const pieces = connectedBoxes[code]
-      if (pieces) pieces(grid, x, y, z, () => { counts[code - 1]++ })
+      if (doors[code]) addDoor(x, y, z, code)
+      else if (pieces) pieces(grid, x, y, z, () => { counts[code - 1]++ })
       else counts[code - 1]++
       if (isRailCode(code)) {
         for (const part of piecesForTrack(code, trackMask(grid, x, y, z))) counts[part.code - 1]++
@@ -209,7 +254,7 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
     }
     const { group, meshes, bounds } = chunk
     bounds.min.set(x0 - 0.5, -0.5, z0 - 0.5)
-    bounds.max.set(x1 - 0.5, top + 0.5, z1 - 0.5)
+    bounds.max.set(right + 0.5, top + 0.5, front + 0.5)
     for (let i = 0; i < materials.length; i++) {
       const mesh = meshes[i]
       if (mesh && (!counts[i] || counts[i] > mesh.instanceMatrix.count)) {
@@ -228,14 +273,17 @@ export function createTerrainMeshes(scene: THREE.Scene, geometries: readonly THR
       }
       meshes[i]!.count = 0
     }
+    const drawBox = (mesh: THREE.InstancedMesh) => (cx: number, cy: number, cz: number, width: number, height: number, depth: number) => {
+      matrix.makeScale(width / BLOCK_WIDTH, height / BLOCK_WIDTH, depth / BLOCK_WIDTH).setPosition(cx, cy, cz)
+      mesh.setMatrixAt(mesh.count++, matrix)
+    }
+    for (const { panel, code } of panels) drawDoor(panel, code, drawBox(meshes[code - 1]!))
     visit((x, y, z, code) => {
+      if (doors[code]) return
       const mesh = meshes[code - 1]!
       const pieces = connectedBoxes[code]
       if (pieces) {
-        pieces(grid, x, y, z, (cx, cy, cz, width, height, depth) => {
-          matrix.makeScale(width / BLOCK_WIDTH, height / BLOCK_WIDTH, depth / BLOCK_WIDTH).setPosition(cx, cy, cz)
-          mesh.setMatrixAt(mesh.count++, matrix)
-        })
+        pieces(grid, x, y, z, drawBox(mesh))
         return
       }
       const { height, local, offsetX, offsetZ } = SHAPES[code - 1]

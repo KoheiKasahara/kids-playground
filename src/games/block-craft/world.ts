@@ -3,7 +3,8 @@ import { COMPOST_BLOCKS } from './compost'
 import { cropStages, VEGETABLES, VEGETABLE_BLOCKS, type Vegetable } from './vegetables'
 import { BANNER_BLOCKS, type Banner } from './banners'
 import { CLASSIC_FLEECE, MORE_FLEECE, FLEECE, carpetMaterial, woolMaterial, type WoolColor } from './textiles'
-import { isRedstonePart, manualCopperDoor, updateRedstone } from './redstone'
+import { doorCells } from './doors'
+import { isRedstonePart, manualDoor, updateRedstone } from './redstone'
 
 export const WAYMARKS = ['waymark_north', 'waymark_east', 'waymark_south', 'waymark_west'] as const
 const WAYMARK_LABELS = ['きた', 'ひがし', 'みなみ', 'にし'] as const
@@ -376,6 +377,8 @@ export const MATERIALS = [
   { id: 'bulb_green_on', label: 'ついた みどりライト', color: '#43f28f', emoji: '🟢', glow: true, hidden: true, pickAs: 'bulb_green' },
   { id: 'bulb_blue', label: 'あおライト', color: '#385e96', emoji: '🔵' },
   { id: 'bulb_blue_on', label: 'ついた あおライト', color: '#479fff', emoji: '🔵', glow: true, hidden: true, pickAs: 'bulb_blue' },
+  { id: 'iron_door_powered', label: 'しんごうの てつの ドア', color: '#aeb9bf', emoji: '🚪', tall: true, hidden: true, pickAs: 'iron_door' },
+  { id: 'iron_door_open_powered', label: 'ひらいた てつの ドア', color: '#aeb9bf', emoji: '🚪', width: 0.15, depth: 1, offsetX: -0.42, passable: true, hidden: true, pickAs: 'iron_door' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -1053,26 +1056,19 @@ function absorb(world: World, write: WriteCell, sponge: Position) {
   if (absorbed) write(sponge, materialCode('wet_sponge'))
 }
 
-/** ドアを ひらく・しめる。かさねた ドアは いっしょに うごく。 */
+/** ドアを ひらく・しめる。くっつけた ドアは おおきな 1まいとして いっしょに うごく。 */
 export function toggleDoor(world: World, p: Position): Changes {
   const clicked = world.materialAt(p)
   if (!clicked) return []
   const kind = pickAs(clicked)
   const open = !materialDef(clicked).passable
   if (kind === 'gate') return world.change(write => write(p, materialCode(open ? 'gate_open' : 'gate')))
-  if (kind === 'copper_trapdoor') return world.change(write => write(p, materialCode(manualCopperDoor(clicked, open))))
-  if (kind !== 'door' && kind !== 'copper_door') return []
-  const matches = (y: number) => {
-    const material = world.materialAt({ ...p, y })
-    return material && pickAs(material) === kind
-  }
+  if (kind === 'copper_trapdoor') return world.change(write => write(p, materialCode(manualDoor(clicked, open))))
+  const cells = doorCells(world, p)
+  if (!cells.length) return []
   return world.change(write => {
-    let bottom = p.y
-    while (matches(bottom - 1)) bottom--
-    for (let y = bottom; matches(y); y++) {
-      const cell = { ...p, y }
-      const next = kind === 'door' ? (open ? 'door_open' : 'door') : manualCopperDoor(world.materialAt(cell)!, open)
-      write(cell, materialCode(next))
+    for (const cell of cells) {
+      write(cell, materialCode(kind === 'door' ? (open ? 'door_open' : 'door') : manualDoor(world.materialAt(cell)!, open)))
     }
   })
 }

@@ -136,7 +136,9 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
       return Math.abs(x - stem) < 2 ? 0.4 : -0.12 + n
     }
     case 'iron_door':
-    case 'iron_door_open': return x === 1 || x === 14 || y % 7 === 0 ? -0.33 : y > 9 && x > 4 && x < 11 ? -0.5 : n
+    case 'iron_door_powered':
+    case 'iron_door_open':
+    case 'iron_door_open_powered': return x === 1 || x === 14 || y % 7 === 0 ? -0.33 : y > 9 && x > 4 && x < 11 ? -0.5 : n
     case 'iron_trapdoor':
     case 'iron_trapdoor_open': return x === 1 || y === 1 ? -0.4 : n
     case 'lamp_off': return x % 5 === 0 || y % 5 === 0 ? -0.45 : n

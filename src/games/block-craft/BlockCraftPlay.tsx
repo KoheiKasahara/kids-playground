@@ -36,6 +36,7 @@ import LoomPanel from './LoomPanel'
 import DyePanel from './DyePanel'
 import { carpetMaterial, dyeColor } from './textiles'
 import CraftPanel from './CraftPanel'
+import { HAND_DOORS } from './doors'
 import { brushDeposit, isDeposit, isSherd, nearestDig, siteHasBrush, type Sherd } from './archaeology'
 import FurnacePanel from './FurnacePanel'
 import { deliverNectar, flightIsOpen, foragingFlight, harvestHive, hiveLevel, type BeeFlight } from './bees'
@@ -884,7 +885,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       return
     }
     // さわると うごく ブロック
-    if (mode === 'place' && touched && ['door', 'gate', 'copper_door', 'copper_trapdoor'].includes(pickAs(touched))) {
+    if (mode === 'place' && touched && HAND_DOORS.includes(pickAs(touched))) {
       commit(toggleDoor(world, position), farm, 'door')
       return
     }

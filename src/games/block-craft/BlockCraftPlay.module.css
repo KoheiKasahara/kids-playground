@@ -152,19 +152,18 @@
 .craftPanel:focus { outline: none; }
 /* 「けす」「とじる」はスクロールさせない。さらに低い画面では道具側もスクロールできる。 */
 .craftBody {
-  --recipe-height: min(160px, 35dvh);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
   width: 100%; flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
 }
 .craftColumn { display: flex; flex-direction: column; gap: 6px; width: min(100%, 520px); flex: none; }
-.craftRecipeColumn { flex: 1 0 var(--recipe-height); min-height: 0; }
-@media (orientation: portrait) {
-  .craftColumn:first-child { max-height: calc(100% - var(--recipe-height) - 6px); }
-  .craftColumn:first-child > :not(.ingredients) { flex: none; }
-}
+/* レシピと ざいりょうは 1つずつ、のこりの たかさを ぜんぶ つかって みせる */
+.craftListColumn { flex: 1 0 160px; min-height: 0; width: min(100%, 760px); }
+.craftTabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.game .craftTabs button { min-height: 40px; padding: 4px; font-size: 15px; white-space: nowrap; }
+.game .craftTabs button[aria-selected=true] { border-color: #267652; background: #def4d3; box-shadow: inset 0 -3px #9dce91; }
 .craftPanel p { margin: 0; font-weight: 800; }
 .craftTitle { font-size: clamp(15px, 4.4vw, 19px); }
-.craftHint { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.craftHint { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 12px; white-space: nowrap; }
 .craftCount { padding: 0 6px; border-radius: 999px; background: #def4d3; color: #1f5e41; }
 .craftTable { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; border: 3px solid #b07a43; border-radius: 16px; background: #e9c48f; box-sizing: border-box; }
 .slot { display: grid; place-items: center; box-sizing: border-box; width: 52px; height: 52px; border: 3px solid #8a5a2b; border-radius: 10px; background: #f7e3c2; }
@@ -175,22 +174,31 @@
 .game .craftResult:not(:disabled) { border-color: #267652; background: #def4d3; animation: pop .35s ease-out; }
 .slotEmpty { font-size: 26px; color: #8a5a2b; }
 .ingredients {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
-  grid-auto-rows: max-content; align-content: start; gap: 5px;
-  min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-auto-rows: max-content; align-content: start; gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
 }
-.game .ingredients button:focus-visible { outline-offset: -3px; }
-.game .ingredients button { min-height: 0; padding: 3px 0; font-size: 11px; letter-spacing: -.07em; white-space: nowrap; overflow: hidden; border-radius: 10px; }
-.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; align-content: start; min-height: 0; overflow-y: auto; }
-.game .recipes button:focus-visible { outline-offset: -3px; }
-.game .recipes button { position: relative; min-height: 38px; padding: 2px; font-size: 13px; white-space: nowrap; }
-.sign { font-size: 10px; color: #6b5a3a; }
-/* はばに よゆうが あれば レシピの えを おおきく */
-@media (min-width: 370px) {
-  .recipes { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
-  .game .recipes button { font-size: 16px; }
-}
-.done { position: absolute; right: 2px; top: 0; color: #267652; font-size: 11px; font-weight: 900; }
+.game .ingredients button:focus-visible, .game .recipes button:focus-visible { outline-offset: -3px; }
+.game .ingredients button { min-height: 0; padding: 5px 2px; font-size: 12px; line-height: 1.25; letter-spacing: -.03em; border-radius: 10px; }
+.ingredients .swatch { width: 34px; height: 34px; margin-bottom: 4px; font-size: 21px; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; grid-auto-rows: max-content; align-content: start; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.game .recipes button { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; min-width: 0; min-height: 0; padding: 5px; }
+.recipeName { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.2; text-align: left; }
+.recipeName .swatch { flex: none; margin: 0; }
+.recipeIngredients { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.recipeIngredients .swatch { width: 32px; height: 32px; margin: 0; font-size: 20px; }
+.sign { font-size: 12px; color: #6b5a3a; }
+.recipeStatus { border-radius: 8px; padding: 1px 4px; font-size: 12px; line-height: 1.3; background: #fff0b8; color: #5b4300; }
+/* もってる・つくれる・たりないを、いろと しるしと ことばで みわける。たりない ものも よめる こさに する */
+.game .recipes button[data-state=ready] { border-color: #e2b43c; }
+.game .recipes button[data-state=done] { border-color: #267652; background: #f0fae9; }
+[data-state=done] .recipeStatus { background: #267652; color: #fff; }
+.game .recipes button:disabled { opacity: 1; border-style: dashed; border-color: #b9b3a2; background: #efece2; }
+.recipes button:disabled .recipeStatus { background: #e0dccf; color: #6b2f1f; }
+.game .ingredients button[data-missing=true] { opacity: 1; border-style: dashed; border-color: #b9b3a2; background: #efece2; }
+.swatch[data-stock] { position: relative; }
+.stockMark { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #267652; color: #fff; font-size: 10px; font-weight: 900; line-height: 1; box-shadow: 0 0 0 1px #fff; }
+[data-stock=make] .stockMark { background: #fff0b8; }
+[data-stock=missing] .stockMark { background: #b8392b; }
 .craftActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(100%, 520px); flex: none; }
 
 .furnacePanel { box-sizing: border-box; width: min(92vw, 360px); max-height: 92dvh; overflow-y: auto; padding: 12px; color: #25463c; background: #fff9df; border: 3px solid #b07a43; border-radius: 16px; }
@@ -209,17 +217,12 @@
 /* よこむきの スマホ：ひだりで ならべて、みぎに レシピ */
 @media (orientation: landscape) and (max-height: 560px) {
   .craftBody { flex-direction: row; align-items: stretch; justify-content: center; gap: 10px; }
-  .craftColumn { width: auto; flex: 1 1 0; max-width: 420px; min-width: 0; }
+  .craftColumn { flex: 0 0 auto; width: 270px; }
+  .craftListColumn { flex: 1 1 0; width: auto; min-width: 0; }
   .craftTitle { font-size: 15px; }
-  /* ひくい がめんでも ざいりょうが 4だんまで スクロールなしで みえるよう、だいと ざいりょうを つめる */
   .craftTable { padding-block: 3px; }
   .slot { width: 46px; height: 46px; }
   .game .craftResult { min-height: 50px; padding-block: 2px; }
-  .ingredients { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; }
-  .game .ingredients button { min-height: 0; padding-block: 2px; line-height: 1.2; }
-  .ingredients .swatch { width: 24px; height: 24px; margin-bottom: 1px; font-size: 15px; }
-  .recipes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .game .recipes button { min-height: 36px; font-size: 15px; padding-inline: 2px; }
 }
 
 /* よこむきの スマホ：ひだりに どうぐ、みぎ いっぱいに せかい */
