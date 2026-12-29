@@ -150,6 +150,9 @@
   background: #fff9dff5; text-align: center;
 }
 .craftPanel:focus { outline: none; }
+.kitchen { justify-content: center; gap: 14px; }
+.kitchen .recipes, .kitchen .craftActions { width: min(100%, 300px); grid-template-columns: 1fr; }
+.game .kitchen .recipes button { flex-direction: row; padding: 12px; }
 /* 「けす」「とじる」はスクロールさせない。さらに低い画面では道具側もスクロールできる。 */
 .craftBody {
   display: flex; flex-direction: column; align-items: center; gap: 6px;

@@ -925,6 +925,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         setLoom(position)
         playCraftSound('select')
         return
+      case 'kitchen':
       case 'workbench':
         setCrafting(position)
         playCraftSound('select')
@@ -1187,7 +1188,8 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
     commit(changes, farm, 'harvest')
   }
   const dishCell = crafting && crafting !== 'quick' ? { ...crafting, y: crafting.y + 1 } : null
-  const tableClear = !!crafting && crafting !== 'quick' && !!dishCell && world.materialAt(crafting) === 'workbench' && dishCell.y < world.height && !world.materialAt(dishCell)
+  const cookingStation = crafting && crafting !== 'quick' ? world.materialAt(crafting) : undefined
+  const tableClear = !!dishCell && (cookingStation === 'workbench' || cookingStation === 'kitchen') && dishCell.y < world.height && !world.materialAt(dishCell)
   const cook = (dish: 'bread' | 'beetroot_soup') => {
     const bread = dish === 'bread'
     if (!dishCell || !tableClear || (bread ? farm.wheat : farm.basket?.beetroot ?? 0) < 3) return
@@ -1895,7 +1897,7 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
       setMaterial(dye.dye)
       setDyeTarget(null)
     }} onClose={() => setDyeTarget(null)} />}
-    {crafting && <CraftPanel shards={farm.shards ?? 0} canes={farm.canes ?? 0} wool={wool} sherds={farm.sherds} wheat={farm.wheat} beets={farm.basket?.beetroot ?? 0} tableClear={tableClear} onCook={cook} crafted={crafted} onCraft={craft} onSelect={() => playCraftSound('select')}
+    {crafting && <CraftPanel kitchen={cookingStation === 'kitchen'} shards={farm.shards ?? 0} canes={farm.canes ?? 0} wool={wool} sherds={farm.sherds} wheat={farm.wheat} beets={farm.basket?.beetroot ?? 0} tableClear={tableClear} onCook={cook} crafted={crafted} onCraft={craft} onSelect={() => playCraftSound('select')}
       onClose={() => { closeCrafting(); playCraftSound('select') }} />}
     {helpOpen && <div className={styles.helpPanel} role="dialog" aria-label="あそびかた"
       onKeyDown={event => { if (event.key === 'Escape') { setHelpOpen(false); playCraftSound('select'); sceneElement.current?.focus() } }}>
@@ -1979,7 +1981,8 @@ const GUIDE_SECTIONS: readonly { title: string; items: readonly string[] }[] = [
   {
     title: 'クラフト・かいろ・ぎみっく',
     items: [
-      '🛠️ クラフトだいで あたらしい ブロックや パン・スープを つくろう',
+      '🛠️ クラフトだいで あたらしい ブロックを つくろう',
+      '🍳 キッチンや クラフトだいで パン・スープを つくろう',
       '♨️ かまどに すなや こうせき・さかなを のせて、たいまつで やいてみよう',
       '🎚️ レバー・あかい こな・かいろランプ・でんきゅうで しかけを つくろう',
       '🎵 おんぷブロックと オルゴールで ぎっしり がっそう！ したの ブロックで がっきが かわるよ',

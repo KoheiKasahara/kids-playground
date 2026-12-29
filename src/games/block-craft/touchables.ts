@@ -8,6 +8,7 @@ import { isCrop, materialDef, pickAs, WAYMARKS, type Material } from './world'
 const FOODS: readonly Material[] = ['cooked_cod', 'cooked_salmon', 'carrot', 'potato', 'beetroot', 'beetroot_soup', 'baked_potato', 'pumpkin_pie', 'bread', 'cake', 'cake_half', 'cookie']
 const PICK_UP: readonly Material[] = ['spyglass', 'compass', 'archaeology_brush', 'fishing_rod']
 const ALWAYS: Partial<Record<Material, string>> = {
+  kitchen: '🍳 りょうり',
   workbench: '🛠️ クラフト',
   loom: '🧵 はたおり',
   switch: '🔘 タッチか のって オン・オフ',
