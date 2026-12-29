@@ -14,6 +14,7 @@ type Props = {
   onCraft: (result: CraftedMaterial, steps: readonly CraftedMaterial[]) => void
   shards: number
   canes: number
+  kitchen: boolean
   wheat: number
   beets: number
   tableClear: boolean
@@ -35,7 +36,7 @@ function Swatch({ material, stock }: { material: Material; stock?: Stock }) {
 }
 
 /** クラフトだい：ざいりょうを ならべると あたらしい ブロックが できる。レシピを タッチすると ならべて くれる。 */
-export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat, beets, tableClear, onCook, onCraft, onClose, onSelect }: Props) {
+export default function CraftPanel({ kitchen, crafted, sherds, wool, canes, shards, wheat, beets, tableClear, onCook, onCraft, onClose, onSelect }: Props) {
   const [slots, setSlots] = useState<Material[]>([])
   const [tab, setTab] = useState<'recipes' | 'ingredients'>('recipes')
   const statusId = useId()
@@ -90,6 +91,23 @@ export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat
     setSlots(next)
     onSelect()
   }
+  const dishes = <>
+    <button disabled={wheat < 3 || !tableClear} onClick={() => onCook('bread')}>
+      <span className={styles.recipeName}>🍞 パンを やく</span>
+      <span className={styles.recipeStatus}>{tableClear ? `🌾 ${wheat}/3` : 'だいの うえを あけて'}</span>
+    </button>
+    {(kitchen || beets > 0) && <button disabled={beets < 3 || !tableClear} onClick={() => onCook('beetroot_soup')}>
+      <span className={styles.recipeName}>🥣 ビートスープを つくる</span>
+      <span className={styles.recipeStatus}>{tableClear ? `🫜 ${beets}/3` : 'だいの うえを あけて'}</span>
+    </button>}
+  </>
+  if (kitchen) return <div className={`${styles.craftPanel} ${styles.kitchen}`} ref={panel} tabIndex={-1} role="dialog" aria-label="キッチン"
+    onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
+    <p className={styles.craftTitle}>🍳 キッチン</p>
+    <div className={styles.recipes}>{dishes}</div>
+    <div className={styles.craftActions}><button onClick={onClose}>とじる</button></div>
+  </div>
+
   return <div className={styles.craftPanel} ref={panel} tabIndex={-1} role="dialog" aria-label="クラフトだい"
     onKeyDown={event => { if (event.key === 'Escape') onClose() }}>
     <div className={styles.craftBody}>
@@ -138,14 +156,7 @@ export default function CraftPanel({ crafted, sherds, wool, canes, shards, wheat
           </span>
         </p>
         <div className={styles.recipes} role="group" aria-label="レシピ">
-          <button disabled={wheat < 3 || !tableClear} onClick={() => onCook('bread')}>
-            <span className={styles.recipeName}>🍞 パンを やく</span>
-            <span className={styles.recipeStatus}>{tableClear ? `🌾 ${wheat}/3` : 'だいの うえを あけて'}</span>
-          </button>
-          {beets > 0 && <button disabled={beets < 3 || !tableClear} onClick={() => onCook('beetroot_soup')}>
-            <span className={styles.recipeName}>🥣 ビートスープを つくる</span>
-            <span className={styles.recipeStatus}>{tableClear ? `🫜 ${beets}/3` : 'だいの うえを あけて'}</span>
-          </button>}
+          {dishes}
           {RECIPES.map(({ result: made, ingredients }) => {
             const done = crafted.includes(made)
             const ready = enoughStock(made) && !!stepsFor(ingredients)

@@ -517,7 +517,7 @@ function sprite(material: Material, x: number, y: number, noise: number, base: R
 }
 
 /** うえと よこで もようが ちがう ブロック（くさは うえが みどりで よこが つち、きは うえに ねんりん）。 */
-export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', 'train', ...POT_FLOWERS.map(plantedPot), ...RAIN_BARRELS]
+export const FACED: readonly Material[] = ['grass', 'wood', 'wood_x', 'wood_z', 'pumpkin', 'jack', 'cactus', 'workbench', 'bomb', 'melon', 'sandstone', 'bookshelf', 'hay', 'gift', 'cookie', 'kitchen', 'furnace', 'flower_pot', 'cartography_table', 'map_sheet', 'pumpkin_pie', 'compass', 'lodestone', ...WAYMARKS, 'beetroot_soup', 'train', ...POT_FLOWERS.map(plantedPot), ...RAIN_BARRELS]
 export type Face = 'side' | 'top' | 'bottom'
 const FACE_SEEDS: Record<Face, number> = { side: 0, top: 101, bottom: 211 }
 
@@ -573,6 +573,13 @@ function cap(material: Material, face: Face, x: number, y: number, noise: number
     case 'pumpkin_pie': return shade(base, face === 'bottom' ? -0.28 + n : ring >= 6 || (x + y) % 7 === 0 || (x - y + 21) % 7 === 0 ? 0.35 + n : n - 0.1)
     case 'flower_pot': return face === 'bottom' ? shade(base, -0.2 + n)
       : ring >= 6 ? shade(base, 0.18 + n) : shade([91, 61, 42], n)
+    case 'kitchen': {
+      if (face === 'bottom') return shade(base, -0.25 + n)
+      // 白い天板に、左右のコンロと奥のつまみ。
+      const radius = Math.hypot(x % 8 - 3.5, y - 6.5)
+      if (radius < 3.3) return shade(radius < 2 ? [242, 116, 65] : [53, 64, 75], n)
+      return shade(y >= 12 && y <= 13 && (x === 6 || x === 9) ? base : [245, 240, 220], n * 0.5)
+    }
     case 'furnace': return shade(base, ring > 6.5 ? -0.22 : n)
     case 'grass': return face === 'top' ? shade(base, pattern('grass', x, y, noise)) : shade(DIRT, pattern('dirt', x, y, noise))
     case 'wood': return ring > 6.5 ? shade(base, -0.3 + n) : shade(PLANK, Math.floor(ring) % 2 ? -0.2 : 0.05 + n)
@@ -643,6 +650,11 @@ function paintingPixel(material: Material, x: number, y: number, noise: number):
 
 function side(material: Material, x: number, y: number, noise: number, base: Rgb): Rgb {
   switch (material) {
+    case 'kitchen': {
+      if (y >= 14 || (y === 11 && x >= 4 && x <= 11)) return [245, 240, 220]
+      if (x >= 3 && x <= 12 && y >= 3 && y <= 9) return shade([44, 60, 77], x + y === 13 ? 0.3 : 0)
+      return shade(base, y === 0 || x === 0 ? -0.28 : (noise - 0.5) * 0.1)
+    }
     case 'painting':
     case 'painting_sea':
     case 'painting_flower':

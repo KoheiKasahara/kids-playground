@@ -379,6 +379,7 @@ export const MATERIALS = [
   { id: 'bulb_blue_on', label: 'ついた あおライト', color: '#479fff', emoji: '🔵', glow: true, hidden: true, pickAs: 'bulb_blue' },
   { id: 'iron_door_powered', label: 'しんごうの てつの ドア', color: '#aeb9bf', emoji: '🚪', tall: true, hidden: true, pickAs: 'iron_door' },
   { id: 'iron_door_open_powered', label: 'ひらいた てつの ドア', color: '#aeb9bf', emoji: '🚪', width: 0.15, depth: 1, offsetX: -0.42, passable: true, hidden: true, pickAs: 'iron_door' },
+  { id: 'kitchen', label: 'キッチン', color: '#50ada3', emoji: '🍳' },
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -441,7 +442,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'cod', 'salmon', 'tropical_fish', 'cooked_cod', 'cooked_salmon', 'honeycomb', 'carrot', 'potato',
     'beetroot', 'sugar', 'pumpkin_pie'] },
   { id: 'gadgets', label: 'しかけ', emoji: '✨', items: ['workbench', 'note', 'musicbox', 'bell', 'bomb', 'fireworks', 'portal', 'gift', 'dragon_egg',
-    'furnace', 'charcoal', 'redstone_wire', 'lever', 'switch', 'wire', 'bulb', 'bulb_red', 'bulb_green', 'bulb_blue', 'redstone_lamp', 'redstone_block', 'copper_bulb', 'rail',
+    'kitchen', 'furnace', 'charcoal', 'redstone_wire', 'lever', 'switch', 'wire', 'bulb', 'bulb_red', 'bulb_green', 'bulb_blue', 'redstone_lamp', 'redstone_block', 'copper_bulb', 'rail',
     'station_rail', 'crossing_rail', 'switch_rail', 'signal_rail', 'minecart', 'conduit', 'fishing_rod', 'archaeology_brush',
     'ink_sac', 'loom', 'loading_rail', 'freight_cart', 'crate_wheat', 'crate_carrot', 'crate_potato', 'crate_beetroot',
     'paper', 'cartography_table', 'map_sheet', 'compass', 'lodestone', 'spyglass', 'waymark_north', 'waymark_east',

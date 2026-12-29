@@ -40,6 +40,7 @@ export const RECIPES = [
   { result: 'cookie', ingredients: ['chocolate', 'honey'] },
   { result: 'gate', ingredients: ['fence', 'plank'] },
   { result: 'sea_lantern', ingredients: ['shell', 'crystal', 'glass'] },
+  { result: 'kitchen', ingredients: ['plank', 'stone', 'iron_block'] },
   { result: 'furnace', ingredients: ['stone', 'stone', 'torch'] },
   { result: 'scaffolding', ingredients: ['bamboo', 'bamboo', 'plank'] },
   { result: 'iron_bars', ingredients: ['iron_block', 'iron_block'] },

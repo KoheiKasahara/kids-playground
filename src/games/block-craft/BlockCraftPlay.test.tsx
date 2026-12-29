@@ -406,14 +406,18 @@ async function harvest(user: ReturnType<typeof userEvent.setup>, times = 1) {
   for (let i = 0; i < times * 3; i++) tap(seed)
 }
 
-it('bakes three harvested wheat into bread on an empty workbench and can undo both steps', async () => {
-  const user = await start()
+it.each(['クラフト', 'キッチン'])('bakes bread on %s and can undo eating and baking', async station => {
+  const user = station === 'キッチン' ? await startCrafted() : await start()
   const table = { x: 9, y: 3, z: 8 }
   const loaf = { ...table, y: 4 }
   const bake = () => screen.getByRole('button', { name: /パンを やく/ })
-  await choose(user, 'クラフト')
+  await choose(user, station)
   tap({ ...table, y: 2 })
   tap(table)
+  if (station === 'キッチン') {
+    const kitchen = screen.getByRole('dialog', { name: station })
+    expect(within(kitchen).getByRole('button', { name: /ビートスープ/ })).toBeDisabled()
+  }
   expect(bake()).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'とじる' }))
   await harvest(user, 3)
