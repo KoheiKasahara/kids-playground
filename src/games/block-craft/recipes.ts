@@ -11,6 +11,10 @@ export const RECIPES = [
   { result: 'fence', ingredients: ['wood', 'wood', 'plank'] },
   { result: 'door', ingredients: ['plank', 'plank', 'plank'] },
   { result: 'bed', ingredients: ['plank', 'cloud', 'cloud'] },
+  // ベッドに ほうせきを かざって ごうかに する
+  { result: 'gold_bed', ingredients: ['bed', 'gold'] },
+  { result: 'emerald_bed', ingredients: ['bed', 'emerald'] },
+  { result: 'diamond_bed', ingredients: ['bed', 'diamond'] },
   { result: 'note', ingredients: ['plank', 'plank', 'crystal'] },
   { result: 'bomb', ingredients: ['sand', 'sand', 'lava'] },
   { result: 'cake', ingredients: ['honey', 'snow', 'melon'] },

@@ -1,3 +1,4 @@
+import { bedMotif } from './beds'
 import { bannerThread } from './banners'
 import { RAIN_BARRELS, rainLevel } from './weather'
 import { plantedPot, POT_FLOWERS, copperStage, MATERIAL_DEFS, WAYMARKS, pickAs, unwaxedCopper, type Material } from './world'
@@ -264,6 +265,19 @@ function pattern(material: Material, x: number, y: number, noise: number): numbe
       if (Math.abs(x - 7) + Math.abs(y - 6) <= 2) return 0.8
       return pattern('bed', x, y, noise)
     case 'bed': return y >= 11 ? 0.8 + n * 0.3 : y % 4 === 1 ? -0.2 : n
+    case 'home_gold_bed':
+    case 'home_emerald_bed':
+    case 'home_diamond_bed':
+      if (Math.abs(x - 7) + Math.abs(y - 6) <= 2) return 0.8
+      return pattern(pickAs(material), x, y, noise)
+    // しろい まくらと、ななめに ひかる かけぶとん
+    case 'gold_bed':
+    case 'emerald_bed':
+    case 'diamond_bed':
+      if (y >= 11) return 0.85 + n * 0.3
+      if (bedMotif(material, x, y)) return 0.65
+      if (x === 0 || x === 15 || y === 0 || y === 10) return -0.32 + n
+      return (x + y) % 8 === 0 ? 0.35 : n - 0.08
     case 'note_on': return x > 11 && y > 11 ? 0.55 : pattern('note', x, y, noise)
     case 'note': return x === 0 || y === 0 || x === TEXTURE_SIZE - 1 || y === TEXTURE_SIZE - 1 ? -0.4 : x % 4 === 2 && y % 4 === 2 ? 0.5 : n
     case 'bomb': return y >= 6 && y <= 9 ? (x % 3 === 1 ? -0.45 : 0.8) : x % 5 === 0 ? -0.2 : n

@@ -1,6 +1,7 @@
 import { FREIGHT_BLOCKS, STOCK_SENSOR_BLOCKS, type Stock } from './freight'
 import { COMPOST_BLOCKS } from './compost'
 import { cropStages, VEGETABLES, VEGETABLE_BLOCKS, type Vegetable } from './vegetables'
+import { BEDS, JEWEL_BED_BLOCKS } from './beds'
 import { BANNER_BLOCKS, type Banner } from './banners'
 import { CLASSIC_FLEECE, MORE_FLEECE, FLEECE, carpetMaterial, woolMaterial, type WoolColor } from './textiles'
 import { doorCells } from './doors'
@@ -380,6 +381,7 @@ export const MATERIALS = [
   { id: 'iron_door_powered', label: 'しんごうの てつの ドア', color: '#aeb9bf', emoji: '🚪', tall: true, hidden: true, pickAs: 'iron_door' },
   { id: 'iron_door_open_powered', label: 'ひらいた てつの ドア', color: '#aeb9bf', emoji: '🚪', width: 0.15, depth: 1, offsetX: -0.42, passable: true, hidden: true, pickAs: 'iron_door' },
   { id: 'kitchen', label: 'キッチン', color: '#50ada3', emoji: '🍳' },
+  ...JEWEL_BED_BLOCKS,
 ] as const satisfies readonly MaterialDef[]
 export const MATERIAL_DEFS: readonly MaterialDef[] = MATERIALS
 export type Material = typeof MATERIALS[number]['id']
@@ -431,7 +433,7 @@ export const BLOCK_CATEGORIES: readonly BlockCategory[] = [
     'iron_bars', 'mossy_brick', 'chiseled_brick', 'iron_door', 'iron_trapdoor', 'cut_copper', 'chiseled_copper', 'copper_grate',
     'copper_door', 'copper_trapdoor', 'prismarine_bricks', 'dark_prismarine', 'prismarine_slab', 'pink_glass', 'red_glass', 'blue_glass',
     'white_glass', 'glass_pane', 'pink_glass_pane', 'red_glass_pane', 'blue_glass_pane', 'white_glass_pane', 'yellow_glass', 'yellow_glass_pane'] },
-  { id: 'decor', label: 'かざり', emoji: '💡', items: ['lamp', 'torch', 'jack', 'candle', 'bed', 'gold', 'diamond', 'emerald', 'crystal', 'rainbow', 'wool_white', 'wool_pink', 'wool_yellow', 'wool_blue', 'snowman',
+  { id: 'decor', label: 'かざり', emoji: '💡', items: ['lamp', 'torch', 'jack', 'candle', 'bed', 'gold_bed', 'emerald_bed', 'diamond_bed', 'gold', 'diamond', 'emerald', 'crystal', 'rainbow', 'wool_white', 'wool_pink', 'wool_yellow', 'wool_blue', 'snowman',
     'sea_lantern', 'honeycomb_block', 'flower_pot', 'potted_flower', 'potted_poppy', 'potted_cornflower', 'potted_oxeye_daisy', 'potted_sunflower',
     'sun_sherd', 'wave_sherd', 'clay_urn', 'sun_urn', 'wave_urn', 'wool_red', 'wool_orange', 'wool_magenta',
     'wool_purple', 'wool_navy', 'wool_cyan', 'wool_green', 'wool_lime', 'wool_brown', 'wool_black', 'wool_gray',
@@ -699,8 +701,11 @@ export class World implements Dimensions {
   }
 
   homeBed(): Position | null {
-    const index = this.#cells.indexOf(materialCode('home_bed'))
-    return index < 0 ? null : this.position(index)
+    for (const { home } of BEDS) {
+      const index = this.#cells.indexOf(materialCode(home))
+      if (index >= 0) return this.position(index)
+    }
+    return null
   }
 
   *blocks(): IterableIterator<Block> {
@@ -1102,11 +1107,13 @@ export function extendScaffold(world: World, base: Position): Changes {
 }
 
 export function markHomeBed(world: World, at: Position): Changes {
-  if (world.materialAt(at) !== 'bed') return []
+  const bed = BEDS.find(b => b.id === world.materialAt(at))
+  if (!bed) return []
   const old = world.homeBed()
   return world.change(write => {
-    if (old) write(old, materialCode('bed'))
-    write(at, materialCode('home_bed'))
+    // まえに ねた ベッドは、もとの しゅるいの ベッドに もどす
+    if (old) write(old, materialCode(pickAs(world.materialAt(old)!)))
+    write(at, materialCode(bed.home))
   })
 }
 
@@ -1435,7 +1442,7 @@ export function climb(world: World, at: Position, dy: 1 | -1): Position | null {
 }
 
 export function bedArrival(world: World, bed: Position): Position | null {
-  return world.materialAt(bed) === 'home_bed' ? landingNear(world, bed) : null
+  return BEDS.some(b => b.home === world.materialAt(bed)) ? landingNear(world, bed) : null
 }
 
 /** 目印の上か周囲から、足場と頭上の空間がある場所を選ぶ。 */
