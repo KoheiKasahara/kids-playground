@@ -5,6 +5,9 @@ it('names blocks that move when touched, whatever is held', () => {
   expect(touchHint('workbench', 'stone')).toBe('🛠️ クラフト')
   expect(touchHint('door', 'stone')).toBe('🚪 あける・しめる')
   expect(touchHint('cake', 'stone')).toBe('😋 たべる')
+  for (const bed of ['bed', 'home_bed', 'gold_bed', 'home_gold_bed', 'emerald_bed', 'home_emerald_bed', 'diamond_bed', 'home_diamond_bed'] as const) {
+    expect(touchHint(bed, 'stone')).toBe('🛏️ ねる')
+  }
   expect(touchHint('stone', 'stone')).toBeUndefined()
   expect(touchHint(undefined, 'stone')).toBeUndefined()
 })

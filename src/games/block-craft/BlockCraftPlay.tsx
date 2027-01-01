@@ -932,6 +932,12 @@ function Craft({ initial, onBack }: { initial: Game; onBack: () => void }) {
         return
       case 'bed':
       case 'home_bed':
+      case 'gold_bed':
+      case 'home_gold_bed':
+      case 'emerald_bed':
+      case 'home_emerald_bed':
+      case 'diamond_bed':
+      case 'home_diamond_bed':
         sleep(position)
         return
       case 'bomb':

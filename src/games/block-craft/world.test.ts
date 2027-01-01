@@ -452,6 +452,23 @@ describe('blocks made at the crafting table', () => {
     expect(world.homeBed()).toBeNull()
   })
 
+  it('keeps one home across bed kinds, and gives the old bed its own kind back', () => {
+    const world = createWorld()
+    const spots = (['gold_bed', 'emerald_bed', 'diamond_bed', 'bed'] as const).map((kind, i) => ({ kind, at: { x: 6 + i, y: 3, z: 8 } }))
+    for (const { kind, at } of spots) mutateWorld(world, at, kind, 'place')
+    for (const { kind, at } of spots) {
+      const changes = markHomeBed(world, at)
+      expect(world.materialAt(at)).toBe(`home_${kind}`)
+      expect(world.homeBed()).toEqual(at)
+      expect(bedArrival(world, at)).not.toBeNull()
+      for (const other of spots) if (other.kind !== kind) expect(world.materialAt(other.at)).toBe(other.kind)
+      expect(markHomeBed(world, at)).toEqual([])
+      undoChanges(world, changes)
+      expect(world.materialAt(at)).toBe(kind)
+      markHomeBed(world, at)
+    }
+  })
+
   it('opens one fence gate at a time and lets a walker pass through it', () => {
     const world = createWorld()
     const gate = { x: 9, y: 3, z: 8 }

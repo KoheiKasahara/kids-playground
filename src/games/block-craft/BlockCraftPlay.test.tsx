@@ -1148,6 +1148,18 @@ it('sleeps in a bed only at night, waking up in the morning', async () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
+it.each(['きんの ベッド', 'エメラルドの ベッド', 'ダイヤの ベッド'])('sleeps in %s and saves it as home', async label => {
+  const user = await startCrafted()
+  await choose(user, label)
+  tap({ x: 8, y: 2, z: 8 })
+  const bed = { x: 8, y: 3, z: 8 }
+  await user.click(screen.getByRole('button', { name: 'よる' }))
+  tap(bed)
+  expect(screen.getByRole('status')).toHaveTextContent('ぐうぐう')
+  await user.click(screen.getByRole('button', { name: /ほぞん/ }))
+  expect(readGame()?.world.homeBed()).toEqual(bed)
+})
+
 it('opens and closes a door by touch, walks through it only while open, and undoes it', async () => {
   const user = await startCrafted()
   scene.api.current = api()

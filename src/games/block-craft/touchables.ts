@@ -1,5 +1,6 @@
 import { isAmethystBud } from './geodes'
 import { isDeposit } from './archaeology'
+import { isBed } from './beds'
 import { hiveLevel } from './bees'
 import { HAND_DOORS } from './doors'
 import { stockSensorMode } from './freight'
@@ -15,8 +16,6 @@ const ALWAYS: Partial<Record<Material, string>> = {
   switch_on: '🔘 タッチか のって オン・オフ',
   lever: '🎚️ オン・オフ',
   lever_on: '🎚️ オン・オフ',
-  bed: '🛏️ ねる',
-  home_bed: '🛏️ ねる',
   bomb: '💣 ひを つける',
   note: '🎵 ならす',
   note_on: '🎵 ならす',
@@ -43,6 +42,7 @@ export function touchHint(touched: Material | undefined, holding: Material): str
   if (!touched || holding === 'ladder') return undefined
   const always = ALWAYS[touched]
   if (always) return always
+  if (isBed(touched)) return '🛏️ ねる'
   const def = materialDef(touched)
   if (FOODS.includes(touched)) return '😋 たべる'
   if (touched === 'dried_kelp') return holding === 'dried_kelp' ? '📦 たばねる' : '😋 たべる'
